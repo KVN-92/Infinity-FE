@@ -270,6 +270,27 @@ data class ChildPortalTransitionState(
     val nonce: Int = 0
 )
 
+enum class FocusTravelDirection {
+    LEFT,
+    RIGHT,
+    UP,
+    DOWN
+}
+
+enum class ConsoleAlertKind {
+    PLAYTIME_RETURN,
+    LOW_BATTERY,
+    CHARGING_CONNECTED,
+    THERMAL_WARM
+}
+
+data class ConsoleAlertBanner(
+    val kind: ConsoleAlertKind,
+    val title: String,
+    val detail: String,
+    val nonce: Int = 0
+)
+
 data class DualScreenUiState(
     val inputMode: InputMode = InputMode.CONTROLLER,
     val activeSection: FrontendSection = FrontendSection.LOCAL_LIBRARY,
@@ -394,6 +415,15 @@ data class DualScreenUiState(
     val reopenSecondaryNonce: Int = 0,
     val isPageDrawerOpen: Boolean = false,
     val pageDrawerFocusIndex: Int = 0,
+    val isQuickControlsOpen: Boolean = false,
+    val quickControlsFocusIndex: Int = 0,
+    val quickNightDimEnabled: Boolean = false,
+    val quickBrightnessOverride: Float? = null,
+    val quickSystemVolumePercent: Int = 60,
+    val lastFocusMoveDirection: FocusTravelDirection? = null,
+    val focusMoveNonce: Int = 0,
+    val consoleAlertBanner: ConsoleAlertBanner? = null,
+    val isColdBootSplashVisible: Boolean = false,
     val isAppDrawerOpen: Boolean = false,
     val appDrawerControllerFocused: Boolean = false,
     val appDrawerOnPrimaryTop: Boolean = false,

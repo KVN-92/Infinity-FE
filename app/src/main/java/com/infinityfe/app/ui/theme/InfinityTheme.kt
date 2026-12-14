@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.infinityfe.app.R
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.display.FocusTravelDirection
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.UserInteractionThrottle
 import kotlinx.coroutines.delay
@@ -432,6 +433,8 @@ val LocalBackdropGlowColor = compositionLocalOf { InfinityColors.DefaultAccent }
 val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.GENERIC }
 val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.GENERIC_NEUTRAL }
 val LocalSwapConfirmBackButtons = compositionLocalOf { false }
+val LocalFocusTravelDirection = compositionLocalOf<FocusTravelDirection?> { null }
+val LocalFocusMoveNonce = compositionLocalOf { 0 }
 
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(

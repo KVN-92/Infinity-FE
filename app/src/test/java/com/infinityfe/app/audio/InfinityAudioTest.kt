@@ -26,7 +26,7 @@ class InfinityAudioTest {
         assertTrue("Expected relaxed 87 BPM tempo, got $bpm", bpm in 86.8..87.2)
         assertEquals(0.45f, DEFAULT_MUSIC_VOLUME, 0.0001f)
         assertEquals(0.55f, DEFAULT_UI_SOUND_VOLUME, 0.0001f)
-        assertEquals(UiSoundProfile.STEAM_MATTE, AppSettings().uiSoundProfile)
+        assertEquals(UiSoundProfile.SWITCH_CRISP, AppSettings().uiSoundProfile)
 
         fun renderWindow(scene: AmbientMusicScene, beats: Int = 2): Pair<ShortArray, Double> {
             val dsp = WiiAmbientTrackDsp()
@@ -320,7 +320,7 @@ class InfinityAudioTest {
         val snap = AppSettings().toBackupSnapshot()
         assertEquals(0.55f, snap.uiSoundVolume, 0.0001f)
         assertEquals(0.45f, snap.musicVolume, 0.0001f)
-        assertEquals(UiSoundProfile.STEAM_MATTE.name, snap.uiSoundProfile)
+        assertEquals(UiSoundProfile.SWITCH_CRISP.name, snap.uiSoundProfile)
     }
 
     @Test

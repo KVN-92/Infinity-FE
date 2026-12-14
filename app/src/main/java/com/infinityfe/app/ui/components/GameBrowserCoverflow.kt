@@ -1,5 +1,6 @@
 package com.infinityfe.app.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
@@ -64,6 +65,7 @@ import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.screens.rommImageRequest
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
@@ -226,6 +228,7 @@ fun HolographicGameCoverflowStage(
                             modifier = Modifier
                                 .width(boxWidth)
                                 .height(boxHeight)
+                                .handheldFocusTilt(isFocused = isCentered, maxTiltDeg = 2.0f)
                                 .graphicsLayer {
                                     cameraDistance = 14f * density.density
                                     scaleX = projection.scale
@@ -311,23 +314,12 @@ fun HolographicGameCoverflowStage(
                                     modifier = Modifier.carouselStageBlur(stageBlurDp)
                                 )
                             }
-                            if (game.isFavorite) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF080A0E).copy(alpha = 0.78f))
-                                        .padding(4.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Favorite,
-                                        contentDescription = "Favorite",
-                                        tint = InfinityColors.Danger,
-                                        modifier = Modifier.size(11.5.dp)
-                                    )
-                                }
-                            }
+                            FocusedGameCoverBadges(
+                                game = game,
+                                isFocused = isCentered,
+                                compact = compactHeight,
+                                modifier = Modifier.fillMaxSize()
+                            )
                         }
                     }
 
@@ -818,14 +810,19 @@ fun HolographicRommPosterGrid(
                     val trimmedMaxHeight = maxHeight * 0.96f
                     val targetW = minOf(maxWidth, trimmedMaxHeight * safeAspect)
                     val targetH = (targetW / safeAspect).coerceAtMost(trimmedMaxHeight)
+                    val romFocusPop by animateFloatAsState(
+                        targetValue = if (selected) 1.055f else 1f,
+                        animationSpec = ConsoleMotion.HandheldFocusPopSpring,
+                        label = "rommCardPop"
+                    )
                     Box(
                         modifier = Modifier
                             .width(targetW)
                             .height(targetH)
+                            .handheldFocusTilt(isFocused = selected, maxTiltDeg = 2.4f)
                             .graphicsLayer {
-                                val s = if (selected) 1.05f else 1f
-                                scaleX = s
-                                scaleY = s
+                                scaleX = romFocusPop
+                                scaleY = romFocusPop
                             }
                             .drawBehind {
                                 if (selected) {

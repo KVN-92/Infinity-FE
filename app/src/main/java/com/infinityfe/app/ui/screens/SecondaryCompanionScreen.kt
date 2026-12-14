@@ -635,6 +635,7 @@ private fun SecondaryPageCompanionContent(
                                     uiState = uiState,
                                     onOpenConsole = onOpenConsole,
                                     onSelectGame = onSelectGame,
+                                    onLaunchGame = onLaunchGame,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -643,6 +644,7 @@ private fun SecondaryPageCompanionContent(
                             uiState = uiState,
                             onOpenConsole = onOpenConsole,
                             onSelectGame = onSelectGame,
+                            onLaunchGame = onLaunchGame,
                             modifier = Modifier.fillMaxSize()
                         )
                     }

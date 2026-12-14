@@ -5,10 +5,16 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.hardware.input.InputManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.os.BatteryManager
+import android.os.Build
+import android.view.InputDevice
 import androidx.compose.runtime.staticCompositionLocalOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -45,6 +51,7 @@ data class DeviceTelemetry(
     val ramUsedMb: Long = 0L,
     val ramTotalMb: Long = 0L,
     val isWifiConnected: Boolean = false,
+    val isBluetoothConnected: Boolean = false,
     val clockText: String = ""
 )
 
@@ -115,15 +122,45 @@ internal fun parseAsciiLongFromBuffer(buffer: ByteArray, length: Int): Long? {
 
 class DeviceTelemetryMonitor(private val context: Context) {
 
+    private fun readZeroPermissionBluetoothActive(
+        audioManager: AudioManager?,
+        inputManager: InputManager?
+    ): Boolean {
+        val btAudioConnected = runCatching {
+            audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.any { dev ->
+                val type = dev.type
+                type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+                    type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && (
+                        type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                            type == AudioDeviceInfo.TYPE_BLE_SPEAKER
+                        ))
+            } == true
+        }.getOrDefault(false)
+        if (btAudioConnected) return true
+
+        return runCatching {
+            inputManager?.inputDeviceIds?.any { id ->
+                val dev = inputManager.getInputDevice(id) ?: return@any false
+                if (!dev.isExternal || dev.isVirtual) return@any false
+                val isGamepad = (dev.sources and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD ||
+                    (dev.sources and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+                isGamepad && !dev.name.contains("ayn", ignoreCase = true) && !dev.name.contains("odin", ignoreCase = true) && !dev.name.contains("thor", ignoreCase = true)
+            } == true
+        }.getOrDefault(false)
+    }
+
     /**
-     * Zero-polling, event-driven HUD telemetry (`batteryPercent`, `isCharging`, `isWifiConnected`,
-     * `clockText`). Uses OS broadcasts (`ACTION_BATTERY_CHANGED`, `ACTION_TIME_TICK`) and
-     * `ConnectivityManager.NetworkCallback` so idle foreground screens wake at most once per minute
-     * for clock ticks and never run periodic RAM/thermal polling loops.
+     * Zero-polling, event-driven HUD telemetry (`batteryPercent`, `isCharging`, `batteryTempCelsius`,
+     * `isWifiConnected`, `isBluetoothConnected`, `clockText`). Uses OS broadcasts,
+     * `ConnectivityManager.NetworkCallback`, `AudioDeviceCallback`, and `InputDeviceListener`
+     * with zero extra runtime permissions.
      */
     fun observeHudTelemetry(): Flow<DeviceTelemetry> = callbackFlow {
         val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
         val connectivityManager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
         val clockDate = Date()
 
         fun readWifi(): Boolean = runCatching {
@@ -132,29 +169,35 @@ class DeviceTelemetryMonitor(private val context: Context) {
             caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         }.getOrDefault(false)
 
+        fun readBluetooth(): Boolean = readZeroPermissionBluetoothActive(audioManager, inputManager)
+
         fun readClock(): String {
             clockDate.time = System.currentTimeMillis()
             return timeFormat.format(clockDate)
         }
 
-        fun readBatteryFromIntent(intent: Intent?): Pair<Int, Boolean> {
+        fun readBatteryFromIntent(intent: Intent?): Triple<Int, Boolean, Float> {
             val level = intent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
             val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
             val pct = if (level >= 0 && scale > 0) (level * 100) / scale else 100
             val status = intent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
             val charging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
                 status == BatteryManager.BATTERY_STATUS_FULL
-            return pct to charging
+            val rawTemp = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) ?: 0
+            val tempC = quantizeBatteryTempC(rawTemp)
+            return Triple(pct, charging, tempC)
         }
 
         val initialSticky = runCatching {
             context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         }.getOrNull()
-        val (initPct, initCharging) = readBatteryFromIntent(initialSticky)
+        val (initPct, initCharging, initTemp) = readBatteryFromIntent(initialSticky)
         var current = DeviceTelemetry(
             batteryPercent = initPct,
             isCharging = initCharging,
+            batteryTempCelsius = initTemp,
             isWifiConnected = readWifi(),
+            isBluetoothConnected = readBluetooth(),
             clockText = readClock()
         )
         trySend(current)
@@ -163,10 +206,11 @@ class DeviceTelemetryMonitor(private val context: Context) {
             override fun onReceive(ctx: Context?, intent: Intent?) {
                 when (intent?.action) {
                     Intent.ACTION_BATTERY_CHANGED -> {
-                        val (pct, charging) = readBatteryFromIntent(intent)
+                        val (pct, charging, tempC) = readBatteryFromIntent(intent)
                         val updated = current.copy(
                             batteryPercent = pct,
-                            isCharging = charging
+                            isCharging = charging,
+                            batteryTempCelsius = tempC
                         )
                         if (updated != current) {
                             current = updated
@@ -222,12 +266,45 @@ class DeviceTelemetryMonitor(private val context: Context) {
             connectivityManager != null
         }.getOrDefault(false)
 
+        fun refreshBluetooth() {
+            val updated = current.copy(isBluetoothConnected = readBluetooth())
+            if (updated != current) {
+                current = updated
+                trySend(updated)
+            }
+        }
+
+        val audioDeviceCallback = object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) = refreshBluetooth()
+            override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) = refreshBluetooth()
+        }
+        val audioCallbackRegistered = runCatching {
+            audioManager?.registerAudioDeviceCallback(audioDeviceCallback, null)
+            audioManager != null
+        }.getOrDefault(false)
+
+        val inputDeviceListener = object : InputManager.InputDeviceListener {
+            override fun onInputDeviceAdded(deviceId: Int) = refreshBluetooth()
+            override fun onInputDeviceRemoved(deviceId: Int) = refreshBluetooth()
+            override fun onInputDeviceChanged(deviceId: Int) = refreshBluetooth()
+        }
+        val inputListenerRegistered = runCatching {
+            inputManager?.registerInputDeviceListener(inputDeviceListener, null)
+            inputManager != null
+        }.getOrDefault(false)
+
         awaitClose {
             if (receiverRegistered) {
                 runCatching { context.unregisterReceiver(receiver) }
             }
             if (callbackRegistered) {
                 runCatching { connectivityManager?.unregisterNetworkCallback(networkCallback) }
+            }
+            if (audioCallbackRegistered) {
+                runCatching { audioManager?.unregisterAudioDeviceCallback(audioDeviceCallback) }
+            }
+            if (inputListenerRegistered) {
+                runCatching { inputManager?.unregisterInputDeviceListener(inputDeviceListener) }
             }
         }
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
@@ -295,6 +372,9 @@ class DeviceTelemetryMonitor(private val context: Context) {
 
         clockDate.time = System.currentTimeMillis()
 
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        val inputManager = context.getSystemService(Context.INPUT_SERVICE) as? InputManager
+
         return DeviceTelemetry(
             batteryPercent = batteryPct,
             isCharging = isCharging,
@@ -302,6 +382,7 @@ class DeviceTelemetryMonitor(private val context: Context) {
             ramUsedMb = usedMb,
             ramTotalMb = totalMb,
             isWifiConnected = wifiConnected,
+            isBluetoothConnected = readZeroPermissionBluetoothActive(audioManager, inputManager),
             clockText = timeFormat.format(clockDate)
         )
     }

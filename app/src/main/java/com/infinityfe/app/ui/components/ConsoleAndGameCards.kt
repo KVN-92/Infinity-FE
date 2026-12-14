@@ -1,6 +1,12 @@
 package com.infinityfe.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,12 +35,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -66,14 +74,19 @@ import androidx.compose.ui.util.lerp as lerpFloat
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.prefs.GameCompletionStatus
+import com.infinityfe.app.display.FocusTravelDirection
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalFocusMoveNonce
+import com.infinityfe.app.ui.theme.LocalFocusTravelDirection
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
+import kotlinx.coroutines.launch
 
 private val PlatformAccentLookupBySlug: Map<String, Color> by lazy {
     buildMap {
@@ -342,11 +355,163 @@ fun CartridgeFallbackCover(
 }
 
 /**
+ * Applies a subtle handheld console directional tilt impulse when a card catches focus from
+ * D-pad or analog stick navigation, then springs cleanly back to flat.
+ */
+fun Modifier.handheldFocusTilt(
+    isFocused: Boolean,
+    maxTiltDeg: Float = 2.4f
+): Modifier = composed {
+    val direction = LocalFocusTravelDirection.current
+    val moveNonce = LocalFocusMoveNonce.current
+    val tiltX = remember { Animatable(0f) }
+    val tiltY = remember { Animatable(0f) }
+
+    LaunchedEffect(isFocused, moveNonce) {
+        if (!isFocused) {
+            tiltX.snapTo(0f)
+            tiltY.snapTo(0f)
+        } else {
+            val impulseX = when (direction) {
+                FocusTravelDirection.UP -> maxTiltDeg
+                FocusTravelDirection.DOWN -> -maxTiltDeg
+                else -> 0f
+            }
+            val impulseY = when (direction) {
+                FocusTravelDirection.RIGHT -> maxTiltDeg
+                FocusTravelDirection.LEFT -> -maxTiltDeg
+                else -> 0f
+            }
+            if (impulseX != 0f || impulseY != 0f) {
+                tiltX.snapTo(impulseX)
+                tiltY.snapTo(impulseY)
+                launch { tiltX.animateTo(0f, ConsoleMotion.HandheldTiltSettleSpring) }
+                launch { tiltY.animateTo(0f, ConsoleMotion.HandheldTiltSettleSpring) }
+            }
+        }
+    }
+
+    graphicsLayer {
+        cameraDistance = 14f * density
+        rotationX = tiltX.value
+        rotationY = tiltY.value
+    }
+}
+
+/**
+ * Subtle focused-only cover badges so unfocused box art stays 100% pure and unobstructed:
+ * - Top-start: glowing cyan `NEW` dot when unplayed, or color-coded completion status pip.
+ * - Top-end: crisp crimson heart pip when favorited.
+ */
+@Composable
+fun FocusedGameCoverBadges(
+    game: GameEntity,
+    isFocused: Boolean,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val completion = remember(game.completionStatus) {
+        GameCompletionStatus.fromRaw(game.completionStatus)
+    }
+    val isNewGame = game.playtimeSeconds == 0L &&
+        game.lastPlayedAt == 0L &&
+        completion == GameCompletionStatus.UNPLAYED
+    val statusDotColor = remember(completion) {
+        when (completion) {
+            GameCompletionStatus.BEATEN -> InfinityColors.Success
+            GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
+            GameCompletionStatus.PLAYING -> InfinityColors.ElectricCyan
+            GameCompletionStatus.DROPPED -> InfinityColors.Danger
+            GameCompletionStatus.UNPLAYED -> null
+        }
+    }
+    val pad = if (compact) 5.dp else 6.dp
+
+    AnimatedVisibility(
+        visible = isFocused && (isNewGame || statusDotColor != null || game.isFavorite),
+        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.86f, animationSpec = tween(150)),
+        exit = fadeOut(tween(110)),
+        modifier = modifier
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (isNewGame) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(pad)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color(0xFF080A0E).copy(alpha = 0.82f))
+                        .border(0.75.dp, InfinityColors.ElectricCyan.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = if (compact) 5.dp else 6.dp, vertical = 2.5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (compact) 4.5.dp else 5.5.dp)
+                            .clip(CircleShape)
+                            .background(InfinityColors.ElectricCyan)
+                    )
+                    Text(
+                        text = "NEW",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontSize = if (compact) 7.5.sp else 8.5.sp,
+                            lineHeight = if (compact) 8.5.sp else 9.5.sp,
+                            letterSpacing = 0.7.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary
+                    )
+                }
+            } else if (statusDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(pad)
+                        .clip(CircleShape)
+                        .background(Color(0xFF080A0E).copy(alpha = 0.80f))
+                        .border(0.75.dp, statusDotColor.copy(alpha = 0.55f), CircleShape)
+                        .padding(3.5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (compact) 5.5.dp else 6.5.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                }
+            }
+
+            if (game.isFavorite) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(pad)
+                        .clip(CircleShape)
+                        .background(Color(0xFF080A0E).copy(alpha = 0.80f))
+                        .padding(if (compact) 3.dp else 3.5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Favorite,
+                        contentDescription = "Favorite",
+                        tint = InfinityColors.Danger,
+                        modifier = Modifier.size(if (compact) 10.dp else 11.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
  * Frameless edge-to-edge game cover card with Infinity-FE Cool-Tech focus treatment:
  * - Authentic physical console box aspect ratio
+ * - Snappy spring pop with subtle directional tilt on controller focus
  * - Dual-tone gradient focus ring with soft outer halo
  * - Subtle colored spotlight pool beneath the lifted cover when focused
  * - Cartridge-style typographic fallback tinted by console color when cover art is unscraped
+ * - Focused-only subtle NEW / status / favorite badges; unfocused box art stays completely clean
  * - Hidden unfocused grid title; 1-second delayed smooth marquee title on the focused game
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -373,7 +538,7 @@ fun GameCoverCard(
     }
     val focusProgressState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
+        animationSpec = ConsoleMotion.HandheldFocusPopSpring,
         label = "cardFocusProgress"
     )
 
@@ -425,9 +590,10 @@ fun GameCoverCard(
 
             Box(
                 modifier = artBoxModifier
+                    .handheldFocusTilt(isFocused = isSelected, maxTiltDeg = 2.4f)
                     .graphicsLayer {
-                        val p = focusProgressState.value.coerceIn(0f, 1f)
-                        val s = lerpFloat(1f, 1.055f, p)
+                        val p = focusProgressState.value.coerceIn(0f, 1.12f)
+                        val s = lerpFloat(1f, 1.06f, p)
                         scaleX = s
                         scaleY = s
                     }
@@ -513,24 +679,12 @@ fun GameCoverCard(
                     )
                 }
 
-                // Covers stay completely clean except a tiny top-right favorite heart
-                if (game.isFavorite) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(5.dp)
-                            .clip(CircleShape)
-                            .background(Color(0xFF080A0E).copy(alpha = 0.78f))
-                            .padding(3.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = "Favorite",
-                            tint = InfinityColors.Danger,
-                            modifier = Modifier.size(10.5.dp)
-                        )
-                    }
-                }
+                FocusedGameCoverBadges(
+                    game = game,
+                    isFocused = isSelected,
+                    compact = fillCellBounds,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
 
@@ -603,7 +757,7 @@ fun ConsoleCard(
     }
     val glowAlphaState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
-        animationSpec = ConsoleMotion.MicroFloatSpec,
+        animationSpec = ConsoleMotion.HandheldFocusPopSpring,
         label = "consoleGlowAlpha"
     )
 
@@ -619,6 +773,13 @@ fun ConsoleCard(
     Box(
         modifier = modifier
             .aspectRatio(1f)
+            .handheldFocusTilt(isFocused = isSelected, maxTiltDeg = 2.2f)
+            .graphicsLayer {
+                val p = glowAlphaState.value.coerceIn(0f, 1.12f)
+                val s = lerpFloat(1f, 1.045f, p)
+                scaleX = s
+                scaleY = s
+            }
             .drawBehind {
                 val p = glowAlphaState.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {

@@ -25,6 +25,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ import com.infinityfe.app.ui.components.SmartFolderVectorEmblem
 import com.infinityfe.app.ui.components.StudioVignetteIllustration
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.companionHingeBridgedBackdrop
+import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.components.rememberAppIconBitmap
 import com.infinityfe.app.ui.components.resolveConsoleStudioArt
 import com.infinityfe.app.ui.components.resolvePlatformSignatureColor
@@ -84,6 +87,23 @@ private data class CompanionConsoleCardSnapshot(
     val entry: com.infinityfe.app.display.ConsoleEncyclopediaEntry
 )
 
+internal fun selectQuickResumeGames(
+    games: List<GameEntity>,
+    limit: Int = 3
+): List<GameEntity> {
+    if (limit <= 0) return emptyList()
+    return games
+        .asSequence()
+        .filter { it.lastPlayedAt > 0L }
+        .sortedWith(
+            compareByDescending<GameEntity> { it.lastPlayedAt }
+                .thenByDescending { it.playtimeSeconds }
+                .thenBy { it.id }
+        )
+        .take(limit)
+        .toList()
+}
+
 /**
  * Frameless full-bleed Console Overview for Display 1 (3.92" Companion) when browsing the
  * Local Library console stage on Display 0:
@@ -91,13 +111,15 @@ private data class CompanionConsoleCardSnapshot(
  * - Bold editorial console header above an interactive touch mini cover strip with soft OLED floor reflections
  * - Unboxed monospace `MAKER | RELEASED` stat columns separated by hairlines
  * - Clean frameless historical console overview
+ * - Thumb-reachable one-tap Quick Resume strip of the last 3 played games (touch-only)
  */
 @Composable
 internal fun CompanionConsoleOverview(
     uiState: InfinityUiState,
     onOpenConsole: (String) -> Unit,
     modifier: Modifier = Modifier,
-    onSelectGame: (Long) -> Unit = {}
+    onSelectGame: (Long) -> Unit = {},
+    onLaunchGame: (GameEntity) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
@@ -141,6 +163,10 @@ internal fun CompanionConsoleOverview(
                     .thenBy { it.sortTitle.lowercase() }
             )
             .take(14)
+    }
+
+    val quickResumeGames = remember(uiState.allGames) {
+        selectQuickResumeGames(uiState.allGames, limit = 3)
     }
 
     Box(
@@ -397,16 +423,174 @@ internal fun CompanionConsoleOverview(
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 9.dp)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
                 ) {
                     Text(
                         text = state.entry.description,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp
                         ),
                         color = InfinityColors.TextSecondary
                     )
+                }
+
+                // 5. Modern 3DS-style Thumb-Zone Quick Resume Strip (Last 3 Played Games)
+                if (quickResumeGames.isNotEmpty()) {
+                    CompanionQuickResumeStrip(
+                        games = quickResumeGames,
+                        accent = accent,
+                        onLaunchGame = onLaunchGame,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompanionQuickResumeStrip(
+    games: List<GameEntity>,
+    accent: Color,
+    onLaunchGame: (GameEntity) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    Column(
+        modifier = modifier
+            .focusProperties { canFocus = false }
+            .testTag("companion_quick_resume_strip")
+    ) {
+        FramelessHairlineDivider(accent = accent, alpha = 0.14f)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 7.dp, bottom = 5.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.History,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = "QUICK RESUME",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = InfinityDisplayFont,
+                    fontSize = 9.5.sp,
+                    letterSpacing = 1.4.sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = InfinityColors.TextSecondary
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "TAP TO PLAY",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = InfinityMonoFont,
+                    fontSize = 8.5.sp,
+                    letterSpacing = 0.9.sp
+                ),
+                color = InfinityColors.TextMuted
+            )
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp)
+        ) {
+            games.forEach { game ->
+                val artReq = remember(context, game.coverArtPath, game.screenshotPath) {
+                    artworkImageRequest(context, game.coverArtPath ?: game.screenshotPath, 140, 180)
+                }
+                val consoleHue = remember(game.platformId, accent) {
+                    resolvePlatformSignatureColor(platformIdOrSlug = game.platformId, fallback = accent)
+                }
+                val slotShape = RoundedCornerShape(8.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(52.dp)
+                        .clip(slotShape)
+                        .background(Color.White.copy(alpha = 0.045f))
+                        .focusProperties { canFocus = false }
+                        .clickable { onLaunchGame(game) }
+                        .padding(horizontal = 7.dp, vertical = 6.dp)
+                        .testTag("companion_quick_resume_game_${game.id}")
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 30.dp, height = 40.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(InfinityColors.ObsidianElevated)
+                    ) {
+                        if (artReq != null) {
+                            AsyncImage(
+                                model = artReq,
+                                contentDescription = game.title,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        } else {
+                            CartridgeFallbackCover(
+                                title = game.title,
+                                platformShortName = game.platformId.uppercase(),
+                                consoleColor = consoleHue,
+                                compact = true,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = game.title,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.5.sp,
+                                lineHeight = 12.5.sp
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = consoleHue,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = buildString {
+                                    append(game.platformId.uppercase().take(6))
+                                    if (game.playtimeSeconds > 0L) {
+                                        append(" · ")
+                                        append(formatPlaytime(game.playtimeSeconds))
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = InfinityMonoFont,
+                                    fontSize = 8.5.sp,
+                                    fontFeatureSettings = "tnum"
+                                ),
+                                color = InfinityColors.TextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

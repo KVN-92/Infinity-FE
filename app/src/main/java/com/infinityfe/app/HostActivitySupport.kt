@@ -55,6 +55,7 @@ internal fun shouldHostConsumeGamepadAction(
         state.coordinator.activeOverlayModalKey != null ||
         state.coordinator.activePageOptionsMenu != null ||
         state.coordinator.isPageDrawerOpen ||
+        state.coordinator.isQuickControlsOpen ||
         (state.coordinator.isAppDrawerOpen && state.coordinator.appDrawerControllerFocused)
     if (event.keyCode == KeyEvent.KEYCODE_DPAD_CENTER && action == GamepadAction.CONFIRM) {
         return true
@@ -87,6 +88,7 @@ internal fun canHoldConfirmToPickEmulator(state: InfinityUiState): GameEntity? {
         state.coordinator.activeOverlayModalKey != null ||
         state.coordinator.activePageOptionsMenu != null ||
         state.coordinator.isPageDrawerOpen ||
+        state.coordinator.isQuickControlsOpen ||
         state.coordinator.isAppDrawerOpen ||
         state.coordinator.pageSearchBarFocused ||
         state.coordinator.activeTextEditId != null

@@ -38,6 +38,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -92,6 +93,8 @@ import com.infinityfe.app.ui.components.LOCKED_GRID_ROWS
 import com.infinityfe.app.ui.components.LeftEdgeDrawerSwipeZone
 import com.infinityfe.app.ui.components.LeftSlideOutPageDrawerOverlay
 import com.infinityfe.app.ui.components.LivingFullBleedArtworkBackdrop
+import com.infinityfe.app.ui.components.RightEdgeQuickControlsSwipeZone
+import com.infinityfe.app.ui.components.RightQuickControlsDrawerOverlay
 import com.infinityfe.app.ui.components.RommInstalledMintPip
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_ROWS
@@ -105,6 +108,8 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalFocusMoveNonce
+import com.infinityfe.app.ui.theme.LocalFocusTravelDirection
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -162,26 +167,72 @@ fun SingleScreenHomeScreen(
     onSpinKidMysteryGame: () -> Unit = {},
     onSelectKidAppIndex: (Int, Int) -> Unit = { _, _ -> },
     onLaunchKidAndroidApp: (AndroidAppInfo) -> Unit = {},
-    onOpenPageActions: (() -> Unit)? = null
+    onOpenPageActions: (() -> Unit)? = null,
+    onOpenQuickControls: () -> Unit = {},
+    onCloseQuickControls: () -> Unit = {},
+    onSetQuickControlsFocusIndex: (Int) -> Unit = {},
+    onSetQuickBrightness: (Float) -> Unit = {},
+    onSetQuickSystemVolumePercent: (Int) -> Unit = {},
+    onToggleQuickMenuMusic: () -> Unit = {},
+    onToggleQuickNightDim: () -> Unit = {},
+    onCycleQuickShelfView: () -> Unit = {},
+    onOpenWifiSettings: () -> Unit = {},
+    onOpenBluetoothSettings: () -> Unit = {},
+    onTriggerQuickInstantDim: () -> Unit = {}
 ) {
     val activeChildProfile = uiState.settings.activeChildProfile
     if (activeChildProfile != null && activeChildProfile.usesKidOsChrome) {
-        KidOsPrimaryScreen(
-            uiState = uiState,
-            profile = activeChildProfile,
-            onSelectGame = onSelectGame,
-            onLaunchGame = onLaunchGame,
-            onToggleFavorite = onToggleFavorite,
-            onSelectKidShelfTab = onSelectKidShelfTab,
-            onStepKidShelfTab = onStepKidShelfTab,
-            onToggleKidBrowseMode = onToggleKidBrowseMode,
-            onSpinKidMysteryGame = onSpinKidMysteryGame,
-            onSelectKidAppIndex = onSelectKidAppIndex,
-            onLaunchKidAndroidApp = onLaunchKidAndroidApp,
-            onRequestParentUnlockPin = onRequestParentUnlockPin,
-            onTouchInput = onTouchInput,
-            modifier = modifier
-        )
+        val coordKid = uiState.coordinator
+        Box(modifier = modifier.fillMaxSize()) {
+            KidOsPrimaryScreen(
+                uiState = uiState,
+                profile = activeChildProfile,
+                onSelectGame = onSelectGame,
+                onLaunchGame = onLaunchGame,
+                onToggleFavorite = onToggleFavorite,
+                onSelectKidShelfTab = onSelectKidShelfTab,
+                onStepKidShelfTab = onStepKidShelfTab,
+                onToggleKidBrowseMode = onToggleKidBrowseMode,
+                onSpinKidMysteryGame = onSpinKidMysteryGame,
+                onSelectKidAppIndex = onSelectKidAppIndex,
+                onLaunchKidAndroidApp = onLaunchKidAndroidApp,
+                onRequestParentUnlockPin = onRequestParentUnlockPin,
+                onTouchInput = onTouchInput,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawerBackdropBlur(coordKid.isQuickControlsOpen)
+            )
+            RightEdgeQuickControlsSwipeZone(
+                enabled = !coordKid.isQuickControlsOpen && !coordKid.isAppDrawerOpen,
+                onOpenQuickControls = onOpenQuickControls,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .zIndex(9f)
+            )
+            RightQuickControlsDrawerOverlay(
+                visible = coordKid.isQuickControlsOpen,
+                focusedIndex = coordKid.quickControlsFocusIndex,
+                isControllerMode = coordKid.inputMode == InputMode.CONTROLLER,
+                isChildModeActive = true,
+                brightnessFraction = coordKid.quickBrightnessOverride ?: 0.65f,
+                systemVolumePercent = coordKid.quickSystemVolumePercent,
+                musicEnabled = uiState.settings.homeMusicEnabled,
+                nightDimEnabled = uiState.settings.effectiveNightModeDim || coordKid.quickNightDimEnabled,
+                activeShelfViewMode = coordKid.gameBrowseLayoutMode,
+                telemetry = uiState.telemetry,
+                onFocusIndex = onSetQuickControlsFocusIndex,
+                onSetBrightness = onSetQuickBrightness,
+                onSetSystemVolumePercent = onSetQuickSystemVolumePercent,
+                onToggleMusic = onToggleQuickMenuMusic,
+                onToggleNightDim = onToggleQuickNightDim,
+                onCycleShelfView = onCycleQuickShelfView,
+                onOpenWifiSettings = onOpenWifiSettings,
+                onOpenBluetoothSettings = onOpenBluetoothSettings,
+                onTriggerInstantDim = onTriggerQuickInstantDim,
+                onDismiss = onCloseQuickControls,
+                modifier = Modifier.zIndex(10f)
+            )
+        }
         return
     }
 
@@ -284,10 +335,14 @@ fun SingleScreenHomeScreen(
     val isUserActivelyBrowsing by UserInteractionThrottle.observeUserActive(idleTimeoutMs = 1_100L)
         .collectAsState(initial = false)
     val shouldPeekSingleScreenInfo = showInlineSidePreview && !isUserActivelyBrowsing &&
-        !coord.isPageDrawerOpen && !coord.isAppDrawerOpen
+        !coord.isPageDrawerOpen && !coord.isQuickControlsOpen && !coord.isAppDrawerOpen
 
-    val isDrawerBackdropActive = coord.isPageDrawerOpen || coord.isAppDrawerOpen
+    val isDrawerBackdropActive = coord.isPageDrawerOpen || coord.isQuickControlsOpen || coord.isAppDrawerOpen
 
+    CompositionLocalProvider(
+        LocalFocusTravelDirection provides coord.lastFocusMoveDirection,
+        LocalFocusMoveNonce provides coord.focusMoveNonce
+    ) {
     Box(
         modifier = modifier.fillMaxSize()
     ) {
@@ -1047,16 +1102,19 @@ fun SingleScreenHomeScreen(
 
         ConsoleCornerHud(
             telemetry = uiState.telemetry,
+            hasActiveTransfers = uiState.activeActivityCount > 0,
             activeChildProfileName = uiState.settings.activeChildProfile?.name,
             childRemainingTimeLabel = uiState.childPlaytimeStatus?.formattedRemaining(),
             isGuestModeLocked = uiState.settings.guestModeLocked,
             onRequestParentPinExit = onRequestParentUnlockPin,
+            onOpenQuickControls = onOpenQuickControls,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .zIndex(8f)
         )
 
         val suppressIdlePrompts = coord.isPageDrawerOpen ||
+            coord.isQuickControlsOpen ||
             coord.isAppDrawerOpen ||
             coord.activeOverlayModalKey != null ||
             coord.activeTextEditId != null ||
@@ -1070,10 +1128,23 @@ fun SingleScreenHomeScreen(
         )
 
         LeftEdgeDrawerSwipeZone(
-            enabled = !uiState.settings.isChildModeActive && !coord.isPageDrawerOpen && !coord.isAppDrawerOpen,
+            enabled = !uiState.settings.isChildModeActive &&
+                !coord.isPageDrawerOpen &&
+                !coord.isQuickControlsOpen &&
+                !coord.isAppDrawerOpen,
             onOpenDrawer = onOpenPageDrawer,
             modifier = Modifier
                 .align(Alignment.CenterStart)
+                .zIndex(9f)
+        )
+
+        RightEdgeQuickControlsSwipeZone(
+            enabled = !coord.isQuickControlsOpen &&
+                !coord.isPageDrawerOpen &&
+                !coord.isAppDrawerOpen,
+            onOpenQuickControls = onOpenQuickControls,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
                 .zIndex(9f)
         )
 
@@ -1113,6 +1184,36 @@ fun SingleScreenHomeScreen(
             onDismiss = onClosePageDrawer,
             modifier = Modifier.zIndex(10f)
         )
+
+        val activeShelfViewMode = if (coord.activeSection == FrontendSection.LOCAL_LIBRARY && coord.openedConsoleId == null) {
+            coord.consoleBrowseLayoutMode
+        } else {
+            coord.gameBrowseLayoutMode
+        }
+        RightQuickControlsDrawerOverlay(
+            visible = coord.isQuickControlsOpen,
+            focusedIndex = coord.quickControlsFocusIndex,
+            isControllerMode = isControllerMode,
+            isChildModeActive = uiState.settings.isChildModeActive,
+            brightnessFraction = coord.quickBrightnessOverride ?: 0.65f,
+            systemVolumePercent = coord.quickSystemVolumePercent,
+            musicEnabled = uiState.settings.homeMusicEnabled,
+            nightDimEnabled = uiState.settings.effectiveNightModeDim || coord.quickNightDimEnabled,
+            activeShelfViewMode = activeShelfViewMode,
+            telemetry = uiState.telemetry,
+            onFocusIndex = onSetQuickControlsFocusIndex,
+            onSetBrightness = onSetQuickBrightness,
+            onSetSystemVolumePercent = onSetQuickSystemVolumePercent,
+            onToggleMusic = onToggleQuickMenuMusic,
+            onToggleNightDim = onToggleQuickNightDim,
+            onCycleShelfView = onCycleQuickShelfView,
+            onOpenWifiSettings = onOpenWifiSettings,
+            onOpenBluetoothSettings = onOpenBluetoothSettings,
+            onTriggerInstantDim = onTriggerQuickInstantDim,
+            onDismiss = onCloseQuickControls,
+            modifier = Modifier.zIndex(10f)
+        )
+    }
     }
 }
 

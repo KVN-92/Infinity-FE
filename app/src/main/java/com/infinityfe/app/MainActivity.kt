@@ -730,6 +730,17 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        LaunchedEffect(uiState.coordinator.quickBrightnessOverride) {
+                            val brightness = uiState.coordinator.quickBrightnessOverride
+                            val lp = window.attributes
+                            val target = brightness?.coerceIn(0.05f, 1.0f)
+                                ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                            if (lp.screenBrightness != target) {
+                                lp.screenBrightness = target
+                                window.attributes = lp
+                            }
+                        }
+
                         Box(
                             modifier = (if (isPortrait) {
                                 Modifier.fillMaxSize()

@@ -61,7 +61,7 @@ data class BackupSettingsSnapshot(
     val buttonGlyphGeneration: String = "",
     val swapConfirmBackButtons: Boolean = false,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
-    val uiSoundProfile: String = UiSoundProfile.STEAM_MATTE.name,
+    val uiSoundProfile: String = UiSoundProfile.SWITCH_CRISP.name,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
@@ -95,7 +95,7 @@ data class BackupSettingsSnapshot(
     val launchZoomAnimationEnabled: Boolean = true,
     val homeMusicSource: String = HomeMusicSource.BUILT_IN_SYNTH.name,
     val customMusicFolderPath: String? = null,
-    val amoledSaverTimeoutMinutes: Int = 5,
+    val amoledSaverTimeoutMinutes: Int = 2,
     val saveVaultFoldersCsv: String = ""
 )
 

@@ -551,15 +551,16 @@ fun contextButtonPromptsFor(
             when {
                 isAndroidOrCustomFolderOpen -> if (coord.pageSearchBarFocused) {
                     listOf(
-                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(selectKey, "Pages"),
+                        ButtonPrompt(startKey, "Controls"),
                         ButtonPrompt(glyphs.back, if (coord.androidAppSearchQuery.isNotBlank()) "Clear" else "Back"),
                         ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                     )
                 } else {
                     listOf(
                         ButtonPrompt(l1r1Key, "Tab"),
-                        ButtonPrompt(selectKey, "Actions"),
-                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(selectKey, "Pages"),
+                        ButtonPrompt(startKey, "Controls"),
                         ButtonPrompt(glyphs.search, "Search"),
                         ButtonPrompt(glyphs.favorite, "Favorite"),
                         ButtonPrompt(glyphs.back, "Back"),
@@ -568,30 +569,32 @@ fun contextButtonPromptsFor(
                 }
                 coord.openedConsoleId == null -> if (coord.pageSearchBarFocused) {
                     listOf(
-                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(selectKey, "Pages"),
+                        ButtonPrompt(startKey, "Controls"),
                         ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Close"),
                         ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                     )
                 } else {
                     listOf(
-                        ButtonPrompt(selectKey, "Actions"),
-                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(selectKey, "Pages"),
+                        ButtonPrompt(startKey, "Controls"),
                         ButtonPrompt(glyphs.search, "Search"),
                         ButtonPrompt(glyphs.favorite, "View"),
                         ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
                     )
                 }
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Back"),
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 else -> listOf(
                     ButtonPrompt(l1r1Key, if (inCollectionsFolder) "Collection" else "Page"),
-                    ButtonPrompt(selectKey, "Actions"),
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.search, "Search"),
-                    ButtonPrompt(glyphs.favorite, "View / Hold Fav"),
+                    ButtonPrompt(glyphs.favorite, "Details / Hold Fav"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt(glyphs.confirm, "Play / Hold Player", highlighted = true)
                 )
@@ -608,8 +611,8 @@ fun contextButtonPromptsFor(
                     val isAuthStepper = focusedLogin == 1
                     listOf(
                         ButtonPrompt(l1r1Key, "Auth Mode"),
-                        ButtonPrompt(selectKey, "Actions"),
-                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(selectKey, "Pages"),
+                        ButtonPrompt(startKey, "Controls"),
                         ButtonPrompt(
                             glyphs.confirm,
                             when {
@@ -622,14 +625,15 @@ fun contextButtonPromptsFor(
                     )
                 }
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Back"),
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(l1r1Key, "Brand"),
-                    ButtonPrompt(selectKey, "Actions"),
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.confirm, "Browse", highlighted = true)
@@ -643,8 +647,8 @@ fun contextButtonPromptsFor(
                             "Page"
                         }
                     ),
-                    ButtonPrompt(selectKey, "Actions"),
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Back"),
@@ -657,8 +661,8 @@ fun contextButtonPromptsFor(
             val ra = uiState.raState
             when {
                 !ra.isLoggedIn -> listOf(
-                    ButtonPrompt(selectKey, "Actions"),
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(
                         glyphs.confirm,
                         if (coord.raLoginFocusIndex >= 2) "Login" else "Type",
@@ -668,20 +672,21 @@ fun contextButtonPromptsFor(
                 ra.selectedGameId != null -> listOf(
                     ButtonPrompt(l1r1Key, "Filter"),
                     ButtonPrompt("L3", "Sort"),
-                    ButtonPrompt(selectKey, "Actions"),
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.back, "Back"),
                     ButtonPrompt(glyphs.confirm, "Track", highlighted = true)
                 )
                 coord.pageSearchBarFocused -> listOf(
-                    ButtonPrompt(startKey, "Menu"),
+                    ButtonPrompt(selectKey, "Pages"),
+                    ButtonPrompt(startKey, "Controls"),
                     ButtonPrompt(glyphs.back, "Clear"),
                     ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
                 )
                 else -> buildList {
                     add(ButtonPrompt(l1r1Key, "Tab"))
-                    add(ButtonPrompt(selectKey, "Actions"))
-                    add(ButtonPrompt(startKey, "Menu"))
+                    add(ButtonPrompt(selectKey, "Pages"))
+                    add(ButtonPrompt(startKey, "Controls"))
                     add(ButtonPrompt(glyphs.search, "Search"))
                     if (ra.activeSubTab == RaSubTab.WANT_TO_PLAY) {
                         add(ButtonPrompt(glyphs.favorite, "Remove"))
@@ -726,8 +731,8 @@ fun contextButtonPromptsFor(
             }
             listOf(
                 ButtonPrompt(l1r1Key, "Tab"),
-                ButtonPrompt(selectKey, "Actions"),
-                ButtonPrompt(startKey, "Menu"),
+                ButtonPrompt(selectKey, "Pages"),
+                ButtonPrompt(startKey, "Controls"),
                 ButtonPrompt(glyphs.favorite, xLabel),
                 ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true)
             )
@@ -756,8 +761,8 @@ fun contextButtonPromptsFor(
                 if (isOptionsMenu && coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                     add(ButtonPrompt(l1r1Key, if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) "Child Tab" else "Filter"))
                 }
-                add(ButtonPrompt(selectKey, "Actions"))
-                add(ButtonPrompt(startKey, "Menu"))
+                add(ButtonPrompt(selectKey, "Pages"))
+                add(ButtonPrompt(startKey, "Controls"))
                 add(ButtonPrompt(glyphs.search, "Search"))
                 if (isOptionsMenu) {
                     meta?.secondaryLabel?.let { add(ButtonPrompt(glyphs.favorite, it.substringBefore(" "))) }

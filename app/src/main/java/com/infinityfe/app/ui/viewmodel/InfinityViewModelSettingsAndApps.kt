@@ -1,15 +1,24 @@
 package com.infinityfe.app.ui.viewmodel
 
+import android.content.Context
+import android.content.Intent
+import android.media.AudioManager
+import android.os.Build
+import android.os.SystemClock
+import android.provider.Settings
 import androidx.lifecycle.viewModelScope
 import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.MAX_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.MIN_BOTTOM_DOCK_SLOT_COUNT
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.normalizeBottomDockSlotCount
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
+import com.infinityfe.app.display.ConsoleAlertKind
+import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.FavoriteHoldOverlayState
 import com.infinityfe.app.display.FavoriteHoldPhase
 import com.infinityfe.app.display.FrontendSection
@@ -18,10 +27,13 @@ import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.customFolderTileId
 import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.display.startExternalActivityOnDisplay
 import com.infinityfe.app.retroachievements.RaGameFilter
+import com.infinityfe.app.ui.components.QuickControlItemId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 internal fun InfinityViewModel.executePageOptionImpl(kind: PageOptionsMenuKind, optionId: String) {
     val state = uiState.value
@@ -153,6 +165,7 @@ internal fun InfinityViewModel.canHoldXToToggleFavoriteImpl(state: InfinityUiSta
         coord.activePageOptionsMenu != null ||
         coord.emulatorPickerTarget != null ||
         coord.isPageDrawerOpen ||
+        coord.isQuickControlsOpen ||
         state.detailGame != null ||
         (coord.isAppDrawerOpen && (coord.appDrawerOnPrimaryTop || (!state.isDualSimulatedOrActive && coord.appDrawerControllerFocused)))
     if (inModalOrEdit || coord.pageSearchBarFocused) return null
@@ -485,3 +498,255 @@ internal fun InfinityViewModel.openSystemHomeSettingsImpl() {
         coordinator.setSecondaryExternalActivityOpen(false)
     }
 }
+
+internal fun InfinityViewModel.openQuickControlsImpl() {
+    val state = uiState.value
+    if (!state.settings.onboardingComplete) return
+    refreshQuickSystemVolumeImpl()
+    if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+    }
+    coordinator.openQuickControls()
+}
+
+internal fun InfinityViewModel.closeQuickControlsImpl() {
+    if (coordinator.state.value.isQuickControlsOpen && coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+    }
+    coordinator.closeQuickControls()
+}
+
+internal fun InfinityViewModel.toggleQuickControlsImpl(fromController: Boolean = false): Boolean {
+    val state = uiState.value
+    if (!state.settings.onboardingComplete) return false
+    if (fromController) {
+        val nowNano = System.nanoTime()
+        if (lastControllerQuickControlsToggleNano != 0L &&
+            (nowNano - lastControllerQuickControlsToggleNano) in 0L..180_000_000L
+        ) {
+            return true
+        }
+        lastControllerQuickControlsToggleNano = nowNano
+    }
+    val willOpen = !coordinator.state.value.isQuickControlsOpen
+    if (willOpen) {
+        refreshQuickSystemVolumeImpl()
+    }
+    val opened = coordinator.toggleQuickControls()
+    if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+        InfinityAudioBridge.playUiSound(if (opened) UiSoundKind.TAB_NEXT else UiSoundKind.BACK)
+    }
+    return true
+}
+
+internal fun InfinityViewModel.setQuickControlsFocusIndexImpl(index: Int) {
+    val items = QuickControlItemId.visibleItems(uiState.value.settings.isChildModeActive)
+    coordinator.setQuickControlsFocusIndex(index, items.size)
+}
+
+internal fun InfinityViewModel.setQuickBrightnessImpl(fraction: Float) {
+    val clamped = fraction.coerceIn(0.08f, 1.0f)
+    coordinator.setQuickBrightnessOverride(clamped)
+}
+
+internal fun InfinityViewModel.stepQuickBrightnessImpl(delta: Int) {
+    val current = coordinator.state.value.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
+    val next = (current + delta * 0.10f).coerceIn(0.08f, 1.0f)
+    coordinator.setQuickBrightnessOverride(next)
+}
+
+private fun InfinityViewModel.readSystemScreenBrightnessFraction(): Float {
+    return runCatching {
+        val raw = Settings.System.getInt(container.appContext.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 160)
+        (raw / 255f).coerceIn(0.08f, 1.0f)
+    }.getOrDefault(0.65f)
+}
+
+internal fun InfinityViewModel.refreshQuickSystemVolumeImpl() {
+    val pct = runCatching {
+        val audio = container.appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@runCatching 60
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val cur = audio.getStreamVolume(AudioManager.STREAM_MUSIC).coerceIn(0, max)
+        ((cur.toFloat() / max.toFloat()) * 100f).roundToInt().coerceIn(0, 100)
+    }.getOrDefault(60)
+    coordinator.setQuickSystemVolumePercent(pct)
+}
+
+internal fun InfinityViewModel.setQuickSystemVolumePercentImpl(percent: Int) {
+    val clamped = percent.coerceIn(0, 100)
+    coordinator.setQuickSystemVolumePercent(clamped)
+    runCatching {
+        val audio = container.appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return@runCatching
+        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
+        val targetIndex = ((clamped / 100f) * max).roundToInt().coerceIn(0, max)
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, targetIndex, 0)
+    }
+}
+
+internal fun InfinityViewModel.stepQuickSystemVolumeImpl(delta: Int) {
+    val cur = coordinator.state.value.quickSystemVolumePercent
+    val next = (cur + delta * 10).coerceIn(0, 100)
+    setQuickSystemVolumePercentImpl(next)
+}
+
+internal fun InfinityViewModel.toggleQuickMenuMusicImpl() {
+    val curVol = uiState.value.settings.musicVolume
+    if (curVol > 0.005f) {
+        lastRememberedMusicVolume = curVol
+        setMusicVolume(0f)
+    } else {
+        val restore = lastRememberedMusicVolume.takeIf { it > 0.05f } ?: DEFAULT_MUSIC_VOLUME
+        setMusicVolume(restore)
+    }
+}
+
+internal fun InfinityViewModel.toggleQuickNightDimImpl() {
+    val next = !coordinator.state.value.quickNightDimEnabled
+    coordinator.setQuickNightDimEnabled(next)
+}
+
+internal fun InfinityViewModel.cycleQuickShelfViewImpl(delta: Int) {
+    val coord = coordinator.state.value
+    val onConsoleLevel1 = coord.activeSection == FrontendSection.LOCAL_LIBRARY &&
+        coord.openedConsoleId == null
+    if (onConsoleLevel1) {
+        cycleConsoleBrowseLayoutMode(delta)
+    } else {
+        cycleGameBrowseLayoutMode(delta)
+    }
+}
+
+internal fun InfinityViewModel.triggerQuickInstantDimImpl() {
+    coordinator.closeQuickControls()
+    coordinator.setAmoledBlackoutActive(true)
+}
+
+internal fun InfinityViewModel.openSystemWifiSettingsImpl() {
+    val state = uiState.value
+    coordinator.closeQuickControls()
+    val targetDisplayId = activeUiDisplayId(state)
+    val (launchCtx, _) = container.resolveLaunchContext(preferredDisplayId = targetDisplayId)
+    coordinator.setSecondaryExternalActivityOpen(true)
+    val opened = run {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val panelIntent = Intent(Settings.Panel.ACTION_INTERNET_CONNECTIVITY)
+            if (startExternalActivityOnDisplay(
+                    launchCtx,
+                    panelIntent,
+                    targetDisplayId = if (state.isDualScreenActive) targetDisplayId else null
+                )
+            ) {
+                return@run true
+            }
+        }
+        startExternalActivityOnDisplay(
+            launchCtx,
+            Intent(Settings.ACTION_WIFI_SETTINGS),
+            targetDisplayId = if (state.isDualScreenActive) targetDisplayId else null
+        )
+    }
+    if (!opened) {
+        coordinator.setSecondaryExternalActivityOpen(false)
+    }
+}
+
+internal fun InfinityViewModel.openSystemBluetoothSettingsImpl() {
+    val state = uiState.value
+    coordinator.closeQuickControls()
+    val targetDisplayId = activeUiDisplayId(state)
+    val (launchCtx, _) = container.resolveLaunchContext(preferredDisplayId = targetDisplayId)
+    coordinator.setSecondaryExternalActivityOpen(true)
+    val opened = startExternalActivityOnDisplay(
+        launchCtx,
+        Intent(Settings.ACTION_BLUETOOTH_SETTINGS),
+        targetDisplayId = if (state.isDualScreenActive) targetDisplayId else null
+    )
+    if (!opened) {
+        coordinator.setSecondaryExternalActivityOpen(false)
+    }
+}
+
+internal fun InfinityViewModel.activateQuickControlItemImpl(item: QuickControlItemId) {
+    when (item) {
+        QuickControlItemId.BRIGHTNESS -> {
+            val cur = coordinator.state.value.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
+            val next = if (cur >= 0.95f) 0.25f else (cur + 0.15f).coerceAtMost(1f)
+            setQuickBrightnessImpl(next)
+        }
+        QuickControlItemId.VOLUME -> {
+            val cur = coordinator.state.value.quickSystemVolumePercent
+            val next = if (cur >= 95) 0 else (cur + 15).coerceAtMost(100)
+            setQuickSystemVolumePercentImpl(next)
+        }
+        QuickControlItemId.MENU_MUSIC -> toggleQuickMenuMusicImpl()
+        QuickControlItemId.NIGHT_DIM -> toggleQuickNightDimImpl()
+        QuickControlItemId.SHELF_VIEW -> cycleQuickShelfViewImpl(1)
+        QuickControlItemId.WIFI -> openSystemWifiSettingsImpl()
+        QuickControlItemId.BLUETOOTH -> openSystemBluetoothSettingsImpl()
+        QuickControlItemId.DIM_SCREENS -> triggerQuickInstantDimImpl()
+    }
+}
+
+internal fun InfinityViewModel.stepQuickControlItemImpl(item: QuickControlItemId, delta: Int) {
+    when (item) {
+        QuickControlItemId.BRIGHTNESS -> stepQuickBrightnessImpl(delta)
+        QuickControlItemId.VOLUME -> stepQuickSystemVolumeImpl(delta)
+        QuickControlItemId.MENU_MUSIC -> toggleQuickMenuMusicImpl()
+        QuickControlItemId.NIGHT_DIM -> toggleQuickNightDimImpl()
+        QuickControlItemId.SHELF_VIEW -> cycleQuickShelfViewImpl(delta)
+        QuickControlItemId.WIFI,
+        QuickControlItemId.BLUETOOTH,
+        QuickControlItemId.DIM_SCREENS -> recordBoundaryBump()
+    }
+}
+
+internal fun InfinityViewModel.showConsoleAlertImpl(
+    kind: ConsoleAlertKind,
+    title: String,
+    detail: String,
+    playChime: Boolean
+) {
+    val nonce = coordinator.showConsoleAlert(kind, title, detail)
+    if (playChime) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.CONSOLE_ALERT)
+    }
+    consoleAlertDismissJob?.cancel()
+    consoleAlertDismissJob = viewModelScope.launch {
+        delay(3600L)
+        coordinator.dismissConsoleAlert(expectedNonce = nonce)
+    }
+}
+
+internal fun InfinityViewModel.onHardwareTelemetryUpdatedImpl(telemetry: DeviceTelemetry) {
+    val state = uiState.value
+    if (!state.isHydrated || !state.settings.onboardingComplete) return
+    val nowMs = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(System.currentTimeMillis())
+    val draft = hardwareAlertEvaluator.evaluate(telemetry, nowMs) ?: return
+    showConsoleAlertImpl(
+        kind = draft.kind,
+        title = draft.title,
+        detail = draft.detail,
+        playChime = true
+    )
+}
+
+internal fun InfinityViewModel.triggerColdBootSplashIfNeededImpl() {
+    if (hasPlayedColdBootSplash) return
+    val state = uiState.value
+    if (!state.isHydrated || !state.settings.onboardingComplete) return
+    hasPlayedColdBootSplash = true
+    coordinator.setColdBootSplashVisible(true)
+    InfinityAudioBridge.playUiSound(UiSoundKind.BOOT_WAKE)
+    coldBootSplashJob?.cancel()
+    coldBootSplashJob = viewModelScope.launch {
+        delay(1050L)
+        coordinator.setColdBootSplashVisible(false)
+    }
+}
+
+internal fun InfinityViewModel.dismissColdBootSplashImpl() {
+    coldBootSplashJob?.cancel()
+    coldBootSplashJob = null
+    coordinator.setColdBootSplashVisible(false)
+}
+

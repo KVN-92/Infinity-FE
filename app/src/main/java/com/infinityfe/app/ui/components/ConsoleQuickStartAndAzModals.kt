@@ -395,26 +395,35 @@ fun CoverZoomLaunchIgnitionOverlay(
 ) {
     AnimatedVisibility(
         visible = overlay != null,
-        enter = fadeIn(animationSpec = tween(110)),
+        enter = fadeIn(animationSpec = tween(100)),
         exit = fadeOut(animationSpec = tween(140)),
         modifier = modifier
     ) {
         val current = overlay ?: return@AnimatedVisibility
         val accent = InfinityColors.parseHexColorOrNull(current.accentHex) ?: LocalAccentColor.current
         val context = LocalContext.current
-        val scale by animateFloatAsState(
-            targetValue = 1.18f,
-            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
-            label = "launchCoverZoom"
-        )
+        val scale = remember(current.gameId) { androidx.compose.animation.core.Animatable(0.92f) }
+        val barProgress = remember(current.gameId) { androidx.compose.animation.core.Animatable(0.08f) }
+        LaunchedEffect(current.gameId) {
+            scale.animateTo(
+                targetValue = 1.15f,
+                animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+            )
+        }
+        LaunchedEffect(current.gameId) {
+            barProgress.animateTo(
+                targetValue = 1.0f,
+                animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing)
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
                     Brush.radialGradient(
                         colors = listOf(
-                            accent.copy(alpha = 0.34f),
-                            InfinityColors.OledBlack.copy(alpha = 0.94f)
+                            accent.copy(alpha = 0.36f),
+                            InfinityColors.ObsidianBase.copy(alpha = 0.96f)
                         )
                     )
                 )
@@ -425,14 +434,14 @@ fun CoverZoomLaunchIgnitionOverlay(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale.value
+                    scaleY = scale.value
                 }
             ) {
                 InfinityCard(
                     isFocused = true,
                     accent = accent,
-                    cornerRadius = 18.dp,
+                    cornerRadius = 16.dp,
                     modifier = Modifier.size(width = 168.dp, height = 220.dp)
                 ) {
                     val req = remember(current.coverArtPath) {
@@ -459,20 +468,47 @@ fun CoverZoomLaunchIgnitionOverlay(
                         }
                     }
                 }
-                InfinityPillBadge(
-                    text = "Launching · ${current.platformName}",
-                    accent = Color.White,
-                    filled = true
+                Text(
+                    text = "LAUNCHING · ${current.platformName.uppercase()}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = com.infinityfe.app.ui.theme.InfinityDisplayFont,
+                        letterSpacing = 1.6.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = accent
                 )
                 Text(
                     text = current.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontFamily = com.infinityfe.app.ui.theme.InfinityDisplayFont
+                    ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(horizontal = 24.dp)
+                )
+            }
+
+            // Cartridge-snap cyan-to-mint glowing loading bar along the bottom edge
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(Color.White.copy(alpha = 0.08f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(barProgress.value.coerceIn(0.05f, 1f))
+                        .height(3.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(accent, InfinityColors.Success)
+                            )
+                        )
+                        .testTag("launch_ignition_glow_bar")
                 )
             }
         }
@@ -483,7 +519,9 @@ fun CoverZoomLaunchIgnitionOverlay(
 fun AmoledBlackoutAndNightScrimOverlay(
     isAmoledBlackoutActive: Boolean,
     nightModeDimEnabled: Boolean,
-    onWakeFromBlackout: () -> Unit
+    onWakeFromBlackout: () -> Unit,
+    clockText: String = "",
+    showWakePrompt: Boolean = true
 ) {
     if (nightModeDimEnabled && !isAmoledBlackoutActive) {
         Box(
@@ -497,18 +535,44 @@ fun AmoledBlackoutAndNightScrimOverlay(
 
     AnimatedVisibility(
         visible = isAmoledBlackoutActive,
-        enter = fadeIn(tween(260)),
-        exit = fadeOut(tween(150))
+        enter = fadeIn(tween(420)),
+        exit = fadeOut(tween(140))
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black)
+                .background(Color.Black.copy(alpha = 0.78f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) { onWakeFromBlackout() }
                 .testTag("amoled_idle_blackout_overlay")
-        )
+        ) {
+            if (showWakePrompt) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                ) {
+                    if (clockText.isNotBlank()) {
+                        Text(
+                            text = clockText,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontFeatureSettings = "tnum"
+                            ),
+                            color = Color.White.copy(alpha = 0.44f)
+                        )
+                    }
+                    Text(
+                        text = "Press any button or tap to wake",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.32f)
+                    )
+                }
+            }
+        }
     }
 }

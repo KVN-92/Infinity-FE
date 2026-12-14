@@ -229,7 +229,7 @@ data class AppSettings(
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
-    val uiSoundProfile: UiSoundProfile = UiSoundProfile.STEAM_MATTE,
+    val uiSoundProfile: UiSoundProfile = UiSoundProfile.SWITCH_CRISP,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
@@ -275,7 +275,7 @@ data class AppSettings(
     val launchZoomAnimationEnabled: Boolean = true,
     val homeMusicSource: HomeMusicSource = HomeMusicSource.BUILT_IN_SYNTH,
     val customMusicFolderPath: String? = null,
-    val amoledSaverTimeoutMinutes: Int = 5,
+    val amoledSaverTimeoutMinutes: Int = 2,
     val saveVaultFoldersCsv: String = "",
     val lastFolderDeltaFingerprint: String = "",
     val onboardingComplete: Boolean = false
@@ -536,8 +536,8 @@ class SettingsRepository(
             launchZoomAnimationEnabled = prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] ?: true,
             homeMusicSource = HomeMusicSource.fromRaw(prefs[Keys.HOME_MUSIC_SOURCE]),
             customMusicFolderPath = prefs[Keys.CUSTOM_MUSIC_FOLDER_PATH]?.takeIf { it.isNotBlank() },
-            amoledSaverTimeoutMinutes = (prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] ?: 5)
-                .let { if (it in setOf(0, 3, 5, 10)) it else 5 },
+            amoledSaverTimeoutMinutes = (prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] ?: 2)
+                .let { if (it in setOf(0, 2, 3, 5, 10)) it else 2 },
             saveVaultFoldersCsv = prefs[Keys.SAVE_VAULT_FOLDERS_CSV] ?: "",
             lastFolderDeltaFingerprint = prefs[Keys.LAST_FOLDER_DELTA_FINGERPRINT] ?: "",
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false
@@ -1032,7 +1032,7 @@ class SettingsRepository(
     }
 
     suspend fun setAmoledSaverTimeoutMinutes(minutes: Int) {
-        val safe = if (minutes in setOf(0, 3, 5, 10)) minutes else 5
+        val safe = if (minutes in setOf(0, 2, 3, 5, 10)) minutes else 2
         context.dataStore.edit { it[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = safe }
     }
 
@@ -1198,7 +1198,7 @@ class SettingsRepository(
                 prefs.remove(Keys.CUSTOM_MUSIC_FOLDER_PATH)
             }
             prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] =
-                if (snapshot.amoledSaverTimeoutMinutes in setOf(0, 3, 5, 10)) snapshot.amoledSaverTimeoutMinutes else 5
+                if (snapshot.amoledSaverTimeoutMinutes in setOf(0, 2, 3, 5, 10)) snapshot.amoledSaverTimeoutMinutes else 2
             prefs[Keys.SAVE_VAULT_FOLDERS_CSV] = snapshot.saveVaultFoldersCsv
         }
     }
@@ -1221,7 +1221,7 @@ class SettingsRepository(
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
             prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] = true
-            prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = 5
+            prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = 2
         }
     }
 
@@ -1243,7 +1243,7 @@ class SettingsRepository(
             prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
             prefs[Keys.BUTTON_GLYPH_STYLE] = ButtonGlyphStyle.GENERIC.name
             prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.GENERIC_NEUTRAL.name
-            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.STEAM_MATTE.name
+            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.SWITCH_CRISP.name
             prefs[Keys.FIXED_ACCENT_HEX] = DEFAULT_STEAM_ACCENT_HEX
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true

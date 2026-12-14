@@ -101,12 +101,12 @@ fun InfinityFullLogoLockup(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .width(width)
-            .aspectRatio(1024f / 840f)
+            .aspectRatio(1024f / 712f)
             .then(
                 if (showAmbientHalo && haloAlpha > 0.005f) {
                     Modifier.drawBehind {
                         val cx = size.width * 0.5f
-                        val cy = size.height * 0.36f
+                        val cy = size.height * 0.39f
                         val radius = (size.width * 0.68f).coerceAtLeast(1f)
                         drawCircle(
                             brush = Brush.radialGradient(
@@ -155,7 +155,7 @@ fun InfinityStylizedWordmark(
         }
     ) {
         Text(
-            text = "INFINITY LAUNCHER",
+            text = "INFINITY",
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
@@ -163,7 +163,7 @@ fun InfinityStylizedWordmark(
                 fontWeight = FontWeight.Bold,
                 fontSize = fontSizeSp,
                 lineHeight = fontSizeSp,
-                letterSpacing = 0.09.em,
+                letterSpacing = 0.14.em,
                 color = color
             )
         )

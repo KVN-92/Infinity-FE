@@ -37,6 +37,16 @@ object ConsoleMotion {
         stiffness = 520f
     )
 
+    val HandheldFocusPopSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.74f,
+        stiffness = 560f
+    )
+
+    val HandheldTiltSettleSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.62f,
+        stiffness = 380f
+    )
+
     val DpFocusSpring: SpringSpec<Dp> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = 520f

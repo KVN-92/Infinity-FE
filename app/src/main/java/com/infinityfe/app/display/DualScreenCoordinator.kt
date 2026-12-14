@@ -27,6 +27,7 @@ class DualScreenCoordinator(
             current.copy(
                 activeSection = targetSection,
                 isPageDrawerOpen = false,
+                isQuickControlsOpen = false,
                 pageDrawerFocusIndex = targetSection.ordinal,
                 emulatorPickerTarget = null,
                 isBottomDockEditMode = false,
@@ -46,6 +47,7 @@ class DualScreenCoordinator(
             } else {
                 current.copy(
                     isPageDrawerOpen = true,
+                    isQuickControlsOpen = false,
                     pageDrawerFocusIndex = current.activeSection.ordinal.coerceIn(0, 4),
                     activeTextEditId = null,
                     textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
@@ -60,6 +62,132 @@ class DualScreenCoordinator(
         _state.update { current ->
             if (!current.isPageDrawerOpen) current
             else current.copy(isPageDrawerOpen = false)
+        }
+    }
+
+    fun openQuickControls() {
+        _state.update { current ->
+            current.copy(
+                isQuickControlsOpen = true,
+                isPageDrawerOpen = false,
+                quickControlsFocusIndex = 0,
+                activeTextEditId = null,
+                textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
+                pageSearchBarFocused = false,
+                activePageOptionsMenu = null
+            )
+        }
+    }
+
+    fun closeQuickControls() {
+        _state.update { current ->
+            if (!current.isQuickControlsOpen) current
+            else current.copy(isQuickControlsOpen = false)
+        }
+    }
+
+    fun toggleQuickControls(): Boolean {
+        val current = _state.value
+        return if (current.isQuickControlsOpen) {
+            closeQuickControls()
+            false
+        } else {
+            openQuickControls()
+            true
+        }
+    }
+
+    fun setQuickControlsFocusIndex(index: Int, itemCount: Int) {
+        val safeMax = (itemCount.coerceAtLeast(1) - 1).coerceAtLeast(0)
+        val clamped = index.coerceIn(0, safeMax)
+        _state.update { current ->
+            if (current.quickControlsFocusIndex == clamped) current
+            else current.copy(quickControlsFocusIndex = clamped)
+        }
+    }
+
+    fun moveQuickControlsFocus(
+        delta: Int,
+        itemCount: Int
+    ): com.infinityfe.app.ui.input.ClampedStepOutcome {
+        val safeMax = (itemCount.coerceAtLeast(1) - 1).coerceAtLeast(0)
+        var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+        _state.update { current ->
+            val cur = current.quickControlsFocusIndex.coerceIn(0, safeMax)
+            val next = (cur + delta).coerceIn(0, safeMax)
+            outcome = if (next != cur) {
+                com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED
+            } else {
+                com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+            }
+            if (next != cur) current.copy(quickControlsFocusIndex = next) else current
+        }
+        return outcome
+    }
+
+    fun setQuickNightDimEnabled(enabled: Boolean) {
+        _state.update { current ->
+            if (current.quickNightDimEnabled == enabled) current
+            else current.copy(quickNightDimEnabled = enabled)
+        }
+    }
+
+    fun setQuickBrightnessOverride(brightness: Float?) {
+        val clamped = brightness?.coerceIn(0.08f, 1.0f)
+        _state.update { current ->
+            if (current.quickBrightnessOverride == clamped) current
+            else current.copy(quickBrightnessOverride = clamped)
+        }
+    }
+
+    fun setQuickSystemVolumePercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        _state.update { current ->
+            if (current.quickSystemVolumePercent == clamped) current
+            else current.copy(quickSystemVolumePercent = clamped)
+        }
+    }
+
+    fun recordFocusMoveDirection(direction: FocusTravelDirection) {
+        _state.update { current ->
+            current.copy(
+                lastFocusMoveDirection = direction,
+                focusMoveNonce = current.focusMoveNonce + 1
+            )
+        }
+    }
+
+    fun showConsoleAlert(kind: ConsoleAlertKind, title: String, detail: String): Int {
+        var nextNonce = 0
+        _state.update { current ->
+            nextNonce = (current.consoleAlertBanner?.nonce ?: 0) + 1
+            current.copy(
+                consoleAlertBanner = ConsoleAlertBanner(
+                    kind = kind,
+                    title = title,
+                    detail = detail,
+                    nonce = nextNonce
+                )
+            )
+        }
+        return nextNonce
+    }
+
+    fun dismissConsoleAlert(expectedNonce: Int? = null) {
+        _state.update { current ->
+            val active = current.consoleAlertBanner ?: return@update current
+            if (expectedNonce != null && active.nonce != expectedNonce) {
+                current
+            } else {
+                current.copy(consoleAlertBanner = null)
+            }
+        }
+    }
+
+    fun setColdBootSplashVisible(visible: Boolean) {
+        _state.update { current ->
+            if (current.isColdBootSplashVisible == visible) current
+            else current.copy(isColdBootSplashVisible = visible)
         }
     }
 
@@ -1803,6 +1931,7 @@ class DualScreenCoordinator(
             val needsReopen = current.userDismissedSecondary && !showOnPrimaryTop
             current.copy(
                 isPageDrawerOpen = false,
+                isQuickControlsOpen = false,
                 isAppDrawerOpen = true,
                 appDrawerControllerFocused = controllerFocused,
                 appDrawerOnPrimaryTop = showOnPrimaryTop,
@@ -1918,6 +2047,7 @@ class DualScreenCoordinator(
                 settingsSearchQuery = "",
                 settingsSearchFocusIndex = 0,
                 isPageDrawerOpen = false,
+                isQuickControlsOpen = false,
                 isAppDrawerOpen = false,
                 appDrawerControllerFocused = false,
                 appDrawerOnPrimaryTop = false,
@@ -2356,6 +2486,7 @@ class DualScreenCoordinator(
                 activeOverlayModalKey = null,
                 activePageOptionsMenu = null,
                 isPageDrawerOpen = false,
+                isQuickControlsOpen = false,
                 isAppDrawerOpen = false,
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
@@ -2373,6 +2504,7 @@ class DualScreenCoordinator(
                     childModeLocked = locked,
                     activeSection = if (locked) FrontendSection.LOCAL_LIBRARY else current.activeSection,
                     isPageDrawerOpen = if (locked) false else current.isPageDrawerOpen,
+                    isQuickControlsOpen = if (locked) false else current.isQuickControlsOpen,
                     kidShelfTab = if (locked) KidShelfTab.ALL_GAMES else current.kidShelfTab,
                     kidSelectedAppIndex = if (locked) 0 else current.kidSelectedAppIndex,
                     detailModalGameId = if (locked) null else current.detailModalGameId,

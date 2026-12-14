@@ -1505,13 +1505,15 @@ object ControllerFeedback {
                 action == GamepadAction.BACK ||
                 action == GamepadAction.FAVORITE ||
                 action == GamepadAction.SEARCH ||
-                action == GamepadAction.CYCLE_SORT
+                action == GamepadAction.CYCLE_SORT ||
+                action == GamepadAction.SETTINGS ||
+                action == GamepadAction.TOGGLE_APP_DRAWER
             val constant = if (isConfirmLike) HapticFeedbackConstants.CONTEXT_CLICK else HapticFeedbackConstants.CLOCK_TICK
-            val duration = if (isConfirmLike) 18L else 11L
+            val duration = if (isConfirmLike) 14L else 9L
             performScaledHaptic(
                 view = view,
                 durationMs = duration,
-                strength = if (isConfirmLike) hapticStrength else hapticStrength * 0.72f,
+                strength = if (isConfirmLike) (hapticStrength * 0.88f) else (hapticStrength * 0.58f),
                 fallbackConstant = constant
             )
         }

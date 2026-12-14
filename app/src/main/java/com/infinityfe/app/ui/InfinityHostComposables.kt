@@ -204,6 +204,8 @@ fun TopRoleContent(
         if (uiState.isHydrated && !uiState.settings.onboardingComplete && !hasPlayedInitialWizardIntro) {
             hasPlayedInitialWizardIntro = true
             viewModel.startWizardIntroTransition()
+        } else if (uiState.isHydrated && uiState.settings.onboardingComplete) {
+            viewModel.triggerColdBootSplashIfNeeded()
         }
     }
 
@@ -306,6 +308,17 @@ fun TopRoleContent(
                     onOpenPageActions = {
                         viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
                     },
+                    onOpenQuickControls = viewModel::openQuickControls,
+                    onCloseQuickControls = viewModel::closeQuickControls,
+                    onSetQuickControlsFocusIndex = viewModel::setQuickControlsFocusIndex,
+                    onSetQuickBrightness = viewModel::setQuickBrightness,
+                    onSetQuickSystemVolumePercent = viewModel::setQuickSystemVolumePercent,
+                    onToggleQuickMenuMusic = viewModel::toggleQuickMenuMusic,
+                    onToggleQuickNightDim = viewModel::toggleQuickNightDim,
+                    onCycleQuickShelfView = { viewModel.cycleQuickShelfView(1) },
+                    onOpenWifiSettings = viewModel::openSystemWifiSettings,
+                    onOpenBluetoothSettings = viewModel::openSystemBluetoothSettings,
+                    onTriggerQuickInstantDim = viewModel::triggerQuickInstantDim,
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -480,6 +493,8 @@ fun SingleScreenRootHost(
         if (uiState.isHydrated && !uiState.settings.onboardingComplete && !hasPlayedSingleWizardIntro) {
             hasPlayedSingleWizardIntro = true
             viewModel.startWizardIntroTransition()
+        } else if (uiState.isHydrated && uiState.settings.onboardingComplete) {
+            viewModel.triggerColdBootSplashIfNeeded()
         }
     }
 
@@ -582,6 +597,17 @@ fun SingleScreenRootHost(
                     onOpenPageActions = {
                         viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
                     },
+                    onOpenQuickControls = viewModel::openQuickControls,
+                    onCloseQuickControls = viewModel::closeQuickControls,
+                    onSetQuickControlsFocusIndex = viewModel::setQuickControlsFocusIndex,
+                    onSetQuickBrightness = viewModel::setQuickBrightness,
+                    onSetQuickSystemVolumePercent = viewModel::setQuickSystemVolumePercent,
+                    onToggleQuickMenuMusic = viewModel::toggleQuickMenuMusic,
+                    onToggleQuickNightDim = viewModel::toggleQuickNightDim,
+                    onCycleQuickShelfView = { viewModel.cycleQuickShelfView(1) },
+                    onOpenWifiSettings = viewModel::openSystemWifiSettings,
+                    onOpenBluetoothSettings = viewModel::openSystemBluetoothSettings,
+                    onTriggerQuickInstantDim = viewModel::triggerQuickInstantDim,
                     modifier = Modifier.fillMaxSize()
                 )
 

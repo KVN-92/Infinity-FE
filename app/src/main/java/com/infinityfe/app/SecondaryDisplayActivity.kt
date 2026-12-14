@@ -552,6 +552,17 @@ class SecondaryDisplayActivity : ComponentActivity() {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                         }
 
+                        LaunchedEffect(uiState.coordinator.quickBrightnessOverride) {
+                            val brightness = uiState.coordinator.quickBrightnessOverride
+                            val lp = window.attributes
+                            val target = brightness?.coerceIn(0.05f, 1.0f)
+                                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                            if (lp.screenBrightness != target) {
+                                lp.screenBrightness = target
+                                window.attributes = lp
+                            }
+                        }
+
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()

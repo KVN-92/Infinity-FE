@@ -481,8 +481,8 @@ class DualScreenCoordinatorTest {
         assertFalse(rootPrompts.any { it.key == "L1/R1" })
         assertEquals("Browse", rootPrompts.first { it.highlighted }.label)
         assertTrue(rootPrompts.any { it.key == "Y" && it.label == "Search" })
-        assertTrue(rootPrompts.any { it.key == "Start" && it.label == "Menu" })
-        assertTrue(rootPrompts.any { it.key == "Select" && it.label == "Actions" })
+        assertTrue(rootPrompts.any { it.key == "Start" && it.label == "Controls" })
+        assertTrue(rootPrompts.any { it.key == "Select" && it.label == "Pages" })
 
         // State 2: Direct primary tab focused (LIBRARY_TAB without scope jump omits L1/R1 and returns on B)
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
@@ -548,8 +548,8 @@ class DualScreenCoordinatorTest {
             assertTrue("${tc.style} search", prompts.any { it.key == tc.search })
             assertTrue("${tc.style} view", prompts.any { it.key == tc.favorite && it.label == "View" })
             assertFalse("${tc.style} brand moved to search", prompts.any { it.key == tc.bumpers && it.label == "Brand" })
-            assertTrue("${tc.style} start menu", prompts.any { it.key == tc.start && it.label == "Menu" })
-            assertTrue("${tc.style} select actions", prompts.any { it.key == tc.select && it.label == "Actions" })
+            assertTrue("${tc.style} start controls", prompts.any { it.key == tc.start && it.label == "Controls" })
+            assertTrue("${tc.style} select pages", prompts.any { it.key == tc.select && it.label == "Pages" })
 
             val modalPrompts = contextButtonPromptsFor(
                 InfinityUiState(coordinator = coordinator.state.value, settings = settings, detailGame = sampleGame),
@@ -585,8 +585,8 @@ class DualScreenCoordinatorTest {
             assertTrue("$gen search", prompts.any { it.key == glyphs.search })
             assertTrue("$gen view", prompts.any { it.key == glyphs.favorite && it.label == "View" })
             assertFalse("$gen brand moved to search", prompts.any { it.key == glyphs.bumpers && it.label == "Brand" })
-            assertTrue("$gen start menu", prompts.any { it.key == glyphs.start && it.label == "Menu" })
-            assertTrue("$gen select actions", prompts.any { it.key == glyphs.select && it.label == "Actions" })
+            assertTrue("$gen start controls", prompts.any { it.key == glyphs.start && it.label == "Controls" })
+            assertTrue("$gen select pages", prompts.any { it.key == glyphs.select && it.label == "Pages" })
 
             val raw = listOf(
                 ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
@@ -2116,7 +2116,7 @@ class DualScreenCoordinatorTest {
 
         coordinator.openConsole("snes")
         val localGamesPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(localGamesPrompts.any { it.key == "X" && it.label == "View / Hold Fav" })
+        assertTrue(localGamesPrompts.any { it.key == "X" && it.label == "Details / Hold Fav" })
 
         coordinator.selectSection(FrontendSection.ROMM_SERVER)
         val rommRootPrompts = contextButtonPromptsFor(

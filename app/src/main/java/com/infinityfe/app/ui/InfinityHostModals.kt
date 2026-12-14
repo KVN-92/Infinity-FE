@@ -55,6 +55,8 @@ import com.infinityfe.app.ui.components.ChildModeHandoffHostModal
 import com.infinityfe.app.ui.components.ChildPortalTransitionOverlay
 import com.infinityfe.app.ui.components.ChildScreenTimeLockedHostOverlay
 import com.infinityfe.app.ui.components.ChildScreenTimeWarningBanner
+import com.infinityfe.app.ui.components.ColdBootWakeSplashOverlay
+import com.infinityfe.app.ui.components.ConsoleNotificationPillOverlay
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.CoverZoomLaunchIgnitionOverlay
@@ -209,6 +211,11 @@ fun InfinityPowerOverlaysHost(
                 viewModel.setAmoledBlackoutActive(!active)
             }
         }
+        LaunchedEffect(uiState.telemetry, uiState.isHydrated, uiState.settings.onboardingComplete) {
+            if (uiState.isHydrated && uiState.settings.onboardingComplete) {
+                viewModel.onHardwareTelemetryUpdated(uiState.telemetry)
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -233,6 +240,13 @@ fun InfinityPowerOverlaysHost(
                     .align(Alignment.BottomEnd)
                     .padding(end = 18.dp, bottom = 52.dp)
             )
+            ConsoleNotificationPillOverlay(
+                banner = uiState.coordinator.consoleAlertBanner,
+                onDismiss = viewModel::dismissConsoleAlert,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 42.dp, end = 14.dp)
+            )
             CoverZoomLaunchIgnitionOverlay(overlay = uiState.coordinator.launchIgnitionOverlay)
         }
 
@@ -253,7 +267,9 @@ fun InfinityPowerOverlaysHost(
 
         AmoledBlackoutAndNightScrimOverlay(
             isAmoledBlackoutActive = uiState.coordinator.isAmoledBlackoutActive,
-            nightModeDimEnabled = uiState.settings.effectiveNightModeDim,
+            nightModeDimEnabled = uiState.settings.effectiveNightModeDim || uiState.coordinator.quickNightDimEnabled,
+            clockText = uiState.telemetry.clockText,
+            showWakePrompt = !isSecondaryCompanionOnly,
             onWakeFromBlackout = {
                 UserInteractionThrottle.markUserActivity()
                 viewModel.setAmoledBlackoutActive(false)
@@ -262,6 +278,12 @@ fun InfinityPowerOverlaysHost(
 
         ChildPortalTransitionOverlay(
             transition = uiState.coordinator.childPortalTransition
+        )
+
+        ColdBootWakeSplashOverlay(
+            visible = uiState.coordinator.isColdBootSplashVisible,
+            isSecondaryCompanionOnly = isSecondaryCompanionOnly,
+            onDismiss = viewModel::dismissColdBootSplash
         )
     }
 }

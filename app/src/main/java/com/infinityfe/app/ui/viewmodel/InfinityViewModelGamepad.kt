@@ -6,6 +6,7 @@ import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
 import com.infinityfe.app.display.DownloadsFilterTab
+import com.infinityfe.app.display.FocusTravelDirection
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.KidBrowseMode
@@ -17,6 +18,7 @@ import com.infinityfe.app.display.PreLaunchPromptState
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.ui.components.QuickControlItemId
 import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.retroachievements.AchievementPlanner
 import com.infinityfe.app.retroachievements.RaAchievementFilter
@@ -87,7 +89,7 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
         return false
     }
 
-    if (coord.isPageDrawerOpen) {
+    if (coord.isPageDrawerOpen || coord.isQuickControlsOpen) {
         return false
     }
 
@@ -158,10 +160,25 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
 internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): Boolean {
     val state = uiState.value
 
-    // 0. Wake from AMOLED Idle Blackout on first controller press without triggering actions
+    // 0. Dismiss cold-boot wake splash early if user presses any button
+    if (state.coordinator.isColdBootSplashVisible) {
+        dismissColdBootSplash()
+        return true
+    }
+
+    // 0a. Wake from Gentle OLED Idle Dim on first controller press without triggering actions
     if (state.coordinator.isAmoledBlackoutActive) {
         coordinator.setAmoledBlackoutActive(false)
         return true
+    }
+
+    // Record directional travel for snappy spring-pop micro-tilt focus animation
+    when (action) {
+        GamepadAction.LEFT -> coordinator.recordFocusMoveDirection(FocusTravelDirection.LEFT)
+        GamepadAction.RIGHT -> coordinator.recordFocusMoveDirection(FocusTravelDirection.RIGHT)
+        GamepadAction.UP -> coordinator.recordFocusMoveDirection(FocusTravelDirection.UP)
+        GamepadAction.DOWN -> coordinator.recordFocusMoveDirection(FocusTravelDirection.DOWN)
+        else -> Unit
     }
 
     // 0b. Active Parent PIN Pad Modal (blocks underlying navigation)
@@ -442,7 +459,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 6b. Left Slide-Out Page Menu pure 1D vertical controller navigation (0..4 = 5 core pages, 5 = All Apps)
+    // 6b. Left Slide-Out Page Menu (opened via Select) pure 1D vertical navigation
     if (state.coordinator.isPageDrawerOpen) {
         return when (action) {
             GamepadAction.UP -> {
@@ -476,13 +493,13 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
                 activatePageDrawerSelection(state.coordinator.pageDrawerFocusIndex)
                 true
             }
-            GamepadAction.TOGGLE_APP_DRAWER -> {
-                closePageDrawer()
-                coordinator.openPageOptionsMenu(resolveActivePageOptionsMenuKind(state))
+            GamepadAction.SETTINGS -> {
+                // Pressing Start while Left Page Menu is open glides seamlessly to Right Quick Controls
+                openQuickControls()
                 true
             }
             GamepadAction.BACK,
-            GamepadAction.SETTINGS -> {
+            GamepadAction.TOGGLE_APP_DRAWER -> {
                 closePageDrawer()
                 true
             }
@@ -490,7 +507,57 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // Select button: opens contextual Shortcuts & Actions pop-up on every page (or Parent PIN exit while Child Mode is locked)
+    // 6c. Right Slide-Out Quick Controls Menu (opened via Start) pure 1D vertical navigation + L/R stepping
+    if (state.coordinator.isQuickControlsOpen) {
+        val visibleItems = QuickControlItemId.visibleItems(state.settings.isChildModeActive)
+        val focusedItem = visibleItems.getOrNull(state.coordinator.quickControlsFocusIndex.coerceIn(0, visibleItems.lastIndex))
+        return when (action) {
+            GamepadAction.UP -> {
+                if (coordinator.moveQuickControlsFocus(delta = -1, itemCount = visibleItems.size) == ClampedStepOutcome.AT_BOUNDARY) {
+                    recordBoundaryBump()
+                }
+                true
+            }
+            GamepadAction.DOWN -> {
+                if (coordinator.moveQuickControlsFocus(delta = 1, itemCount = visibleItems.size) == ClampedStepOutcome.AT_BOUNDARY) {
+                    recordBoundaryBump()
+                }
+                true
+            }
+            GamepadAction.LEFT -> {
+                focusedItem?.let { stepQuickControlItem(it, -1) }
+                true
+            }
+            GamepadAction.RIGHT -> {
+                focusedItem?.let { stepQuickControlItem(it, 1) }
+                true
+            }
+            GamepadAction.CONFIRM -> {
+                focusedItem?.let { activateQuickControlItem(it) }
+                true
+            }
+            GamepadAction.TOGGLE_APP_DRAWER -> {
+                if (state.settings.isChildModeActive) {
+                    closeQuickControls()
+                    requestParentalPinModal(
+                        purpose = ParentalPinPurpose.EXIT_CHILD_MODE,
+                        targetProfileIndex = state.settings.activeChildProfileIndex
+                    )
+                } else {
+                    openPageDrawer()
+                }
+                true
+            }
+            GamepadAction.BACK,
+            GamepadAction.SETTINGS -> {
+                closeQuickControls()
+                true
+            }
+            else -> true
+        }
+    }
+
+    // Select button: slides out the Left Side Page Menu (or requests Parent PIN exit while Child Mode is locked)
     if (action == GamepadAction.TOGGLE_APP_DRAWER) {
         if (state.settings.isChildModeActive) {
             requestParentalPinModal(
@@ -499,21 +566,20 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
             )
             return true
         }
-        coordinator.openPageOptionsMenu(resolveActivePageOptionsMenuKind(state))
-        return true
-    }
-
-    // Start button: slides out the Left Side Page Menu on every page (or closes App Drawer if open)
-    if (action == GamepadAction.SETTINGS) {
-        if (state.settings.isChildModeActive) {
-            recordBoundaryBump()
-            return true
-        }
         if (state.coordinator.isAppDrawerOpen) {
             closeAppDrawer()
             return true
         }
         return togglePageDrawer(fromController = true)
+    }
+
+    // Start button: slides out the matching Right Quick Controls Menu on every page
+    if (action == GamepadAction.SETTINGS) {
+        if (state.coordinator.isAppDrawerOpen) {
+            closeAppDrawer()
+            return true
+        }
+        return toggleQuickControls(fromController = true)
     }
 
     if (state.coordinator.isAppDrawerOpen &&
@@ -925,10 +991,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
             true
         }
         GamepadAction.CONFIRM -> state.selectedGame?.let { launchGame(it); true } ?: false
-        GamepadAction.FAVORITE -> {
-            cycleGameBrowseLayoutMode(1)
-            true
-        }
+        GamepadAction.FAVORITE -> state.selectedGame?.let { openDetails(it.id); true } ?: false
         GamepadAction.CYCLE_SORT -> {
             cycleSortOrder()
             true

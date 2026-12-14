@@ -1246,9 +1246,9 @@ private fun DisplayTabMenu(
         modifier = Modifier.testTag("settings_launch_zoom_toggle")
     )
 
-    val saverPresets = listOf(0, 3, 5, 10)
+    val saverPresets = listOf(0, 2, 3, 5, 10)
     val curSaverIdx = saverPresets.indexOf(uiState.settings.amoledSaverTimeoutMinutes).let {
-        if (it >= 0) it else 2
+        if (it >= 0) it else 1
     }
     val saverLabel = if (uiState.settings.amoledSaverTimeoutMinutes <= 0) {
         "Off"
@@ -1263,24 +1263,24 @@ private fun DisplayTabMenu(
         "disp_amoled_idle_saver", 90,
         meta = FocusedSettingsItemMeta(
             key = "disp_amoled_idle_saver",
-            title = "Idle AMOLED Blackout Screensaver",
-            description = "Blanks both AMOLED screens to pure #000000 (0 FPS) when left open idle; wakes immediately on any button or tap.",
+            title = "Gentle OLED Idle Dim",
+            description = "Gently dims both OLED screens after being left idle to save your display; wakes immediately on any button or tap.",
             currentValue = saverLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Cycle",
-            secondaryLabel = if (uiState.settings.amoledSaverTimeoutMinutes != 5) "Reset" else null
+            secondaryLabel = if (uiState.settings.amoledSaverTimeoutMinutes != 2) "Reset" else null
         ),
         onStep = stepSaver,
-        onSecondary = if (uiState.settings.amoledSaverTimeoutMinutes != 5) {
-            { actions.onSetAmoledSaverTimeoutMinutes(5) }
+        onSecondary = if (uiState.settings.amoledSaverTimeoutMinutes != 2) {
+            { actions.onSetAmoledSaverTimeoutMinutes(2) }
         } else null
     ) { stepSaver(1) }
     ConsoleStepperRow(
-        title = "Idle AMOLED Blackout Screensaver",
-        subtitle = "Pure #000000 pixel-off burn-in protection when idle (wake on any input)",
+        title = "Gentle OLED Idle Dim",
+        subtitle = "Gently dims both OLED displays when idle (wake on any button or tap)",
         currentValue = saverLabel,
         isFocused = fSaver,
-        secondaryBadgeLabel = if (uiState.settings.amoledSaverTimeoutMinutes != 5) "${glyphs.favorite} Reset" else null,
+        secondaryBadgeLabel = if (uiState.settings.amoledSaverTimeoutMinutes != 2) "${glyphs.favorite} Reset" else null,
         onStep = { delta ->
             actions.onTouchInput()
             stepSaver(delta)
@@ -1638,7 +1638,7 @@ private fun AudioTabMenu(
 
     ConsoleSettingsSectionHeader(
         title = "UI Sound Profile & Volume",
-        subtitle = "Crisp SteamOS Matte ticks or Warm Marimba plucks • 0% mutes cleanly"
+        subtitle = "Switch Crisp clicks, SteamOS Matte ticks, or Warm Marimba • 0% mutes cleanly"
     )
 
     val profiles = UiSoundProfile.entries
@@ -1652,23 +1652,23 @@ private fun AudioTabMenu(
         meta = FocusedSettingsItemMeta(
             key = "audio_sound_profile",
             title = "UI Sound Profile",
-            description = "Choose between crisp, understated SteamOS Matte ticks (default) or playful Warm Marimba directional plucks.",
+            description = "Choose between snappy Nintendo Switch-inspired clicks (default), understated SteamOS Matte ticks, or Warm Marimba plucks.",
             currentValue = currentProfile.shortLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Switch",
-            secondaryLabel = if (currentProfile != UiSoundProfile.STEAM_MATTE) "Reset" else null
+            secondaryLabel = if (currentProfile != UiSoundProfile.SWITCH_CRISP) "Reset" else null
         ),
         onStep = stepProfile,
-        onSecondary = if (currentProfile != UiSoundProfile.STEAM_MATTE) {
-            { actions.onSetUiSoundProfile(UiSoundProfile.STEAM_MATTE) }
+        onSecondary = if (currentProfile != UiSoundProfile.SWITCH_CRISP) {
+            { actions.onSetUiSoundProfile(UiSoundProfile.SWITCH_CRISP) }
         } else null
     ) { stepProfile(1) }
     ConsoleStepperRow(
         title = "UI Sound Profile",
         currentValue = currentProfile.shortLabel,
-        subtitle = "SteamOS Matte tactile ticks (default) or Warm Marimba tones",
+        subtitle = "Switch Crisp handheld clicks (default), SteamOS Matte, or Warm Marimba",
         isFocused = fProfile,
-        secondaryBadgeLabel = if (currentProfile != UiSoundProfile.STEAM_MATTE) "${glyphs.favorite} Reset" else null,
+        secondaryBadgeLabel = if (currentProfile != UiSoundProfile.SWITCH_CRISP) "${glyphs.favorite} Reset" else null,
         onStep = { delta ->
             actions.onTouchInput()
             stepProfile(delta)

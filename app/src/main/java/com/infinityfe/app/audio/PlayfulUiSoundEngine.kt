@@ -29,7 +29,12 @@ enum class UiSoundKind {
     TAB_PREV,
     TAB_NEXT,
     BOUNDARY_BUMP,
-    GAME_LAUNCH;
+    GAME_LAUNCH,
+    BOOT_WAKE,
+    CONSOLE_ENTER_RETRO,
+    CONSOLE_ENTER_HANDHELD,
+    CONSOLE_ENTER_MODERN,
+    CONSOLE_ALERT;
 
     val isDirectionalMove: Boolean
         get() = this == MOVE_UP ||
@@ -40,19 +45,44 @@ enum class UiSoundKind {
 }
 
 /**
+ * Classifies a platform ID into one of three subtle era-tuned entry chimes so opening GBA, SNES,
+ * or PS2 each has an unmistakable, understated handheld console feel.
+ */
+fun resolveConsoleEntrySoundKind(platformId: String): UiSoundKind {
+    val id = platformId.lowercase()
+    return when {
+        id in setOf(
+            "gb", "gbc", "gba", "nds", "n3ds", "3ds", "psp", "psvita", "vita",
+            "gamegear", "gg", "ngp", "ngpc", "wonderswan", "wsc", "lynx", "pokemini", "virtualboy"
+        ) -> UiSoundKind.CONSOLE_ENTER_HANDHELD
+
+        id in setOf(
+            "nes", "fds", "snes", "sfc", "genesis", "megadrive", "mastersystem", "sms",
+            "segacd", "sega32x", "pcengine", "tg16", "pcenginecd", "neogeo", "arcade",
+            "fba", "fbneo", "mame", "atari2600", "atari5200", "atari7800", "colecovision",
+            "intellivision", "msx", "msx2", "c64", "amiga", "pico8"
+        ) -> UiSoundKind.CONSOLE_ENTER_RETRO
+
+        else -> UiSoundKind.CONSOLE_ENTER_MODERN
+    }
+}
+
+/**
  * Four distinct deterministic spatial directions:
- * - In [UiSoundProfile.STEAM_MATTE] (default): subtle low-resonance matte slate micro-ticks (`215..308 Hz`)
+ * - In [UiSoundProfile.SWITCH_CRISP] (default): snappy Nintendo Switch-inspired acrylic/wood clicks (`460..640 Hz`)
+ * - In [UiSoundProfile.STEAM_MATTE]: subtle low-resonance matte slate micro-ticks (`215..308 Hz`)
  * - In [UiSoundProfile.PLAYFUL_MARIMBA]: crisp `C / G` upper-fifth plucks (`392..659.25 Hz`)
  */
 enum class MoveDirectionTone(
     val index: Int,
     val frequencyHz: Float,
-    val matteTickHz: Float
+    val matteTickHz: Float,
+    val switchClickHz: Float
 ) {
-    DOWN(0, 392.00f, 215.0f),
-    LEFT(1, 523.25f, 246.0f),
-    RIGHT(2, 587.33f, 276.0f),
-    UP(3, 659.25f, 308.0f);
+    DOWN(0, 392.00f, 215.0f, 465.0f),
+    LEFT(1, 523.25f, 246.0f, 525.0f),
+    RIGHT(2, 587.33f, 276.0f, 585.0f),
+    UP(3, 659.25f, 308.0f, 645.0f);
 
     companion object {
         fun forSoundKind(kind: UiSoundKind): MoveDirectionTone = when (kind) {
@@ -140,7 +170,244 @@ object PlayfulUiSoundSynthesizer {
     )
 
     // -------------------------------------------------------------------------
-    // 1. SteamOS Matte Profile (Default)
+    // 0. Switch Crisp Profile (Default Handheld Console Profile)
+    // -------------------------------------------------------------------------
+
+    fun buildSwitchCrispDirectionalClickWav(tone: MoveDirectionTone): ByteArray {
+        val baseHz = tone.switchClickHz
+        val frames = (SAMPLE_RATE * 0.024f).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            // Ultra-snappy percussive acrylic/wood snap with zero lingering ring
+            val instFreq = baseHz + (baseHz * 0.85f) * exp(-t * 320.0f)
+            phase += (2.0 * PI * instFreq) / SAMPLE_RATE
+            val attack = raisedCosineAttack(i, 16)
+            val body = sin(phase).toFloat() * exp(-t * 175.0f)
+            val snap = 0.42f * sin(phase * 2.55).toFloat() * exp(-t * 420.0f)
+            val raw = (body + snap) * attack * tailFade(i, frames, 96) * 0.68f * REFERENCE_SFX_SCALE
+            lp += (raw - lp) * 0.56f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSwitchCrispConfirmWav(): ByteArray {
+        val f1 = 560.0f
+        val f2 = 840.0f
+        val frames = (SAMPLE_RATE * 0.056f).toInt()
+        val step2Start = (SAMPLE_RATE * 0.014f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val a1 = raisedCosineAttack(i, 16)
+            val w1 = (2.0 * PI * f1 * t1).toFloat()
+            var sample = (
+                sin(w1) * exp(-t1 * 120.0f) +
+                    0.30f * sin(w1 * 2.0f) * exp(-t1 * 230.0f)
+                ) * a1 * 0.44f
+            if (i >= step2Start) {
+                val j = i - step2Start
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val a2 = raisedCosineAttack(j, 16)
+                val w2 = (2.0 * PI * f2 * t2).toFloat()
+                sample += (
+                    sin(w2) * exp(-t2 * 96.0f) +
+                        0.28f * sin(w2 * 2.0f) * exp(-t2 * 210.0f)
+                    ) * a2 * 0.54f
+            }
+            sample *= tailFade(i, frames, 120) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.64f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSwitchCrispBackWav(): ByteArray {
+        val frames = (SAMPLE_RATE * 0.044f).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            val instFreq = 240.0f + 135.0f * exp(-t * 145.0f)
+            phase += (2.0 * PI * instFreq) / SAMPLE_RATE
+            val attack = raisedCosineAttack(i, 20)
+            val sample = (
+                sin(phase).toFloat() * exp(-t * 98.0f) +
+                    0.18f * sin(phase * 1.9).toFloat() * exp(-t * 210.0f)
+                ) * attack * tailFade(i, frames, 120) * 0.56f * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.46f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSwitchCrispTabSwitchWav(brightForward: Boolean): ByteArray {
+        val baseHz = if (brightForward) 620.0f else 430.0f
+        val targetHz = if (brightForward) 760.0f else 360.0f
+        val frames = (SAMPLE_RATE * 0.036f).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            val p = (t / 0.036f).coerceIn(0f, 1f)
+            val instFreq = baseHz + (targetHz - baseHz) * p
+            phase += (2.0 * PI * instFreq) / SAMPLE_RATE
+            val attack = raisedCosineAttack(i, 18)
+            val sample = (
+                sin(phase).toFloat() * exp(-t * 115.0f) +
+                    0.26f * sin(phase * 2.2).toFloat() * exp(-t * 240.0f)
+                ) * attack * tailFade(i, frames, 110) * 0.52f * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.58f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSwitchCrispGameLaunchWav(): ByteArray {
+        // Crisp cartridge-snap pop into a clean rising major-9th harmonic chime
+        val frames = (SAMPLE_RATE * 0.28f).toInt()
+        val note2Start = (SAMPLE_RATE * 0.048f).toInt()
+        val note3Start = (SAMPLE_RATE * 0.098f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val snap = sin((2.0 * PI * (310.0 + 480.0 * exp(-t1 * 210.0)) * t1)).toFloat() *
+                exp(-t1 * 88.0f) * raisedCosineAttack(i, 16) * 0.44f
+            var sample = snap + sin((2.0 * PI * 523.25 * t1)).toFloat() *
+                exp(-t1 * 18.0f) * raisedCosineAttack(i, 24) * 0.28f
+            if (i >= note2Start) {
+                val j = i - note2Start
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val w2 = (2.0 * PI * 659.25 * t2).toFloat()
+                sample += (sin(w2) * exp(-t2 * 16.0f) + 0.22f * sin(w2 * 2f) * exp(-t2 * 40.0f)) *
+                    raisedCosineAttack(j, 24) * 0.30f
+            }
+            if (i >= note3Start) {
+                val k = i - note3Start
+                val t3 = k.toFloat() / SAMPLE_RATE
+                val w3 = (2.0 * PI * 783.99 * t3).toFloat()
+                val w4 = (2.0 * PI * 1174.66 * t3).toFloat()
+                sample += (
+                    sin(w3) * exp(-t3 * 12.0f) * 0.34f +
+                        sin(w4) * exp(-t3 * 15.0f) * 0.16f
+                    ) * raisedCosineAttack(k, 28)
+            }
+            sample *= tailFade(i, frames, 480) * REFERENCE_SFX_SCALE
+            lp += (sample - lp) * 0.62f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildBootWakeChimeWav(): ByteArray {
+        // Clean 420ms crystal handheld wake chime (C5 -> G5 -> D6 silky harmonic glow)
+        val frames = (SAMPLE_RATE * 0.42f).toInt()
+        val s2 = (SAMPLE_RATE * 0.085f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val a1 = raisedCosineAttack(i, 40)
+            val w1 = (2.0 * PI * 523.25 * t1).toFloat()
+            val w1b = (2.0 * PI * 783.99 * t1).toFloat()
+            var sample = (
+                sin(w1) * exp(-t1 * 8.5f) * 0.32f +
+                    sin(w1b) * exp(-t1 * 10.5f) * 0.20f
+                ) * a1
+            if (i >= s2) {
+                val j = i - s2
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val a2 = raisedCosineAttack(j, 48)
+                val w2 = (2.0 * PI * 1046.50 * t2).toFloat()
+                val w2b = (2.0 * PI * 1174.66 * t2).toFloat()
+                sample += (
+                    sin(w2) * exp(-t2 * 7.2f) * 0.26f +
+                        sin(w2b) * exp(-t2 * 9.0f) * 0.14f
+                    ) * a2
+            }
+            sample *= tailFade(i, frames, 880) * REFERENCE_SFX_SCALE * 0.85f
+            lp += (sample - lp) * 0.54f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildConsoleEntryChimeWav(kind: UiSoundKind): ByteArray {
+        // Subtle era-tuned system entry chime (150ms–190ms)
+        val (f1, f2, harmonicWeight, durSec) = when (kind) {
+            UiSoundKind.CONSOLE_ENTER_RETRO -> QuadSpec(392.00f, 587.33f, 0.24f, 0.16f)
+            UiSoundKind.CONSOLE_ENTER_HANDHELD -> QuadSpec(659.25f, 987.77f, 0.18f, 0.15f)
+            else -> QuadSpec(329.63f, 493.88f, 0.14f, 0.19f)
+        }
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val s2 = (SAMPLE_RATE * 0.036f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val a1 = raisedCosineAttack(i, 28)
+            val w1 = (2.0 * PI * f1 * t1).toFloat()
+            var sample = (
+                sin(w1) * exp(-t1 * 22.0f) +
+                    harmonicWeight * sin(w1 * 3f) * exp(-t1 * 48.0f)
+                ) * a1 * 0.30f
+            if (i >= s2) {
+                val j = i - s2
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val a2 = raisedCosineAttack(j, 30)
+                val w2 = (2.0 * PI * f2 * t2).toFloat()
+                sample += (
+                    sin(w2) * exp(-t2 * 18.0f) +
+                        harmonicWeight * 0.8f * sin(w2 * 2f) * exp(-t2 * 38.0f)
+                    ) * a2 * 0.34f
+            }
+            sample *= tailFade(i, frames, 320) * REFERENCE_SFX_SCALE * 0.80f
+            lp += (sample - lp) * 0.50f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildConsoleAlertPingWav(): ByteArray {
+        val frames = (SAMPLE_RATE * 0.14f).toInt()
+        val s2 = (SAMPLE_RATE * 0.042f).toInt()
+        val pcm = ShortArray(frames)
+        var lp = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val a1 = raisedCosineAttack(i, 26)
+            val w1 = (2.0 * PI * 659.25 * t1).toFloat()
+            var sample = sin(w1) * exp(-t1 * 26.0f) * a1 * 0.28f
+            if (i >= s2) {
+                val j = i - s2
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val a2 = raisedCosineAttack(j, 26)
+                val w2 = (2.0 * PI * 880.00 * t2).toFloat()
+                sample += sin(w2) * exp(-t2 * 22.0f) * a2 * 0.34f
+            }
+            sample *= tailFade(i, frames, 240) * REFERENCE_SFX_SCALE * 0.82f
+            lp += (sample - lp) * 0.56f
+            pcm[i] = toPcm16(lp)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    private data class QuadSpec(
+        val f1: Float,
+        val f2: Float,
+        val harmonicWeight: Float,
+        val durSec: Float
+    )
+
+    // -------------------------------------------------------------------------
+    // 1. SteamOS Matte Profile
     // -------------------------------------------------------------------------
 
     fun buildSteamMatteDirectionalTickWav(tone: MoveDirectionTone): ByteArray {
@@ -684,12 +951,20 @@ class PlayfulUiSoundPlayer(
     private var uiVolume: Float = 0.55f
 
     @Volatile
-    private var soundProfile: UiSoundProfile = UiSoundProfile.STEAM_MATTE
+    private var soundProfile: UiSoundProfile = UiSoundProfile.SWITCH_CRISP
 
     @Volatile
     private var kidBubblyMode: Boolean = false
 
     private var soundPool: SoundPool? = null
+
+    // Switch Crisp sound IDs (default)
+    private val switchDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
+    private var switchConfirmSoundId: Int = 0
+    private var switchBackSoundId: Int = 0
+    private var switchTabPrevSoundId: Int = 0
+    private var switchTabNextSoundId: Int = 0
+    private var switchGameLaunchSoundId: Int = 0
 
     // SteamOS Matte sound IDs
     private val matteDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
@@ -707,7 +982,13 @@ class PlayfulUiSoundPlayer(
     private var marimbaTabNextSoundId: Int = 0
     private var marimbaGameLaunchSoundId: Int = 0
 
+    // Shared handheld OS event cues
     private var boundaryBumpSoundId: Int = 0
+    private var bootWakeSoundId: Int = 0
+    private var consoleEnterRetroSoundId: Int = 0
+    private var consoleEnterHandheldSoundId: Int = 0
+    private var consoleEnterModernSoundId: Int = 0
+    private var consoleAlertSoundId: Int = 0
 
     // Bubbly Kid OS sound IDs
     private val kidDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
@@ -723,11 +1004,11 @@ class PlayfulUiSoundPlayer(
 
     fun initializeBank() {
         runCatching {
-            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v6").apply {
+            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v7").apply {
                 if (!exists()) mkdirs()
             }
             val pool = SoundPool.Builder()
-                .setMaxStreams(10)
+                .setMaxStreams(12)
                 .setAudioAttributes(
                     AudioAttributes.Builder()
                         .setUsage(AudioAttributes.USAGE_GAME)
@@ -737,6 +1018,10 @@ class PlayfulUiSoundPlayer(
                 .build()
 
             for (tone in MoveDirectionTone.entries) {
+                val sf = File(cacheDir, "move_switch_crisp_${tone.name.lowercase()}.wav")
+                sf.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispDirectionalClickWav(tone))
+                switchDirectionalMoveSoundIds[tone.index] = pool.load(sf.absolutePath, 1)
+
                 val mf = File(cacheDir, "move_steam_matte_${tone.name.lowercase()}.wav")
                 mf.writeBytes(PlayfulUiSoundSynthesizer.buildSteamMatteDirectionalTickWav(tone))
                 matteDirectionalMoveSoundIds[tone.index] = pool.load(mf.absolutePath, 1)
@@ -749,6 +1034,26 @@ class PlayfulUiSoundPlayer(
                 kf.writeBytes(PlayfulUiSoundSynthesizer.buildKidDirectionalBubblePopWav(tone))
                 kidDirectionalMoveSoundIds[tone.index] = pool.load(kf.absolutePath, 1)
             }
+
+            switchConfirmSoundId = File(cacheDir, "confirm_switch_crisp.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispConfirmWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            switchBackSoundId = File(cacheDir, "back_switch_crisp.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispBackWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            switchTabPrevSoundId = File(cacheDir, "tab_prev_switch_crisp.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispTabSwitchWav(brightForward = false))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            switchTabNextSoundId = File(cacheDir, "tab_next_switch_crisp.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispTabSwitchWav(brightForward = true))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            switchGameLaunchSoundId = File(cacheDir, "launch_switch_crisp.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispGameLaunchWav())
+            }.let { pool.load(it.absolutePath, 1) }
 
             matteConfirmSoundId = File(cacheDir, "confirm_steam_matte.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildSteamMatteConfirmWav())
@@ -792,6 +1097,26 @@ class PlayfulUiSoundPlayer(
 
             boundaryBumpSoundId = File(cacheDir, "boundary_bump_thud_v2.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildBoundaryBumpWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            bootWakeSoundId = File(cacheDir, "boot_wake_chime.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildBootWakeChimeWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            consoleEnterRetroSoundId = File(cacheDir, "console_enter_retro.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildConsoleEntryChimeWav(UiSoundKind.CONSOLE_ENTER_RETRO))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            consoleEnterHandheldSoundId = File(cacheDir, "console_enter_handheld.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildConsoleEntryChimeWav(UiSoundKind.CONSOLE_ENTER_HANDHELD))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            consoleEnterModernSoundId = File(cacheDir, "console_enter_modern.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildConsoleEntryChimeWav(UiSoundKind.CONSOLE_ENTER_MODERN))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            consoleAlertSoundId = File(cacheDir, "console_alert_ping.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildConsoleAlertPingWav())
             }.let { pool.load(it.absolutePath, 1) }
 
             kidConfirmSoundId = File(cacheDir, "confirm_kid_bubble.wav").also {
@@ -847,10 +1172,16 @@ class PlayfulUiSoundPlayer(
         synchronized(lock) {
             val pool = soundPool ?: return
             val useBubbly = kidBubblyMode
-            val useMatte = !useBubbly && soundProfile == UiSoundProfile.STEAM_MATTE
+            val profile = soundProfile
+            val isPriorityCue = kind == UiSoundKind.GAME_LAUNCH ||
+                kind == UiSoundKind.BOOT_WAKE ||
+                kind == UiSoundKind.CONSOLE_ALERT ||
+                kind == UiSoundKind.CONSOLE_ENTER_RETRO ||
+                kind == UiSoundKind.CONSOLE_ENTER_HANDHELD ||
+                kind == UiSoundKind.CONSOLE_ENTER_MODERN
             val sinceLastAny = nowMs - lastTriggerAtMs
             if (previewVolumeOverride == null && sinceLastAny in 0L until 34L) {
-                if (kind != UiSoundKind.GAME_LAUNCH || lastTriggerKind == UiSoundKind.GAME_LAUNCH) {
+                if (!isPriorityCue || lastTriggerKind == kind) {
                     return
                 }
             }
@@ -865,7 +1196,8 @@ class PlayfulUiSoundPlayer(
                 val tone = MoveDirectionTone.forSoundKind(kind)
                 soundId = when {
                     useBubbly -> kidDirectionalMoveSoundIds[tone.index]
-                    useMatte -> matteDirectionalMoveSoundIds[tone.index]
+                    profile == UiSoundProfile.SWITCH_CRISP -> switchDirectionalMoveSoundIds[tone.index]
+                    profile == UiSoundProfile.STEAM_MATTE -> matteDirectionalMoveSoundIds[tone.index]
                     else -> marimbaDirectionalMoveSoundIds[tone.index]
                 }
                 finalGain = (baseVol * decision.gainMultiplier).coerceIn(0f, 1f)
@@ -874,27 +1206,44 @@ class PlayfulUiSoundPlayer(
                 soundId = when (kind) {
                     UiSoundKind.CONFIRM -> when {
                         useBubbly -> kidConfirmSoundId
-                        useMatte -> matteConfirmSoundId
+                        profile == UiSoundProfile.SWITCH_CRISP -> switchConfirmSoundId
+                        profile == UiSoundProfile.STEAM_MATTE -> matteConfirmSoundId
                         else -> marimbaConfirmSoundId
                     }
                     UiSoundKind.BACK -> when {
                         useBubbly -> kidBackSoundId
-                        useMatte -> matteBackSoundId
+                        profile == UiSoundProfile.SWITCH_CRISP -> switchBackSoundId
+                        profile == UiSoundProfile.STEAM_MATTE -> matteBackSoundId
                         else -> marimbaBackSoundId
                     }
                     UiSoundKind.TAB_PREV -> when {
                         useBubbly -> kidTabPrevSoundId
-                        useMatte -> matteTabPrevSoundId
+                        profile == UiSoundProfile.SWITCH_CRISP -> switchTabPrevSoundId
+                        profile == UiSoundProfile.STEAM_MATTE -> matteTabPrevSoundId
                         else -> marimbaTabPrevSoundId
                     }
                     UiSoundKind.TAB_NEXT -> when {
                         useBubbly -> kidTabNextSoundId
-                        useMatte -> matteTabNextSoundId
+                        profile == UiSoundProfile.SWITCH_CRISP -> switchTabNextSoundId
+                        profile == UiSoundProfile.STEAM_MATTE -> matteTabNextSoundId
                         else -> marimbaTabNextSoundId
                     }
                     UiSoundKind.BOUNDARY_BUMP -> boundaryBumpSoundId
-                    UiSoundKind.GAME_LAUNCH -> if (useMatte) matteGameLaunchSoundId else marimbaGameLaunchSoundId
-                    else -> if (useMatte) matteConfirmSoundId else marimbaConfirmSoundId
+                    UiSoundKind.GAME_LAUNCH -> when (profile) {
+                        UiSoundProfile.SWITCH_CRISP -> switchGameLaunchSoundId
+                        UiSoundProfile.STEAM_MATTE -> matteGameLaunchSoundId
+                        UiSoundProfile.PLAYFUL_MARIMBA -> marimbaGameLaunchSoundId
+                    }
+                    UiSoundKind.BOOT_WAKE -> bootWakeSoundId
+                    UiSoundKind.CONSOLE_ENTER_RETRO -> consoleEnterRetroSoundId
+                    UiSoundKind.CONSOLE_ENTER_HANDHELD -> consoleEnterHandheldSoundId
+                    UiSoundKind.CONSOLE_ENTER_MODERN -> consoleEnterModernSoundId
+                    UiSoundKind.CONSOLE_ALERT -> consoleAlertSoundId
+                    else -> when (profile) {
+                        UiSoundProfile.SWITCH_CRISP -> switchConfirmSoundId
+                        UiSoundProfile.STEAM_MATTE -> matteConfirmSoundId
+                        UiSoundProfile.PLAYFUL_MARIMBA -> marimbaConfirmSoundId
+                    }
                 }
             }
 

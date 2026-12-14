@@ -459,6 +459,11 @@ enum class UiSoundProfile(
     val shortLabel: String,
     val description: String
 ) {
+    SWITCH_CRISP(
+        displayLabel = "Switch Crisp Clicks",
+        shortLabel = "Switch Crisp",
+        description = "Crisp handheld mechanical clicks, light taps & era chimes"
+    ),
     STEAM_MATTE(
         displayLabel = "SteamOS Matte Ticks",
         shortLabel = "SteamOS Matte",
@@ -477,8 +482,8 @@ enum class UiSoundProfile(
 
     companion object {
         fun fromRaw(raw: String?): UiSoundProfile {
-            if (raw.isNullOrBlank()) return STEAM_MATTE
-            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: STEAM_MATTE
+            if (raw.isNullOrBlank()) return SWITCH_CRISP
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: SWITCH_CRISP
         }
     }
 }

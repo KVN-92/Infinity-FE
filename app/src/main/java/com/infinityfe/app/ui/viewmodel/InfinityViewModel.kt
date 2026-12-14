@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.infinityfe.app.AppContainer
 import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
+import com.infinityfe.app.audio.resolveConsoleEntrySoundKind
 import com.infinityfe.app.data.db.AppFolderEntity
 import com.infinityfe.app.data.db.CollectionWithCount
 import com.infinityfe.app.data.db.CustomEmulatorEntity
@@ -33,12 +34,15 @@ import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.AndroidAppFilterTab
 import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
+import com.infinityfe.app.display.ConsoleAlertKind
 import com.infinityfe.app.display.ConsoleCategory
+import com.infinityfe.app.display.ConsoleHardwareAlertEvaluator
 import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.DisplayTopology
 import com.infinityfe.app.display.DownloadsFilterTab
 import com.infinityfe.app.display.DualScreenUiState
+import com.infinityfe.app.display.formatPlaytimeGainLabel
 import com.infinityfe.app.display.FAVORITES_FOLDER_ID
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.FrontendSection
@@ -230,6 +234,12 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     internal var favoriteCompletionClearJob: Job? = null
     internal var favoriteCompletionSeq: Int = 0
     internal var lastControllerPageDrawerToggleNano: Long = 0L
+    internal var lastControllerQuickControlsToggleNano: Long = 0L
+    internal var lastRememberedMusicVolume: Float = com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
+    internal var consoleAlertDismissJob: Job? = null
+    internal var coldBootSplashJob: Job? = null
+    internal var hasPlayedColdBootSplash: Boolean = false
+    internal val hardwareAlertEvaluator = ConsoleHardwareAlertEvaluator()
 
     private val rawAllGamesFlow: StateFlow<List<GameEntity>> = settingsRepo.settingsFlow
         .map { it.showHiddenGames && !it.isChildModeActive }
@@ -1934,10 +1944,13 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
 
     fun openConsole(consoleId: String) {
-        if (coordinator.state.value.inputMode == InputMode.TOUCH) {
+        val tile = uiState.value.consoleTiles.firstOrNull { it.id == consoleId }
+        val isHardwareConsoleShelf = tile?.kind == ConsoleTileKind.ROM_PLATFORM
+        if (isHardwareConsoleShelf) {
+            InfinityAudioBridge.playUiSound(resolveConsoleEntrySoundKind(consoleId))
+        } else if (coordinator.state.value.inputMode == InputMode.TOUCH) {
             InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
         }
-        val tile = uiState.value.consoleTiles.firstOrNull { it.id == consoleId }
         coordinator.openConsole(consoleId, tile?.let { classifyBrandTier(it).id })
         restoreConsoleBrowsePrefsFor(consoleId)
     }
@@ -2175,6 +2188,14 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                     if (completed.gameId > 0L) {
                         libraryRepo.addPlaytime(completed.gameId, completed.elapsedSeconds)
                     }
+                }
+                if (completed.elapsedSeconds >= 15L && completed.title.isNotBlank()) {
+                    showConsoleAlert(
+                        kind = ConsoleAlertKind.PLAYTIME_RETURN,
+                        title = completed.title,
+                        detail = formatPlaytimeGainLabel(completed.elapsedSeconds),
+                        playChime = true
+                    )
                 }
             }
             val latest = uiState.value
@@ -2566,6 +2587,38 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
     fun activatePageDrawerSelection(index: Int = coordinator.state.value.pageDrawerFocusIndex) =
         activatePageDrawerSelectionImpl(index)
+
+    fun openQuickControls() = openQuickControlsImpl()
+    fun closeQuickControls() = closeQuickControlsImpl()
+    fun toggleQuickControls(fromController: Boolean = false): Boolean = toggleQuickControlsImpl(fromController)
+    fun setQuickControlsFocusIndex(index: Int) = setQuickControlsFocusIndexImpl(index)
+    fun setQuickBrightness(fraction: Float) = setQuickBrightnessImpl(fraction)
+    fun stepQuickBrightness(delta: Int) = stepQuickBrightnessImpl(delta)
+    fun refreshQuickSystemVolume() = refreshQuickSystemVolumeImpl()
+    fun setQuickSystemVolumePercent(percent: Int) = setQuickSystemVolumePercentImpl(percent)
+    fun stepQuickSystemVolume(delta: Int) = stepQuickSystemVolumeImpl(delta)
+    fun toggleQuickMenuMusic() = toggleQuickMenuMusicImpl()
+    fun toggleQuickNightDim() = toggleQuickNightDimImpl()
+    fun cycleQuickShelfView(delta: Int = 1) = cycleQuickShelfViewImpl(delta)
+    fun triggerQuickInstantDim() = triggerQuickInstantDimImpl()
+    fun openSystemWifiSettings() = openSystemWifiSettingsImpl()
+    fun openSystemBluetoothSettings() = openSystemBluetoothSettingsImpl()
+    fun activateQuickControlItem(item: com.infinityfe.app.ui.components.QuickControlItemId) =
+        activateQuickControlItemImpl(item)
+    fun stepQuickControlItem(item: com.infinityfe.app.ui.components.QuickControlItemId, delta: Int) =
+        stepQuickControlItemImpl(item, delta)
+
+    fun showConsoleAlert(
+        kind: ConsoleAlertKind,
+        title: String,
+        detail: String,
+        playChime: Boolean = true
+    ) = showConsoleAlertImpl(kind, title, detail, playChime)
+
+    fun dismissConsoleAlert() = coordinator.dismissConsoleAlert()
+    fun onHardwareTelemetryUpdated(telemetry: DeviceTelemetry) = onHardwareTelemetryUpdatedImpl(telemetry)
+    fun triggerColdBootSplashIfNeeded() = triggerColdBootSplashIfNeededImpl()
+    fun dismissColdBootSplash() = dismissColdBootSplashImpl()
 
     fun setPreferredSecondaryDisplayId(displayId: Int?) {
         viewModelScope.launch { settingsRepo.setPreferredSecondaryDisplayId(displayId) }

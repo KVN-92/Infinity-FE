@@ -1,16 +1,26 @@
 package com.infinityfe.app.ui.components
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.BatteryStd
+import androidx.compose.material.icons.rounded.BluetoothConnected
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Wifi
@@ -20,6 +30,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -117,7 +129,9 @@ fun ConsoleCornerHud(
     activeChildProfileName: String? = null,
     childRemainingTimeLabel: String? = null,
     isGuestModeLocked: Boolean = false,
-    onRequestParentPinExit: (() -> Unit)? = null
+    hasActiveTransfers: Boolean = false,
+    onRequestParentPinExit: (() -> Unit)? = null,
+    onOpenQuickControls: (() -> Unit)? = null
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.compactHud
@@ -147,6 +161,17 @@ fun ConsoleCornerHud(
                 top = if (compact) 8.dp else 11.dp
             )
             .focusProperties { canFocus = false }
+            .then(
+                if (onOpenQuickControls != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+                        onOpenQuickControls()
+                    }
+                } else Modifier
+            )
             .testTag("console_corner_hud")
     ) {
         if (activeChildProfileName != null) {
@@ -218,6 +243,39 @@ fun ConsoleCornerHud(
             }
         }
 
+        // Subtle pulsing cyan dot when ROM downloads or artwork scraping are active
+        if (hasActiveTransfers) {
+            val pulseTransition = rememberInfiniteTransition(label = "hudTransferPulse")
+            val dotAlpha by pulseTransition.animateFloat(
+                initialValue = 0.40f,
+                targetValue = 1.0f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 820, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "hudTransferDotAlpha"
+            )
+            Box(
+                modifier = Modifier
+                    .size(6.5.dp)
+                    .clip(CircleShape)
+                    .background(InfinityColors.SteamCoolBlue.copy(alpha = dotAlpha))
+                    .testTag("hud_active_download_dot")
+            )
+        }
+
+        // Zero-permission Bluetooth icon when wireless audio or external controller is linked
+        if (telemetry.isBluetoothConnected) {
+            Icon(
+                imageVector = Icons.Rounded.BluetoothConnected,
+                contentDescription = "Bluetooth Connected",
+                tint = lerp(Color.White, InfinityColors.SteamCoolBlue, 0.45f).copy(alpha = 0.95f),
+                modifier = Modifier
+                    .size(if (compact) 13.dp else 14.dp)
+                    .testTag("hud_bluetooth_connected_icon")
+            )
+        }
+
         // Borderless crisp Wi-Fi icon
         Icon(
             imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
@@ -226,7 +284,7 @@ fun ConsoleCornerHud(
             modifier = Modifier.size(if (compact) 13.dp else 14.dp)
         )
 
-        // Borderless crisp Battery icon + %
+        // Borderless crisp Battery icon + charging bolt + %
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -241,6 +299,16 @@ fun ConsoleCornerHud(
                 tint = batteryTint,
                 modifier = Modifier.size(if (compact) 13.dp else 14.dp)
             )
+            if (telemetry.isCharging) {
+                Icon(
+                    imageVector = Icons.Rounded.Bolt,
+                    contentDescription = "Charging Active",
+                    tint = InfinityColors.Success,
+                    modifier = Modifier
+                        .size(if (compact) 11.dp else 12.dp)
+                        .testTag("hud_charging_bolt_icon")
+                )
+            }
             Text(
                 text = "${telemetry.batteryPercent}%",
                 style = MaterialTheme.typography.labelSmall.copy(

@@ -542,11 +542,11 @@ fun LeftSlideOutPageDrawerOverlay(
                                 contentDescriptionText = "Infinity Launcher"
                             )
                             Text(
-                                text = "INFINITY LAUNCHER",
+                                text = "INFINITY",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = 10.8.sp,
-                                    letterSpacing = 0.9.sp
+                                    fontSize = 13.sp,
+                                    letterSpacing = 1.6.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,

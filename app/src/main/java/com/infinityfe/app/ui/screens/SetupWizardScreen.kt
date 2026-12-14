@@ -679,7 +679,7 @@ private fun SetupWizardTopBar(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = if (step == 1) "INFINITY LAUNCHER" else meta.title,
+                            text = if (step == 1) "INFINITY" else meta.title,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = InfinityDisplayFont,
                                 fontSize = if (compact) 14.5.sp else 17.sp,
