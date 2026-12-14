@@ -17,6 +17,7 @@ import com.infinityfe.app.romm.RommPlatformMapper
 import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.scanner.RomNameParser
 import com.infinityfe.app.scraper.MetadataScraperManager
+import com.infinityfe.app.storage.RomStorageAndArchiveManager
 import com.infinityfe.app.workers.BackgroundWorkScheduler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,8 +30,11 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -105,6 +109,7 @@ class RomDownloadManager(
     private val activeCalls = ConcurrentHashMap<Long, Call>()
     private val pausedIds = ConcurrentHashMap.newKeySet<Long>()
     private val cancelledIds = ConcurrentHashMap.newKeySet<Long>()
+    private val gameplayPausedIds = ConcurrentHashMap.newKeySet<Long>()
     private val isQueueDraining = AtomicBoolean(false)
     private val queueWakeup = Channel<Unit>(Channel.CONFLATED)
 
@@ -114,6 +119,9 @@ class RomDownloadManager(
         .build()
 
     private val liveMetrics = MutableStateFlow<Map<Long, TransferProgress>>(emptyMap())
+
+    private val _completedToastEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val completedToastEvents: SharedFlow<String> = _completedToastEvents.asSharedFlow()
 
     private val _isBackgroundWorkerActive = MutableStateFlow(false)
     val isBackgroundWorkerActive: StateFlow<Boolean> = _isBackgroundWorkerActive.asStateFlow()
@@ -133,10 +141,90 @@ class RomDownloadManager(
     init {
         scope.launch {
             downloadDao.requeueInterruptedDownloads()
+            settingsFlow?.let { flow ->
+                runCatching { cleanStaleTempPartFiles(flow.first()) }
+            }
             if (downloadDao.getQueuedDownloads().isNotEmpty()) {
                 workScheduler?.scheduleDownloadQueue(appendIfActive = false)
             }
         }
+    }
+
+    suspend fun pauseActiveDownloadsForGameplay() {
+        val active = downloadDao.getPendingDownloads()
+        for (item in active) {
+            gameplayPausedIds += item.id
+            pauseDownload(item.id)
+        }
+        if (active.isNotEmpty()) {
+            diagnostics?.info(
+                category = LogCategory.DOWNLOAD,
+                tag = "GameplayThrottle",
+                message = "Paused ${active.size} active download(s) during gameplay"
+            )
+        }
+    }
+
+    fun resumeGameplayPausedDownloads(
+        authHeader: String?,
+        settings: AppSettings,
+        platforms: List<PlatformEntity>
+    ) {
+        val toResume = gameplayPausedIds.toList()
+        gameplayPausedIds.clear()
+        toResume.forEach { id ->
+            resumeDownload(id, authHeader, settings, platforms)
+        }
+    }
+
+    suspend fun cleanStaleTempPartFiles(
+        settings: AppSettings,
+        maxAgeMs: Long = 24L * 60L * 60L * 1000L
+    ): Int = withContext(Dispatchers.IO) {
+        val activeItems = runCatching { downloadDao.observeAll().first() }.getOrDefault(emptyList())
+        val protectedPartPaths = activeItems
+            .filter { it.status in listOf(DownloadStatus.QUEUED.name, DownloadStatus.DOWNLOADING.name, DownloadStatus.PAUSED.name) }
+            .mapNotNull { item ->
+                item.destinationPath.takeIf { it.isNotBlank() && !it.startsWith("content://") }?.let { path ->
+                    val part = File("$path.part")
+                    runCatching { part.canonicalPath }.getOrDefault(part.absolutePath)
+                }
+            }
+            .toSet()
+
+        val roots = listOfNotNull(
+            settings.romRootPath?.takeIf { it.isNotBlank() }?.let(::File),
+            settings.secondaryRomRootPath?.takeIf { it.isNotBlank() }?.let(::File),
+            File(context.getExternalFilesDir(null) ?: context.filesDir, "ROMs")
+        ).distinctBy { it.absolutePath }
+
+        val now = System.currentTimeMillis()
+        var deleted = 0
+
+        fun walkAndClean(dir: File, depth: Int) {
+            if (depth > 3 || !dir.isDirectory || !dir.canRead()) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (child.isDirectory) {
+                    walkAndClean(child, depth + 1)
+                } else if (child.isFile && child.name.endsWith(".part", ignoreCase = true)) {
+                    val canonical = runCatching { child.canonicalPath }.getOrDefault(child.absolutePath)
+                    if (canonical !in protectedPartPaths && (now - child.lastModified()) >= maxAgeMs) {
+                        if (child.delete()) deleted++
+                    }
+                }
+            }
+        }
+
+        roots.forEach { walkAndClean(it, 0) }
+        if (deleted > 0) {
+            diagnostics?.info(
+                category = LogCategory.DOWNLOAD,
+                tag = "StalePartClean",
+                message = "Auto-cleaned $deleted stale incomplete .part file(s)"
+            )
+        }
+        deleted
     }
 
     suspend fun enqueueDownload(
@@ -527,13 +615,13 @@ class RomDownloadManager(
 
                 downloadDao.updateStatus(downloadId, DownloadStatus.DOWNLOADING.name, null)
 
-                val prelimTarget = resolveWritableTarget(
+                var prelimTarget = resolveWritableTarget(
                     matchedPlatform = matchedPlatform,
                     folderName = folderName,
                     fileName = entity.fileName,
                     settings = settings
                 )
-                val existingPartBytes = if (prelimTarget is DownloadTarget.PosixFile) {
+                var existingPartBytes = if (prelimTarget is DownloadTarget.PosixFile) {
                     val parent = prelimTarget.file.parentFile
                     parent?.mkdirs()
                     val existingPart = File(parent, "${prelimTarget.file.name}.part")
@@ -546,9 +634,28 @@ class RomDownloadManager(
                     val remainingNeeded = (entity.totalBytes - existingPartBytes).coerceAtLeast(0L)
                     val usableBytes = prelimTarget.file.parentFile?.usableSpace ?: 0L
                     if (usableBytes > 0L && !DownloadResumePolicy.hasSufficientDiskSpace(usableBytes, remainingNeeded)) {
-                        val neededMib = (remainingNeeded / (1024L * 1024L)).coerceAtLeast(1L)
-                        val availMib = usableBytes / (1024L * 1024L)
-                        error("Insufficient storage space (need ~${neededMib} MiB + 64 MiB buffer, ${availMib} MiB available)")
+                        val fallbackTarget = resolveAlternateRomRootTargetIfSufficient(
+                            folderName = folderName,
+                            fileName = entity.fileName,
+                            requiredBytes = entity.totalBytes,
+                            settings = settings
+                        )
+                        if (fallbackTarget != null) {
+                            prelimTarget = fallbackTarget
+                            val fbParent = fallbackTarget.file.parentFile
+                            fbParent?.mkdirs()
+                            val fbPart = File(fbParent, "${fallbackTarget.file.name}.part")
+                            existingPartBytes = if (fbPart.isFile) fbPart.length() else 0L
+                            diagnostics?.info(
+                                category = LogCategory.DOWNLOAD,
+                                tag = "RomDownloadFallback",
+                                message = "Primary ROM folder low on space; routed '${entity.title}' to alternate ROM folder"
+                            )
+                        } else {
+                            val neededMib = (remainingNeeded / (1024L * 1024L)).coerceAtLeast(1L)
+                            val availMib = usableBytes / (1024L * 1024L)
+                            error("Insufficient storage space (need ~${neededMib} MiB + 64 MiB buffer, ${availMib} MiB available)")
+                        }
                     }
                 }
 
@@ -745,18 +852,56 @@ class RomDownloadManager(
                         }
                     }
 
-                    val finalSize = totalBytes.coerceAtLeast(downloaded)
-                    val destString = when (target) {
-                        is DownloadTarget.PosixFile -> target.file.absolutePath
-                        is DownloadTarget.SafDocument -> target.posixPathHint ?: target.uri.toString()
+                    var effectiveTarget: DownloadTarget = if (finalFileName == entity.fileName) {
+                        target
+                    } else {
+                        target
+                    }
+                    var indexedFileName = finalFileName
+                    val effectivePlatformId = matchedPlatform?.id ?: entity.platformId
+
+                    // Post-download auto-unpack for zipped disc-console ROMs (PS1, PS2, GameCube, Saturn, Dreamcast, etc.)
+                    if (target is DownloadTarget.PosixFile &&
+                        finalFileName.endsWith(".zip", ignoreCase = true) &&
+                        RomStorageAndArchiveManager.isDiscZipAutoUnpackPlatform(effectivePlatformId)
+                    ) {
+                        val destDir = target.file.parentFile
+                        if (destDir != null) {
+                            val unpackedPrimary = runCatching {
+                                RomStorageAndArchiveManager.unpackPlayableZipToDirectory(
+                                    zipFile = target.file,
+                                    destDir = destDir,
+                                    platform = matchedPlatform,
+                                    deleteZipAfterUnpack = true
+                                )
+                            }.getOrNull()
+                            if (unpackedPrimary != null && unpackedPrimary.isFile) {
+                                effectiveTarget = DownloadTarget.PosixFile(unpackedPrimary)
+                                indexedFileName = unpackedPrimary.name
+                                diagnostics?.info(
+                                    category = LogCategory.DOWNLOAD,
+                                    tag = "RomDownloadUnpack",
+                                    message = "Auto-unpacked disc archive '$finalFileName' -> '${unpackedPrimary.name}'"
+                                )
+                            }
+                        }
+                    }
+
+                    val finalSize = when (effectiveTarget) {
+                        is DownloadTarget.PosixFile -> effectiveTarget.file.length().takeIf { it > 0L } ?: totalBytes.coerceAtLeast(downloaded)
+                        is DownloadTarget.SafDocument -> totalBytes.coerceAtLeast(downloaded)
+                    }
+                    val destString = when (effectiveTarget) {
+                        is DownloadTarget.PosixFile -> effectiveTarget.file.absolutePath
+                        is DownloadTarget.SafDocument -> effectiveTarget.posixPathHint ?: effectiveTarget.uri.toString()
                     }
 
                     val localGameId = indexDownloadedGame(
                         rom = rom,
                         matchedPlatform = matchedPlatform,
                         platformId = entity.platformId,
-                        fileName = finalFileName,
-                        target = target,
+                        fileName = indexedFileName,
+                        target = effectiveTarget,
                         authHeader = activeAuthHeader,
                         settings = settings
                     )
@@ -769,10 +914,11 @@ class RomDownloadManager(
                         completedAt = System.currentTimeMillis(),
                         localGameId = localGameId
                     )
+                    _completedToastEvents.tryEmit("Downloaded ${entity.title}")
                     diagnostics?.info(
                         category = LogCategory.DOWNLOAD,
                         tag = "RomDownload",
-                        message = "Completed download '${entity.title}' ($finalFileName)",
+                        message = "Completed download '${entity.title}' ($indexedFileName)",
                         details = "bytes=$finalSize, dest=$destString"
                     )
                 }
@@ -981,6 +1127,26 @@ class RomDownloadManager(
         val fallbackDir = File(context.getExternalFilesDir(null) ?: context.filesDir, "ROMs/$folderName")
         fallbackDir.mkdirs()
         return DownloadTarget.PosixFile(File(fallbackDir, fileName))
+    }
+
+    private fun resolveAlternateRomRootTargetIfSufficient(
+        folderName: String,
+        fileName: String,
+        requiredBytes: Long,
+        settings: AppSettings
+    ): DownloadTarget.PosixFile? {
+        val altRootPath = if (settings.effectiveRommDownloadSlot == 2) {
+            settings.romRootPath
+        } else {
+            settings.secondaryRomRootPath
+        }?.takeIf { it.isNotBlank() } ?: return null
+        val dir = File(altRootPath, folderName)
+        if (!ensurePosixDirWritable(dir)) return null
+        val partFile = File(dir, "$fileName.part")
+        val existingPart = if (partFile.isFile) partFile.length() else 0L
+        val needed = (requiredBytes - existingPart).coerceAtLeast(0L)
+        if (!DownloadResumePolicy.hasSufficientDiskSpace(dir.usableSpace, needed)) return null
+        return DownloadTarget.PosixFile(File(dir, fileName))
     }
 
     private fun ensurePosixDirWritable(dir: File): Boolean {

@@ -13,6 +13,7 @@ import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.shouldSyncSelectionFromPagerSettle
 import com.infinityfe.app.ui.screens.SettingsDetailFocusRegistry
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import org.junit.Assert.assertEquals
@@ -24,11 +25,11 @@ import org.junit.Test
 class GamepadNavigationTest {
 
     @Test
-    fun settingsTwoTierAndSubpageGamepadNavigationStepsCleanlyWithoutLeavingSettings() {
+    fun settingsDirectSevenTabAndDrillSubpageGamepadNavigationStepsCleanlyWithoutLeavingSettings() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Root: Level 1 Settings vertical Left Category Rail (6 categories: LIBRARY..ABOUT)
+        // Root: Level 1 Settings vertical Left Category Rail (7 categories: LIBRARY..SYSTEM)
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
@@ -45,136 +46,105 @@ class GamepadNavigationTest {
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(ControllerFeedback.consumeBoundaryBump())
 
-        // DOWN steps cleanly along the rail: LIBRARY -> DISPLAY -> ACCOUNTS -> EMULATORS
+        // DOWN steps cleanly along the 7-tab rail: LIBRARY -> EMULATORS -> DISPLAY -> CONTROLS -> AUDIO -> ONLINE -> SYSTEM
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
         // L1/R1 are inactive on Level 1 Left Category Rail
         assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
         // BACK on Level 1 rail does not leave Settings
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertEquals(FrontendSection.SETTINGS, coordinator.state.value.activeSection)
 
-        // RIGHT from rail enters the Right Detail Pane (Level 2 Subcategories for ACCOUNTS, 4 working tiles)
-        coordinator.setSettingsCategoryGridColumns(3)
+        // RIGHT from rail enters the Right Detail Pane directly into DISPLAY_TAB (zero intermediate subpage cards!)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(4, coordinator.state.value.settingsDetailItemCount)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.DISPLAY_TAB, coordinator.state.value.selectedSettingsSubcategory)
 
-        // LEFT from column 0 of the Right Detail Pane returns focus cleanly to the Left Category Rail
-        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        // BACK from primary tab returns focus cleanly to the Left Category Rail
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertNull(coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.focusedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
-        // CONFIRM also enters Level 2 Subcategories Grid for ACCOUNTS
+        // CONFIRM also enters DISPLAY_TAB directly and activates focused item once inside
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-
-        // Level 2 Grid navigation across 4 tiles (Row 0: 0,1,2; Row 1: 3)
-        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.DISPLAY_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        coordinator.setSettingsDetailItemCount(6)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
-        assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
-
-        // CONFIRM activates focused subcategory tile
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
-        // L1/R1 are inactive on Level 2 Subcategories (no multi-page category cycling)
-        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
-        assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.PREV_PLATFORM))
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-
-        // Level 3 menu WITHOUT filter tabs ignores L1/R1
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_MODE)
-        assertEquals(SettingsSubcategory.DISPLAY_MODE, coordinator.state.value.selectedSettingsSubcategory)
+        // Tab WITHOUT scope jump ignores L1/R1 when not on a stepper
         assertFalse(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(0, coordinator.state.value.settingsJumpNonce)
 
-        // Level 3 menu WITH filter tabs (PLATFORM_FOLDERS = index 1 in LIBRARY) triggers L1/R1 filter jump and B pops back
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
-        assertEquals(SettingsSubcategory.PLATFORM_FOLDERS, coordinator.state.value.selectedSettingsSubcategory)
+        // Tab WITH filter scope jump (EMULATORS_TAB) triggers L1/R1 filter jump and B returns to Rail
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
+        assertEquals(SettingsSubcategory.EMULATORS_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.NEXT_PLATFORM))
         assertEquals(1, coordinator.state.value.settingsJumpNonce)
         assertEquals(1, coordinator.state.value.settingsJumpDelta)
 
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
-        assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
+        // Drill-down hub (SYSTEM_PERMISSIONS under SYSTEM): first BACK returns to SYSTEM_TAB, second BACK returns to Rail
+        coordinator.selectSettingsCategory(SettingsCategory.SYSTEM)
+        coordinator.setSettingsDetailItemCount(8)
+        coordinator.moveSettingsDetailFocus(2)
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_PERMISSIONS)
+        assertEquals(SettingsSubcategory.SYSTEM_PERMISSIONS, coordinator.state.value.selectedSettingsSubcategory)
 
-        // Global [Y] Settings search jumps straight to any of the 20 Level 3 menus
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
+
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.focusedSettingsCategory)
+
+        // Global [Y] Settings search jumps straight to matching tab or drill-down hub
         coordinator.openSettingsSearch()
         assertTrue(coordinator.state.value.isSettingsSearchOpen)
         coordinator.setSettingsSearchQuery("dock")
         val searchMatches = SettingsSubcategory.search(coordinator.state.value.settingsSearchQuery)
         assertTrue(searchMatches.isNotEmpty())
-        coordinator.moveSettingsSearchFocus(1, searchMatches.size)
-        coordinator.jumpToSettingsSearchSubcategory(SettingsSubcategory.SECONDARY_BOTTOM_DOCK)
+        coordinator.jumpToSettingsSearchSubcategory(SettingsSubcategory.DISPLAY_TAB)
         assertFalse(coordinator.state.value.isSettingsSearchOpen)
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.SECONDARY_BOTTOM_DOCK, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsSubcategory.DISPLAY_TAB, coordinator.state.value.selectedSettingsSubcategory)
 
-        // BACK to Level 2 (SECONDARY_BOTTOM_DOCK is index 2 in DISPLAY) then BACK to Level 1 grid
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
-
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        assertFalse(coordinator.state.value.settingsDetailFocused)
-        assertNull(coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
-
-        // Re-entering via CONFIRM restores remembered index 2
-        coordinator.setSettingsDetailItemCount(0)
+        // Re-entering SYSTEM restores remembered row index 2
+        coordinator.focusSettingsCategory(SettingsCategory.SYSTEM)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
         assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertEquals(2, coordinator.state.value.focusedSettingsItemIndex)
-
-        // Condensed single-page ABOUT skips Level 2 directly into ABOUT_OVERVIEW and single BACK returns to Level 1
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        coordinator.focusSettingsCategory(SettingsCategory.ABOUT)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.CONFIRM))
-        assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.ABOUT, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.ABOUT_OVERVIEW, coordinator.state.value.selectedSettingsSubcategory)
-        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.BACK))
-        assertFalse(coordinator.state.value.settingsDetailFocused)
-        assertNull(coordinator.state.value.selectedSettingsCategory)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.ABOUT, coordinator.state.value.focusedSettingsCategory)
     }
 
     @Test
     fun settingsImeGuardFocusMemoryAndSmartWrappingBehaveConsistently() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
 
         // Short menu (<= 5): clamps cleanly at boundaries and records a dead-end boundary bump
         coordinator.setSettingsDetailItemCount(3)
@@ -208,23 +178,25 @@ class GamepadNavigationTest {
         assertNull(coordinator.state.value.activeTextEditId)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        // Focus memory restores subcategory row index across back navigation
+        // Focus memory restores primary tab row index across back navigation to rail
         coordinator.navigateSettingsBack()
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
 
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
         coordinator.setSettingsDetailItemCount(8)
         assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
 
-        // Slide-in sub-page also remembers its own index separately
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        // Drill-down sub-page also remembers its own index separately
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
         coordinator.setSettingsDetailItemCount(6)
         coordinator.moveSettingsDetailFocus(3)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
         coordinator.navigateSettingsBack()
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.CONTROLS_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
         coordinator.setSettingsDetailItemCount(6)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
     }
@@ -535,35 +507,35 @@ class GamepadNavigationTest {
 
         // First cross emits immediately at t=0
         assertEquals(GamepadAction.RIGHT, repeater.evaluateAxes(0f, 0f, stickX = 0.9f, stickY = 0f, nowMs = 0L))
-        // Before 210ms initial hold delay, pollHeldAction does not fire
-        assertNull(repeater.pollHeldAction(nowMs = 150L))
-        // At 210ms, initial hold repeat fires (step becomes 1 -> fast stage 110ms)
-        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = 210L))
-        assertNull(repeater.pollHeldAction(nowMs = 300L))
-        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = 320L))
+        // Before 300ms AnalogRepeatCurve initial hold delay, pollHeldAction does not fire
+        assertNull(repeater.pollHeldAction(nowMs = 210L))
+        // At 300ms, initial hold repeat fires (step becomes 1 -> steady stage 165ms)
+        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = 300L))
+        assertNull(repeater.pollHeldAction(nowMs = 420L))
+        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = 465L))
 
-        // Reach turbo stage after enough steps
-        var t = 320L
-        repeat(10) {
-            t += 120L
+        // Reach cruise stage (102ms) after steps 1..8 complete
+        var t = 465L
+        repeat(8) {
+            t += 165L
             assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = t))
         }
-        // Now in turbo stage (42ms)
-        assertNull(repeater.pollHeldAction(nowMs = t + 30L))
-        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = t + 42L))
+        // Now in cruise stage (102ms — controlled medium speed-up without runaway 42ms turbo jumps)
+        assertNull(repeater.pollHeldAction(nowMs = t + 85L))
+        assertEquals(GamepadAction.RIGHT, repeater.pollHeldAction(nowMs = t + 102L))
 
-        // Reversing direction resets delay back to instant tap + 210ms initial hold
+        // Reversing direction resets delay back to instant tap + 300ms initial hold
         t += 50L
         assertEquals(GamepadAction.LEFT, repeater.evaluateAxes(0f, 0f, stickX = -0.9f, stickY = 0f, nowMs = t))
-        assertNull(repeater.pollHeldAction(nowMs = t + 100L))
-        assertEquals(GamepadAction.LEFT, repeater.pollHeldAction(nowMs = t + 210L))
+        assertNull(repeater.pollHeldAction(nowMs = t + 220L))
+        assertEquals(GamepadAction.LEFT, repeater.pollHeldAction(nowMs = t + 300L))
     }
 
     @Test
     fun emulatorManagerGrid2DNavigationAndRowEdgeStopping() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
         coordinator.setSettingsDetailItemCount(8)
 
         // 4-column layout with 2 rows:
@@ -699,107 +671,49 @@ class GamepadNavigationTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF232A38), ninConfirm.capContainerColor)
         assertTrue(ninConfirm.isCircularCap)
 
-        // Generic: Neutral non-system colors, non-circular pills; L1/R1, L2/R2, Select/Start
+        // Generic: Physical AYN Thor & AYN Odin dark-matte circular dome face caps with crisp white legends,
+        // AYN L1/R1 bumpers, L2/R2 triggers, Select/Start pills, and Swap Confirm/Back obedience
         val gen = buttonGlyphsFor(ButtonGlyphStyle.GENERIC)
+        assertEquals("A", gen.confirm)
+        assertEquals("B", gen.back)
         assertEquals("L1/R1", gen.bumpers)
         assertEquals("L2/R2", gen.triggers)
         assertEquals("Select", gen.select)
         assertEquals("Start", gen.start)
+        val genSwapped = buttonGlyphsFor(ButtonGlyphStyle.GENERIC, swapConfirmBack = true)
+        assertEquals("B", genSwapped.confirm)
+        assertEquals("A", genSwapped.back)
         val genConfirm = buttonGlyphVisualSpec(gen.confirm, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
         val genBack = buttonGlyphVisualSpec(gen.back, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
-        assertFalse(genConfirm.isCircularCap)
+        val genBumper = buttonGlyphVisualSpec(gen.leftBumper, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
+        val genTrigger = buttonGlyphVisualSpec(gen.leftTrigger, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
+        val genSelect = buttonGlyphVisualSpec(gen.select, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
+        assertTrue(genConfirm.isCircularCap && genBack.isCircularCap)
+        assertEquals(ButtonGlyphCapShape.AYN_MATTE_DOME, genConfirm.capShape)
+        assertEquals(ButtonGlyphCapShape.AYN_BUMPER, genBumper.capShape)
+        assertEquals(ButtonGlyphCapShape.AYN_TRIGGER, genTrigger.capShape)
+        assertEquals(ButtonGlyphCapShape.AYN_SYSTEM_PILL, genSelect.capShape)
         assertNull(genConfirm.psSymbol)
         assertEquals(genConfirm.accentColor, genBack.accentColor)
     }
 
     @Test
-    fun allFourteenConsoleGenerationsExposeAuthenticShapesColorsAndLabels() {
-        val fallbackAccent = androidx.compose.ui.graphics.Color(0xFF38BDF8)
+    fun allFourCleanControllerGenerationsResolveOneToOnePerStyle() {
+        assertEquals(4, ButtonGlyphStyle.entries.size)
+        assertEquals(4, ButtonGlyphGeneration.entries.size)
+        assertEquals(listOf(ButtonGlyphGeneration.GENERIC_NEUTRAL), ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.GENERIC))
+        assertEquals(listOf(ButtonGlyphGeneration.XBOX_SERIES), ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.XBOX))
+        assertEquals(listOf(ButtonGlyphGeneration.PLAYSTATION_PS5), ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.PLAYSTATION))
+        assertEquals(listOf(ButtonGlyphGeneration.NINTENDO_SWITCH), ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.NINTENDO))
 
-        assertEquals(7, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.NINTENDO).size)
-        assertEquals(3, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.PLAYSTATION).size)
-        assertEquals(3, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.XBOX).size)
-        assertEquals(1, ButtonGlyphGeneration.generationsFor(ButtonGlyphStyle.GENERIC).size)
         assertEquals(
             ButtonGlyphGeneration.XBOX_SERIES,
-            ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.XBOX, ButtonGlyphGeneration.NINTENDO_GAMECUBE)
+            ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.XBOX, ButtonGlyphGeneration.NINTENDO_SWITCH)
         )
-
-        // NES: square beveled frame + crimson inset circle, Select/Start
-        val nesLabels = buttonGlyphsFor(ButtonGlyphGeneration.NINTENDO_NES)
-        assertEquals("Select", nesLabels.select)
-        assertEquals("Start", nesLabels.start)
-        val nesConfirm = buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_NES, fallbackAccent)
-        assertEquals(ButtonGlyphCapShape.BEVEL_NES_FRAME, nesConfirm.capShape)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFDC2626), nesConfirm.accentColor)
-
-        // SNES JP/EU: 4-color face caps
-        val sfcConfirm = buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
-        val sfcBack = buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
-        val sfcFav = buttonGlyphVisualSpec("Y", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
-        val sfcSearch = buttonGlyphVisualSpec("X", ButtonGlyphGeneration.NINTENDO_SNES_JP, fallbackAccent)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF22C55E), sfcConfirm.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFEF4444), sfcBack.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF3B82F6), sfcFav.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFEAB308), sfcSearch.accentColor)
-
-        // SNES US: deep violet convex B/A + concave lilac Y/X
-        val snesUsConfirm = buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_SNES_US, fallbackAccent)
-        val snesUsConcave = buttonGlyphVisualSpec("X", ButtonGlyphGeneration.NINTENDO_SNES_US, fallbackAccent)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF6D28D9), snesUsConfirm.capContainerColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF4C3A7A), snesUsConcave.capContainerColor)
-        assertTrue(snesUsConcave.secondarySurfaceColor != null)
-
-        // N64: A cobalt, B forest, C-buttons yellow, Start crimson, ZL/Z triggers
-        val n64Labels = buttonGlyphsFor(ButtonGlyphGeneration.NINTENDO_N64)
-        assertEquals("A", n64Labels.confirm)
-        assertEquals("B", n64Labels.back)
-        assertEquals("C◀", n64Labels.favorite)
-        assertEquals("C▲", n64Labels.search)
-        assertEquals("ZL/Z", n64Labels.triggers)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF2563EB), buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF16A34A), buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFFACC15), buttonGlyphVisualSpec("C◀", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFEF4444), buttonGlyphVisualSpec("Start", ButtonGlyphGeneration.NINTENDO_N64, fallbackAccent).accentColor)
-
-        // GameCube: Emerald A, Ruby B, Horizontal Kidney Y, Vertical Kidney X, Indigo Z
-        val gcLabels = buttonGlyphsFor(ButtonGlyphGeneration.NINTENDO_GAMECUBE)
-        assertEquals("A", gcLabels.confirm)
-        assertEquals("B", gcLabels.back)
-        assertEquals("Y", gcLabels.favorite)
-        assertEquals("X", gcLabels.search)
-        assertEquals("Z", gcLabels.rightTrigger)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF10B981), buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFEF4444), buttonGlyphVisualSpec("B", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).accentColor)
-        assertEquals(ButtonGlyphCapShape.KIDNEY_HORIZONTAL, buttonGlyphVisualSpec("Y", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).capShape)
-        assertEquals(ButtonGlyphCapShape.KIDNEY_VERTICAL, buttonGlyphVisualSpec("X", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).capShape)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF7C3AED), buttonGlyphVisualSpec("Z", ButtonGlyphGeneration.NINTENDO_GAMECUBE, fallbackAccent).accentColor)
-
-        // Wii: frosted pearl/cyan
-        assertEquals(ButtonGlyphCapShape.FROSTED_CIRCLE, buttonGlyphVisualSpec("A", ButtonGlyphGeneration.NINTENDO_WII, fallbackAccent).capShape)
-
-        // PS1/PS2 & PS3/PS4 generations
-        val ps1Labels = buttonGlyphsFor(ButtonGlyphGeneration.PLAYSTATION_PS1_PS2)
-        assertEquals("Select", ps1Labels.select)
-        assertEquals("Start", ps1Labels.start)
-        assertEquals(ButtonGlyphCapShape.CIRCLE, buttonGlyphVisualSpec("✕", ButtonGlyphGeneration.PLAYSTATION_PS1_PS2, fallbackAccent).capShape)
-
-        val ps3Labels = buttonGlyphsFor(ButtonGlyphGeneration.PLAYSTATION_PS3_PS4)
-        assertEquals("Share", ps3Labels.select)
-        assertEquals("Opt", ps3Labels.start)
-        assertEquals(ButtonGlyphCapShape.JEWEL_DOME, buttonGlyphVisualSpec("✕", ButtonGlyphGeneration.PLAYSTATION_PS3_PS4, fallbackAccent).capShape)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF60A5FA), buttonGlyphVisualSpec("✕", ButtonGlyphGeneration.PLAYSTATION_PS3_PS4, fallbackAccent).accentColor)
-
-        // Xbox Original & Xbox 360 generations
-        val xboxOgLabels = buttonGlyphsFor(ButtonGlyphGeneration.XBOX_ORIGINAL)
-        assertEquals("BLK/WHT", xboxOgLabels.bumpers)
-        assertEquals("L/R", xboxOgLabels.triggers)
-        assertEquals("Back", xboxOgLabels.select)
-        assertEquals("Start", xboxOgLabels.start)
-        assertEquals(ButtonGlyphRole.BUMPER, resolveButtonGlyphRole("BLK/WHT", ButtonGlyphGeneration.XBOX_ORIGINAL))
-        assertEquals(ButtonGlyphCapShape.JEWEL_DOME, buttonGlyphVisualSpec("A", ButtonGlyphGeneration.XBOX_ORIGINAL, fallbackAccent).capShape)
-        assertEquals(ButtonGlyphCapShape.JEWEL_DOME, buttonGlyphVisualSpec("A", ButtonGlyphGeneration.XBOX_360, fallbackAccent).capShape)
-        assertEquals("Back", buttonGlyphsFor(ButtonGlyphGeneration.XBOX_360).select)
+        assertEquals(
+            ButtonGlyphGeneration.GENERIC_NEUTRAL,
+            ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.GENERIC, null)
+        )
     }
 
     @Test
@@ -880,7 +794,7 @@ class GamepadNavigationTest {
     @Test
     fun manageAllEmulatorsTwoColumnTopControlsAndQuickFilterNavigation() {
         val coordinator = DualScreenCoordinator()
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
         // Row 0: Toggle (0), Search (1)
         // Row 1: Quick Filters (2, 3, 4)
         // Row 2: Consoles 2-col (5, 6)
@@ -934,6 +848,86 @@ class GamepadNavigationTest {
         coordinator.openConsole("snes")
         val prompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertFalse("Bottom ButtonPromptBar must not include L3 shortcut", prompts.any { it.key.equals("L3", ignoreCase = true) })
+    }
+
+    @Test
+    fun analogStickCardinalLockHysteresisSyntheticSuppressionAndPagerSettleGatingPreventSkips() {
+        val repeater = AnalogStickRepeater(threshold = 0.55f)
+
+        // 1. Ambiguous 45-degree diagonal push from neutral stays inside deadband (no accidental row+col jump)
+        assertNull(repeater.evaluateAxes(0f, 0f, stickX = 0.72f, stickY = 0.70f, nowMs = 0L))
+
+        // 2. Clear horizontal push (>= 1.22x vertical) locks cleanly to RIGHT
+        assertEquals(GamepadAction.RIGHT, repeater.evaluateAxes(0f, 0f, stickX = 0.88f, stickY = 0.35f, nowMs = 16L))
+        assertEquals(GamepadAction.RIGHT, repeater.activeDirectionAction())
+
+        // 3. Slight thumb wobble across 0.55f threshold down to 0.44f stays latched via 0.72f release hysteresis
+        //    so returning back above 0.55f does NOT fire an immediate double-tap step
+        assertNull(repeater.evaluateAxes(0f, 0f, stickX = 0.44f, stickY = 0.25f, nowMs = 40L))
+        assertEquals(GamepadAction.RIGHT, repeater.activeDirectionAction())
+        assertNull(repeater.evaluateAxes(0f, 0f, stickX = 0.82f, stickY = 0.20f, nowMs = 60L))
+
+        // 4. While analog stick is deflected, synthetic DPAD keys from Android ViewRootImpl are suppressed
+        assertTrue(
+            repeater.shouldSuppressSyntheticJoystickKey(
+                keyCode = android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                source = android.view.InputDevice.SOURCE_JOYSTICK,
+                nowMs = 70L
+            )
+        )
+        assertFalse(
+            repeater.shouldSuppressSyntheticJoystickKey(
+                keyCode = android.view.KeyEvent.KEYCODE_BUTTON_A,
+                source = android.view.InputDevice.SOURCE_GAMEPAD,
+                nowMs = 70L
+            )
+        )
+
+        // 5. Returning stick to center releases hold; joystick DPAD tail suppresses trailing synthetic key for <95ms
+        //    while physical DPAD source remains allowed immediately
+        assertNull(repeater.evaluateAxes(0f, 0f, stickX = 0.05f, stickY = 0.02f, nowMs = 100L))
+        assertNull(repeater.activeDirectionAction())
+        assertTrue(
+            repeater.shouldSuppressSyntheticJoystickKey(
+                keyCode = android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                source = android.view.InputDevice.SOURCE_JOYSTICK,
+                nowMs = 140L
+            )
+        )
+        assertFalse(
+            repeater.shouldSuppressSyntheticJoystickKey(
+                keyCode = android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                source = android.view.InputDevice.SOURCE_DPAD,
+                nowMs = 140L
+            )
+        )
+        assertFalse(
+            repeater.shouldSuppressSyntheticJoystickKey(
+                keyCode = android.view.KeyEvent.KEYCODE_DPAD_RIGHT,
+                source = android.view.InputDevice.SOURCE_JOYSTICK,
+                nowMs = 220L
+            )
+        )
+
+        // 6. Programmatic VerticalPager settle (userTouchDragPending == false) never hijacks controller selection
+        assertFalse(
+            shouldSyncSelectionFromPagerSettle(
+                userTouchDragPending = false,
+                settledPage = 0,
+                targetPage = 1,
+                selectedIndex = 15,
+                sliceRange = 0..14
+            )
+        )
+        assertTrue(
+            shouldSyncSelectionFromPagerSettle(
+                userTouchDragPending = true,
+                settledPage = 1,
+                targetPage = 0,
+                selectedIndex = 3,
+                sliceRange = 15..29
+            )
+        )
     }
 }
 

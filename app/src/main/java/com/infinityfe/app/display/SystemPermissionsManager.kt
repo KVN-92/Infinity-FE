@@ -19,7 +19,6 @@ import androidx.core.content.ContextCompat
 data class SystemPermissionsStatus(
     val defaultHomeLauncher: Boolean = false,
     val allFilesAccess: Boolean = false,
-    val displayOverOtherApps: Boolean = false,
     val usageStatsAccess: Boolean = false,
     val notifications: Boolean = false,
     val unrestrictedBattery: Boolean = false
@@ -28,22 +27,21 @@ data class SystemPermissionsStatus(
         get() = listOf(
             defaultHomeLauncher,
             allFilesAccess,
-            displayOverOtherApps,
             usageStatsAccess,
             notifications,
             unrestrictedBattery
         ).count { it }
 
     val totalCount: Int
-        get() = 6
+        get() = 5
 
     val requiredMissingCount: Int
         get() = if (allFilesAccess) 0 else 1
 
     fun wizardPermMask(): Int {
         var mask = 0
-        if (allFilesAccess) mask = mask or 1
-        if (displayOverOtherApps) mask = mask or 2
+        if (defaultHomeLauncher) mask = mask or 1
+        if (allFilesAccess) mask = mask or 2
         if (usageStatsAccess) mask = mask or 4
         if (notifications) mask = mask or 8
         if (unrestrictedBattery) mask = mask or 16
@@ -59,7 +57,6 @@ class SystemPermissionsManager(
     fun snapshot(): SystemPermissionsStatus = SystemPermissionsStatus(
         defaultHomeLauncher = isDefaultHomeLauncher(),
         allFilesAccess = isAllFilesAccessGranted(),
-        displayOverOtherApps = isDisplayOverOtherAppsGranted(),
         usageStatsAccess = isUsageStatsAccessGranted(),
         notifications = isNotificationsGranted(),
         unrestrictedBattery = isUnrestrictedBatteryGranted()
@@ -124,25 +121,6 @@ class SystemPermissionsManager(
             return startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)
         }
         return openAppDetailsSettings(launchContext, targetDisplayId)
-    }
-
-    fun isDisplayOverOtherAppsGranted(): Boolean = runCatching {
-        Settings.canDrawOverlays(context)
-    }.getOrDefault(false)
-
-    fun openOverlayPermissionSettings(
-        launchContext: Context = context,
-        targetDisplayId: Int? = null
-    ): Boolean {
-        val primary = Intent(
-            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-            Uri.parse("package:${context.packageName}")
-        )
-        if (startExternalActivityOnDisplay(launchContext, primary, targetDisplayId = targetDisplayId)) {
-            return true
-        }
-        val fallback = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION)
-        return startExternalActivityOnDisplay(launchContext, fallback, targetDisplayId = targetDisplayId)
     }
 
     fun isUsageStatsAccessGranted(): Boolean = runCatching {

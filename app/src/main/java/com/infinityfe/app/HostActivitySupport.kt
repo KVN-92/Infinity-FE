@@ -4,10 +4,16 @@ import android.content.ContentResolver
 import android.content.Intent
 import android.net.Uri
 import android.view.KeyEvent
+import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
+import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.InputMode
+import com.infinityfe.app.display.parseCustomFolderId
+import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.ui.input.GamepadAction
 import com.infinityfe.app.ui.input.GamepadKeyMapper
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
+
+internal const val CONFIRM_HOLD_EMULATOR_PICKER_MS = 420L
 
 internal fun persistSafUriPermission(contentResolver: ContentResolver, uri: Uri) {
     val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
@@ -43,8 +49,6 @@ internal fun shouldHostConsumeGamepadAction(
         state.coordinator.gameSwitchPrompt != null ||
         state.coordinator.launchFallback != null ||
         state.coordinator.preLaunchPrompt != null ||
-        state.coordinator.launchCommandInspection != null ||
-        state.coordinator.rouletteModalState != null ||
         state.coordinator.pinModalRequest != null ||
         state.coordinator.isAmoledBlackoutActive ||
         state.childPlaytimeStatus?.isLockedOut == true ||
@@ -62,6 +66,34 @@ internal fun shouldHostConsumeGamepadAction(
         return true
     }
     return inFocusModal && action == GamepadAction.CONFIRM
+}
+
+internal fun canHoldConfirmToPickEmulator(state: InfinityUiState): GameEntity? {
+    val openedId = state.coordinator.openedConsoleId ?: return null
+    if (!state.isHydrated ||
+        !state.settings.onboardingComplete ||
+        state.settings.isChildModeActive ||
+        state.coordinator.activeSection != FrontendSection.LOCAL_LIBRARY ||
+        openedId == ANDROID_APPS_PLATFORM_ID ||
+        parseCustomFolderId(openedId) != null ||
+        state.detailGame != null ||
+        state.coordinator.emulatorPickerTarget != null ||
+        state.coordinator.gameSwitchPrompt != null ||
+        state.coordinator.launchFallback != null ||
+        state.coordinator.preLaunchPrompt != null ||
+        state.coordinator.pinModalRequest != null ||
+        state.coordinator.isAmoledBlackoutActive ||
+        state.childPlaytimeStatus?.isLockedOut == true ||
+        state.coordinator.activeOverlayModalKey != null ||
+        state.coordinator.activePageOptionsMenu != null ||
+        state.coordinator.isPageDrawerOpen ||
+        state.coordinator.isAppDrawerOpen ||
+        state.coordinator.pageSearchBarFocused ||
+        state.coordinator.activeTextEditId != null
+    ) {
+        return null
+    }
+    return state.selectedGame
 }
 
 internal fun isWelcomeWizardDevSkipChord(
@@ -82,24 +114,3 @@ internal fun isWelcomeWizardDevSkipChord(
         heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_R1) &&
         heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_SELECT)
 }
-
-internal fun isGuestModeToggleChord(
-    state: InfinityUiState,
-    event: KeyEvent,
-    heldKeyCodes: Set<Int>
-): Boolean {
-    if (!state.isHydrated || !state.settings.onboardingComplete || state.settings.isChildModeActive) {
-        return false
-    }
-    val isChordKey = event.keyCode == KeyEvent.KEYCODE_BUTTON_L1 ||
-        event.keyCode == KeyEvent.KEYCODE_BUTTON_R1 ||
-        event.keyCode == KeyEvent.KEYCODE_BUTTON_SELECT ||
-        event.keyCode == KeyEvent.KEYCODE_BUTTON_START
-    return event.repeatCount == 0 &&
-        isChordKey &&
-        heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_L1) &&
-        heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_R1) &&
-        heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_SELECT) &&
-        heldKeyCodes.contains(KeyEvent.KEYCODE_BUTTON_START)
-}
-

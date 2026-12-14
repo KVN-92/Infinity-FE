@@ -1,8 +1,8 @@
 package com.infinityfe.app.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -28,6 +29,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
@@ -35,15 +37,12 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,7 +64,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,9 +78,6 @@ import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.emulator.GroupedEmulatorOptions
-import com.infinityfe.app.emulator.RomAccessStatus
-import com.infinityfe.app.emulator.RomVerificationReport
-import com.infinityfe.app.emulator.RomVerifier
 import com.infinityfe.app.emulator.SystemEmulatorScanResult
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -110,15 +105,15 @@ fun GameDetailDialog(
     onToggleHidden: () -> Unit,
     onUpdateNotes: (String) -> Unit,
     onOpenEmulatorPicker: () -> Unit,
+    onOpenQuickCollectionPicker: () -> Unit = {},
     emulatorScanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     onToggleCollection: (Long, Boolean) -> Unit,
     onCreateCollection: (String) -> Unit,
     onScrapeGame: (String?) -> Unit,
     onPickCustomArtwork: (String) -> Unit,
-    romVerification: RomVerificationReport? = null,
-    isVerifyingRom: Boolean = false,
-    onVerifyRom: () -> Unit = {},
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    heroScreenshotPath: String? = null,
+    missingBiosWarning: String? = null,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     activeTextEditId: String? = null,
     modalActionNonce: Int = 0,
     modalLastAction: ModalGamepadCommand? = null,
@@ -151,11 +146,23 @@ fun GameDetailDialog(
         )
     }
 
+    val missingEmulatorWarning = remember(groupedEmulators.installedCount, platform, game.platformId) {
+        if (groupedEmulators.installedCount == 0) {
+            "No compatible emulator installed for ${platform?.shortName ?: game.platformId.uppercase()}"
+        } else {
+            null
+        }
+    }
+    val combinedSetupWarning = remember(missingEmulatorWarning, missingBiosWarning) {
+        listOfNotNull(missingEmulatorWarning, missingBiosWarning).joinToString(" • ").takeIf { it.isNotBlank() }
+    }
+
+    val wideHeroSource = heroScreenshotPath ?: game.screenshotPath ?: game.heroArtPath
+
     ConsoleModalBackdrop(
         onDismiss = onDismiss,
         onTouchInput = onTouchInput,
-        maxWidthDp = 960,
-        maxHeightFraction = 0.92f
+        fullScreen = true
     ) {
         Box(
             modifier = Modifier
@@ -171,149 +178,147 @@ fun GameDetailDialog(
                     }
                 }
         ) {
-            // Dreamy blurred hero artwork behind frosted smoked-glass action sheet
+            // Soft deeply dimmed blur of focused game cover art / hero screenshot
             LivingFullBleedArtworkBackdrop(
-                artworkPath = game.heroArtPath ?: game.coverArtPath ?: game.screenshotPath,
+                artworkPath = wideHeroSource ?: game.coverArtPath,
                 accent = accent,
-                darkenAlpha = 0.78f,
+                darkenAlpha = 0.84f,
                 modifier = Modifier.fillMaxSize()
             )
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                val useTwoColumn = maxWidth >= 560.dp
+                val useTwoColumn = maxWidth >= 540.dp
 
                 Column(modifier = Modifier.fillMaxSize()) {
                     if (useTwoColumn) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Left Column: Hero cover, title, stats, primary actions
-                            Column(
-                                modifier = Modifier
-                                    .weight(0.38f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState()),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                DetailHeroHeader(
-                                    game = game,
-                                    platform = platform,
-                                    accent = accent,
-                                    heroHeightDp = 128,
-                                    showCloseButton = false,
-                                    onDismiss = onDismiss
-                                )
-
-                                Column(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    DetailActionSection(
-                                        game = game,
-                                        accent = accent,
-                                        isControllerMode = isControllerMode,
-                                        focusIndex = focusIndex,
-                                        onLaunch = onLaunch,
-                                        onToggleFavorite = onToggleFavorite,
-                                        onToggleHidden = onToggleHidden
-                                    )
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
-                                        StatBadge("Times Opened", "${game.launchCount}", Modifier.weight(1f))
-                                    }
-                                    StatBadge("Genre", game.genre ?: "—", Modifier.fillMaxWidth())
-                                }
-                            }
-
-                            VerticalDivider(
-                                thickness = 0.8.dp,
-                                color = InfinityColors.HairlineBorder,
-                                modifier = Modifier.fillMaxHeight().width(0.8.dp)
+                            // Wide SteamOS hero banner: wide screenshot hero if available + crisp cover on left
+                            WideDetailHeroStage(
+                                game = game,
+                                platform = platform,
+                                wideScreenshotPath = wideHeroSource,
+                                setupWarning = combinedSetupWarning,
+                                onDismiss = onDismiss
                             )
 
-                            // Right Column: Synopsis, Players, Collections, Notes, Artwork
-                            Column(
+                            Row(
                                 modifier = Modifier
-                                    .weight(0.62f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                if (!isControllerMode) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                // Left Column: Primary Play / Favorite / Hide actions & stats
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = InfinityColors.GlassSurfaceTop.copy(alpha = 0.88f),
+                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                                    modifier = Modifier
+                                        .weight(0.36f)
+                                        .fillMaxHeight()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text(
-                                            text = "Game Details & Settings",
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = InfinityColors.TextSecondary
+                                        DetailActionSection(
+                                            game = game,
+                                            accent = accent,
+                                            isControllerMode = isControllerMode,
+                                            focusIndex = focusIndex,
+                                            isDestructiveLocked = isDestructiveLocked,
+                                            onLaunch = onLaunch,
+                                            onToggleFavorite = onToggleFavorite,
+                                            onToggleHidden = onToggleHidden
                                         )
-                                        IconButton(
-                                            onClick = onDismiss,
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .testTag("detail_close_button")
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(InfinityColors.SurfaceElevated)
+
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextPrimary, modifier = Modifier.size(18.dp))
+                                            StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
+                                            StatBadge("Launches", "${game.launchCount}", Modifier.weight(1f))
                                         }
+                                        StatBadge("Genre", game.genre ?: "—", Modifier.fillMaxWidth())
+                                        StatBadge("File", game.fileName, Modifier.fillMaxWidth())
                                     }
                                 }
 
-                                DetailConfigBody(
-                                    game = game,
-                                    collections = collections,
-                                    gameCollectionIds = gameCollectionIds,
-                                    groupedEmulators = groupedEmulators,
-                                    isControllerMode = isControllerMode,
-                                    focusIndex = focusIndex,
-                                    accent = accent,
-                                    notesDraft = notesDraft,
-                                    onNotesDraftChange = { notesDraft = it },
-                                    scrapeQuery = scrapeQuery,
-                                    onScrapeQueryChange = { scrapeQuery = it },
-                                    onOpenEmulatorPicker = onOpenEmulatorPicker,
-                                    onToggleCollection = onToggleCollection,
-                                    onOpenNewCollection = { showNewCollection = true },
-                                    onUpdateNotes = onUpdateNotes,
-                                    onScrapeGame = onScrapeGame,
-                                    onPickCustomArtwork = onPickCustomArtwork,
-                                    romVerification = romVerification,
-                                    isVerifyingRom = isVerifyingRom,
-                                    onVerifyRom = onVerifyRom,
-                                    buttonGlyphStyle = buttonGlyphStyle,
-                                    activeTextEditId = activeTextEditId,
-                                    onBeginTextEdit = onBeginTextEdit,
-                                    onEndTextEdit = onEndTextEdit,
-                                    onTouchInput = onTouchInput,
-                                    isDestructiveLocked = isDestructiveLocked,
-                                    powerContent = powerContent
-                                )
+                                // Right Column: Clean SteamOS Overview, Emulator, Collections, Notes & Metadata
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = InfinityColors.GlassSurfaceBottom.copy(alpha = 0.90f),
+                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                                    modifier = Modifier
+                                        .weight(0.64f)
+                                        .fillMaxHeight()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(16.dp),
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Text(
+                                            text = "Game Overview & Setup",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = InfinityColors.TextPrimary
+                                        )
+
+                                        DetailConfigBody(
+                                            game = game,
+                                            collections = collections,
+                                            gameCollectionIds = gameCollectionIds,
+                                            groupedEmulators = groupedEmulators,
+                                            isControllerMode = isControllerMode,
+                                            focusIndex = focusIndex,
+                                            accent = accent,
+                                            notesDraft = notesDraft,
+                                            onNotesDraftChange = { notesDraft = it },
+                                            scrapeQuery = scrapeQuery,
+                                            onScrapeQueryChange = { scrapeQuery = it },
+                                            onOpenEmulatorPicker = onOpenEmulatorPicker,
+                                            onOpenQuickCollectionPicker = onOpenQuickCollectionPicker,
+                                            onToggleCollection = onToggleCollection,
+                                            onOpenNewCollection = { showNewCollection = true },
+                                            onUpdateNotes = onUpdateNotes,
+                                            onScrapeGame = onScrapeGame,
+                                            onPickCustomArtwork = onPickCustomArtwork,
+                                            buttonGlyphStyle = buttonGlyphStyle,
+                                            activeTextEditId = activeTextEditId,
+                                            onBeginTextEdit = onBeginTextEdit,
+                                            onEndTextEdit = onEndTextEdit,
+                                            onTouchInput = onTouchInput,
+                                            isDestructiveLocked = isDestructiveLocked,
+                                            powerContent = powerContent
+                                        )
+                                    }
+                                }
                             }
                         }
                     } else {
-                        // Compact single-column layout (e.g., AYN Thor 3.92" bottom screen)
+                        // Compact single-column layout (e.g., 3.92" bottom screen or narrow window)
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                         ) {
-                            DetailHeroHeader(
+                            WideDetailHeroStage(
                                 game = game,
                                 platform = platform,
-                                accent = accent,
-                                heroHeightDp = 112,
-                                showCloseButton = !isControllerMode,
+                                wideScreenshotPath = wideHeroSource,
+                                setupWarning = combinedSetupWarning,
+                                compact = true,
                                 onDismiss = onDismiss
                             )
 
@@ -326,6 +331,7 @@ fun GameDetailDialog(
                                     accent = accent,
                                     isControllerMode = isControllerMode,
                                     focusIndex = focusIndex,
+                                    isDestructiveLocked = isDestructiveLocked,
                                     onLaunch = onLaunch,
                                     onToggleFavorite = onToggleFavorite,
                                     onToggleHidden = onToggleHidden
@@ -336,7 +342,7 @@ fun GameDetailDialog(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
-                                    StatBadge("Times Opened", "${game.launchCount}", Modifier.weight(1f))
+                                    StatBadge("Launches", "${game.launchCount}", Modifier.weight(1f))
                                     StatBadge("Genre", game.genre ?: "—", Modifier.weight(1f))
                                 }
 
@@ -353,14 +359,12 @@ fun GameDetailDialog(
                                     scrapeQuery = scrapeQuery,
                                     onScrapeQueryChange = { scrapeQuery = it },
                                     onOpenEmulatorPicker = onOpenEmulatorPicker,
+                                    onOpenQuickCollectionPicker = onOpenQuickCollectionPicker,
                                     onToggleCollection = onToggleCollection,
                                     onOpenNewCollection = { showNewCollection = true },
                                     onUpdateNotes = onUpdateNotes,
                                     onScrapeGame = onScrapeGame,
                                     onPickCustomArtwork = onPickCustomArtwork,
-                                    romVerification = romVerification,
-                                    isVerifyingRom = isVerifyingRom,
-                                    onVerifyRom = onVerifyRom,
                                     buttonGlyphStyle = buttonGlyphStyle,
                                     activeTextEditId = activeTextEditId,
                                     onBeginTextEdit = onBeginTextEdit,
@@ -405,105 +409,172 @@ fun GameDetailDialog(
 }
 
 @Composable
-private fun DetailHeroHeader(
+private fun WideDetailHeroStage(
     game: GameEntity,
     platform: PlatformEntity?,
-    accent: Color,
-    heroHeightDp: Int,
-    showCloseButton: Boolean,
+    wideScreenshotPath: String?,
+    setupWarning: String?,
+    compact: Boolean = false,
     onDismiss: () -> Unit
 ) {
-    Box(
+    val stageHeight = if (compact) 140.dp else 188.dp
+    val shape = if (compact) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp)
+
+    Surface(
+        shape = shape,
+        color = InfinityColors.ObsidianElevated,
+        border = if (compact) null else BorderStroke(1.dp, InfinityColors.HairlineBorder),
         modifier = Modifier
             .fillMaxWidth()
-            .height(heroHeightDp.dp)
-            .background(InfinityColors.SurfaceElevated)
+            .height(stageHeight)
     ) {
-        val heroModel = artworkModel(game.heroArtPath ?: game.screenshotPath ?: game.coverArtPath)
-        if (heroModel != null) {
-            AsyncImage(
-                model = heroModel,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            Color.Black.copy(alpha = 0.28f),
-                            InfinityColors.DrawerSheetBottom.copy(alpha = 0.92f)
+        Box(modifier = Modifier.fillMaxSize()) {
+            // Wide gameplay screenshot hero if available; fallback to deeply dimmed cover backdrop
+            val wideModel = artworkModel(wideScreenshotPath ?: game.coverArtPath)
+            if (wideModel != null) {
+                AsyncImage(
+                    model = wideModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            val scrimTopAlpha = if (wideScreenshotPath != null) 0.34f else 0.72f
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                Color.Black.copy(alpha = scrimTopAlpha),
+                                InfinityColors.ObsidianSurface.copy(alpha = 0.94f)
+                            )
                         )
                     )
-                )
-        )
-        if (showCloseButton) {
+            )
+
             IconButton(
                 onClick = onDismiss,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(8.dp)
+                    .padding(10.dp)
+                    .size(34.dp)
                     .testTag("detail_close_button")
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color.Black.copy(alpha = 0.62f))
             ) {
-                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextPrimary)
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = InfinityColors.TextPrimary,
+                    modifier = Modifier.size(18.dp)
+                )
             }
-        }
 
-        Row(
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(12.dp),
-            verticalAlignment = Alignment.Bottom
-        ) {
-            val coverModel = artworkModel(game.coverArtPath ?: game.screenshotPath)
-            if (coverModel != null) {
-                AsyncImage(
-                    model = coverModel,
-                    contentDescription = game.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .width(62.dp)
-                        .aspectRatio(0.70f)
-                        .clip(RoundedCornerShape(8.dp))
-                )
-                Spacer(Modifier.width(10.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = platform?.displayName ?: game.platformId.uppercase(),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = accent,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = game.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.semantics { heading() }
-                )
-                val metaLine = listOfNotNull(
-                    game.region,
-                    game.revision,
-                    game.releaseDate,
-                    game.developer
-                ).joinToString(" • ")
-                if (metaLine.isNotBlank()) {
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Crisp cover poster on the left preserving authentic retail box ratio
+                val coverModel = artworkModel(game.coverArtPath)
+                val coverAspect = remember(game.platformId) {
+                    resolveBoxArtAspectRatio(game.platformId).coerceIn(0.62f, 1.35f)
+                }
+                val coverHeight = if (compact) 104.dp else 148.dp
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = InfinityColors.SurfaceElevated,
+                    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.24f))
+                ) {
+                    if (coverModel != null) {
+                        AsyncImage(
+                            model = coverModel,
+                            contentDescription = game.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .height(coverHeight)
+                                .aspectRatio(coverAspect)
+                        )
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(coverHeight)
+                                .aspectRatio(coverAspect)
+                                .background(InfinityColors.SurfaceCard)
+                                .padding(8.dp)
+                        ) {
+                            Text(
+                                text = platform?.shortName ?: game.platformId.uppercase(),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = metaLine,
-                        style = MaterialTheme.typography.labelSmall,
+                        text = platform?.displayName ?: game.platformId.uppercase(),
+                        style = MaterialTheme.typography.labelMedium,
                         color = InfinityColors.TextSecondary,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = game.title,
+                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    val metaLine = listOfNotNull(
+                        game.releaseDate?.takeIf { it.isNotBlank() },
+                        game.developer?.takeIf { it.isNotBlank() },
+                        game.region?.takeIf { it.isNotBlank() }
+                    ).joinToString(" · ")
+                    if (metaLine.isNotBlank()) {
+                        Text(
+                            text = metaLine,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!setupWarning.isNullOrBlank()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.testTag("detail_missing_setup_warning")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = InfinityColors.Warning,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = setupWarning,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = InfinityColors.Warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -517,250 +588,118 @@ private fun DetailActionSection(
     accent: Color,
     isControllerMode: Boolean,
     focusIndex: Int,
+    isDestructiveLocked: Boolean,
     onLaunch: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit
 ) {
-    if (isControllerMode) {
-        val launchFocused = focusIndex == 0
-        val launchBringIntoView = remember(game.id) { BringIntoViewRequester() }
-        LaunchedEffect(isControllerMode, focusIndex) {
-            if (launchFocused) {
-                launchBringIntoView.bringIntoView()
-            }
-        }
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = if (launchFocused) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceElevated,
-            border = BorderStroke(
-                if (launchFocused) 2.dp else 1.dp,
-                if (launchFocused) accent else InfinityColors.BorderSubtle
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .bringIntoViewRequester(launchBringIntoView)
-                .focusProperties { canFocus = false }
-                .semantics {
-                    role = Role.Button
-                    selected = launchFocused
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (isControllerMode) {
+            val launchFocused = focusIndex == 0
+            val launchBringIntoView = remember(game.id) { BringIntoViewRequester() }
+            LaunchedEffect(isControllerMode, focusIndex) {
+                if (launchFocused) {
+                    launchBringIntoView.bringIntoView()
                 }
-                .testTag("detail_controller_launch_tile")
-                .clip(RoundedCornerShape(12.dp))
-                .clickable(onClick = onLaunch)
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            }
+            Surface(
+                shape = RoundedCornerShape(10.dp),
+                color = if (launchFocused) Color.White.copy(alpha = 0.14f) else InfinityColors.SurfaceElevated,
+                border = BorderStroke(
+                    if (launchFocused) 2.dp else 1.dp,
+                    if (launchFocused) InfinityColors.FocusGlowCore else InfinityColors.BorderSubtle
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .bringIntoViewRequester(launchBringIntoView)
+                    .focusProperties { canFocus = false }
+                    .semantics {
+                        role = Role.Button
+                        selected = launchFocused
+                    }
+                    .testTag("detail_controller_launch_tile")
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onLaunch)
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = "Play Game",
-                        tint = if (launchFocused) accent else InfinityColors.TextPrimary
-                    )
-                    Text(
-                        text = "Play Game",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (launchFocused) accent else InfinityColors.TextPrimary
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (game.isFavorite) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
                         Icon(
-                            imageVector = Icons.Rounded.Favorite,
-                            contentDescription = "Favorite",
-                            tint = InfinityColors.Danger,
-                            modifier = Modifier.size(18.dp)
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Play Game",
+                            tint = InfinityColors.TextPrimary
+                        )
+                        Text(
+                            text = "Play Game",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextPrimary
                         )
                     }
-                    if (game.isHidden) {
-                        Icon(
-                            imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = "Hidden",
-                            tint = InfinityColors.TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (game.isFavorite) {
+                            Icon(
+                                imageVector = Icons.Rounded.Favorite,
+                                contentDescription = "Favorite",
+                                tint = InfinityColors.Danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        if (game.isHidden) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = "Hidden",
+                                tint = InfinityColors.TextMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
         }
-    } else {
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("detail_touch_actions"),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            ConsoleOsActionButton(
-                label = "Play",
-                leadingIcon = Icons.Rounded.PlayArrow,
-                accent = accent,
-                primary = true,
-                onClick = onLaunch,
-                modifier = Modifier.weight(1f)
-            )
-            ConsoleOsActionButton(
-                label = "",
-                leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                accent = InfinityColors.Danger,
-                primary = false,
-                onClick = onToggleFavorite
-            )
-            ConsoleOsActionButton(
-                label = "",
-                leadingIcon = if (game.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                accent = accent,
-                primary = false,
-                onClick = onToggleHidden
-            )
-        }
-    }
-}
-
-@Composable
-private fun RomVerificationSection(
-    game: GameEntity,
-    report: RomVerificationReport?,
-    isVerifying: Boolean,
-    isFocused: Boolean,
-    accent: Color,
-    onVerify: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val statusColor = when (report?.status) {
-        RomAccessStatus.ACCESSIBLE -> Color(0xFF22C55E)
-        RomAccessStatus.UNREADABLE -> InfinityColors.Warning
-        RomAccessStatus.MISSING, RomAccessStatus.EMPTY -> Color(0xFFEF4444)
-        null -> InfinityColors.TextMuted
-    }
-    val statusText = when {
-        isVerifying -> "Checking..."
-        report != null -> report.status.label
-        else -> "Not Checked"
-    }
-    val displaySize = (report?.sizeBytes?.takeIf { it > 0L } ?: game.fileSizeBytes)
-        .takeIf { it > 0L }
-        ?.let { RomVerifier.formatSize(it) }
-        ?: "Size unknown"
-
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Game File Check",
-                style = MaterialTheme.typography.titleMedium,
-                color = InfinityColors.TextPrimary
-            )
-            Surface(
-                shape = RoundedCornerShape(6.dp),
-                color = statusColor.copy(alpha = 0.16f),
-                border = BorderStroke(1.dp, statusColor.copy(alpha = 0.55f))
-            ) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = statusColor,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+            if (!isControllerMode) {
+                ConsoleOsActionButton(
+                    label = "Play",
+                    leadingIcon = Icons.Rounded.PlayArrow,
+                    accent = accent,
+                    primary = true,
+                    onClick = onLaunch,
+                    modifier = Modifier.weight(1f)
                 )
             }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = InfinityColors.SurfaceElevated,
-            border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Text(
-                    text = "${game.fileName} • $displaySize",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                val infoMessage = report?.message
-                    ?: "Make sure this game file can be opened and check its unique match codes."
-                Text(
-                    text = infoMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = InfinityColors.TextSecondary
-                )
-
-                val checksums = report?.checksums
-                if (checksums != null) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = InfinityColors.OledBlack.copy(alpha = 0.65f),
-                        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = "Quick ID  ${checksums.crc32}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = accent
-                            )
-                            Text(
-                                text = "Match ID  ${checksums.md5}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Full ID   ${checksums.sha1}",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                }
-
+            ConsoleOsActionButton(
+                label = if (game.isFavorite) "Favorited" else "Favorite",
+                leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                accent = if (game.isFavorite) InfinityColors.Danger else accent,
+                primary = false,
+                compact = isControllerMode,
+                onClick = onToggleFavorite,
+                modifier = if (isControllerMode) Modifier.weight(1f) else Modifier
+            )
+            if (!isDestructiveLocked) {
                 ConsoleOsActionButton(
-                    label = if (isVerifying) {
-                        "Checking game file..."
-                    } else if (checksums != null) {
-                        "Check Game File Again"
-                    } else {
-                        "Check Game File"
-                    },
+                    label = if (game.isHidden) "Unhide" else "Hide Game",
+                    leadingIcon = if (game.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
                     accent = accent,
                     primary = false,
-                    enabled = !isVerifying,
-                    isFocused = isFocused,
-                    onClick = onVerify,
+                    compact = isControllerMode,
+                    onClick = onToggleHidden,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .semantics {
-                            role = Role.Button
-                            selected = isFocused
-                        }
-                        .testTag("detail_verify_rom_button")
+                        .then(if (isControllerMode) Modifier.weight(1f) else Modifier)
+                        .testTag("detail_hide_game_button")
                 )
             }
         }
@@ -782,15 +721,13 @@ private fun DetailConfigBody(
     scrapeQuery: String,
     onScrapeQueryChange: (String) -> Unit,
     onOpenEmulatorPicker: () -> Unit,
+    onOpenQuickCollectionPicker: () -> Unit,
     onToggleCollection: (Long, Boolean) -> Unit,
     onOpenNewCollection: () -> Unit,
     onUpdateNotes: (String) -> Unit,
     onScrapeGame: (String?) -> Unit,
     onPickCustomArtwork: (String) -> Unit,
-    romVerification: RomVerificationReport? = null,
-    isVerifyingRom: Boolean = false,
-    onVerifyRom: () -> Unit = {},
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     activeTextEditId: String? = null,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
@@ -813,7 +750,7 @@ private fun DetailConfigBody(
         )
     }
 
-    // Emulator Override (Slot 1 → opens dedicated full-screen EmulatorPickerScreen)
+    // Slot 1: Emulator Override
     val emuFocused = isControllerMode && focusIndex == 1
     val emuBringIntoView = remember(game.id) { BringIntoViewRequester() }
     LaunchedEffect(isControllerMode, focusIndex) {
@@ -829,29 +766,30 @@ private fun DetailConfigBody(
         if (overrideItem.isInstalled) "${overrideItem.profile.name} ✓" else overrideItem.profile.name
     } else if (autoItem != null) {
         val suffix = if (autoItem.isInstalled) " ✓" else ""
-        "Console Default → ${autoItem.profile.name}$suffix"
+        "Console Default · ${autoItem.profile.name}$suffix"
     } else {
         "Console Default"
     }
     val activeEmuSubtitle = if (overrideItem != null) {
         val statusText = if (overrideItem.isInstalled) "Ready" else "Not installed"
-        "Custom player for this game • $statusText • Press ${glyphs.confirm} to change"
+        "Custom player for this game · $statusText · Press ${glyphs.confirm} to change"
     } else {
-        "Uses console default • ${groupedEmulators.installedCount} ready • Press ${glyphs.confirm} to pick"
+        "Uses console default · ${groupedEmulators.installedCount} ready · Press ${glyphs.confirm} to pick"
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Game Player",
-            style = MaterialTheme.typography.titleMedium,
+            text = "Emulator",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
             color = InfinityColors.TextPrimary
         )
         Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = if (emuFocused) accent.copy(alpha = 0.16f) else InfinityColors.SurfaceElevated,
+            shape = RoundedCornerShape(10.dp),
+            color = if (emuFocused) Color.White.copy(alpha = 0.12f) else InfinityColors.SurfaceElevated,
             border = BorderStroke(
                 width = if (emuFocused) 2.dp else 1.dp,
-                color = if (emuFocused) accent else InfinityColors.BorderSubtle
+                color = if (emuFocused) InfinityColors.FocusGlowCore else InfinityColors.BorderSubtle
             ),
             modifier = Modifier
                 .fillMaxWidth()
@@ -862,7 +800,7 @@ private fun DetailConfigBody(
                     selected = emuFocused
                 }
                 .testTag("detail_emulator_override_row")
-                .clip(RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onOpenEmulatorPicker)
         ) {
             Row(
@@ -872,16 +810,16 @@ private fun DetailConfigBody(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.SportsEsports,
-                    contentDescription = "Choose Game Player",
-                    tint = if (emuFocused || overrideItem != null) accent else InfinityColors.TextSecondary,
+                    contentDescription = "Choose Emulator",
+                    tint = InfinityColors.TextSecondary,
                     modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = activeEmuLabel,
                         style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = if (emuFocused) accent else InfinityColors.TextPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -893,52 +831,32 @@ private fun DetailConfigBody(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                Surface(
-                    shape = RoundedCornerShape(6.dp),
-                    color = if (overrideItem != null) accent.copy(alpha = 0.18f) else InfinityColors.OledBlack.copy(alpha = 0.55f),
-                    border = BorderStroke(1.dp, if (overrideItem != null) accent.copy(alpha = 0.6f) else InfinityColors.BorderSubtle)
-                ) {
-                    Text(
-                        text = if (overrideItem != null) "CUSTOM" else "AUTO",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (overrideItem != null) accent else InfinityColors.TextMuted,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = if (emuFocused) accent else InfinityColors.TextMuted,
+                    tint = InfinityColors.TextMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
     }
 
-    // ROM File & Verification (Slot 2)
-    val verifySlotIndex = 2
-    val verifyFocused = isControllerMode && focusIndex == verifySlotIndex
-    val verifyBringIntoView = remember(game.id) { BringIntoViewRequester() }
+    // Slot 2: Quick Multi-Check "Add to Collections" Sheet + Inline Collection Chips
+    val collectionsSlotIndex = 2
+    val collectionsFocused = isControllerMode && focusIndex == collectionsSlotIndex
+    val collectionsBringIntoView = remember(game.id) { BringIntoViewRequester() }
     LaunchedEffect(isControllerMode, focusIndex) {
-        if (verifyFocused) {
-            verifyBringIntoView.bringIntoView()
+        if (collectionsFocused) {
+            collectionsBringIntoView.bringIntoView()
         }
     }
-    RomVerificationSection(
-        game = game,
-        report = romVerification,
-        isVerifying = isVerifyingRom,
-        isFocused = verifyFocused,
-        accent = accent,
-        onVerify = onVerifyRom,
-        modifier = Modifier.bringIntoViewRequester(verifyBringIntoView)
-    )
-
-    powerContent?.invoke()
-
-    // Collections
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    val memberCount = remember(collections, gameCollectionIds) {
+        collections.count { it.collection.id in gameCollectionIds }
+    }
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.bringIntoViewRequester(collectionsBringIntoView)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -946,25 +864,76 @@ private fun DetailConfigBody(
         ) {
             Text(
                 text = "Collections",
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
                 color = InfinityColors.TextPrimary
             )
             if (!isControllerMode && !isDestructiveLocked) {
                 Text(
                     text = "+ New Collection",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = InfinityColors.TextPrimary,
                     modifier = Modifier.clickable(onClick = onOpenNewCollection)
                 )
             }
         }
-        if (collections.isEmpty()) {
-            Text(
-                text = "No collections yet.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = InfinityColors.TextMuted
-            )
-        } else {
+
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = if (collectionsFocused) Color.White.copy(alpha = 0.12f) else InfinityColors.SurfaceElevated,
+            border = BorderStroke(
+                width = if (collectionsFocused) 2.dp else 1.dp,
+                color = if (collectionsFocused) InfinityColors.FocusGlowCore else InfinityColors.BorderSubtle
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusProperties { canFocus = false }
+                .semantics {
+                    role = Role.Button
+                    selected = collectionsFocused
+                }
+                .testTag("detail_add_to_collections_row")
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onOpenQuickCollectionPicker)
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CollectionsBookmark,
+                    contentDescription = "Add to Collections",
+                    tint = InfinityColors.TextSecondary,
+                    modifier = Modifier.size(19.dp)
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Add to Collections",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TextPrimary
+                    )
+                    Text(
+                        text = if (memberCount == 0) {
+                            "Not in any custom collection yet"
+                        } else {
+                            "In $memberCount custom ${if (memberCount == 1) "collection" else "collections"}"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = InfinityColors.TextSecondary
+                    )
+                }
+                Icon(
+                    imageVector = Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = InfinityColors.TextMuted,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (collections.isNotEmpty()) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -982,12 +951,15 @@ private fun DetailConfigBody(
         }
     }
 
-    // Editable Companion Notes (Hover-then-A)
-    val notesSlotIndex = verifySlotIndex + 1
+    powerContent?.invoke()
+
+    // Slot 3: Editable Companion Notes (Hover-then-A)
+    val notesSlotIndex = 3
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "Your Notes & Tips",
-            style = MaterialTheme.typography.titleMedium,
+            text = "Notes",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
             color = InfinityColors.TextPrimary
         )
         ControllerTextFieldRow(
@@ -1026,17 +998,18 @@ private fun DetailConfigBody(
         }
     }
 
-    // Cover Art & Info (Hover-then-A Search Title + Find Art)
-    val scrapeSlotIndex = verifySlotIndex + 2
+    // Slot 4: Cover Art & Info (Hover-then-A Search Title + Find Art)
+    val scrapeSlotIndex = 4
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            text = "Cover Art & Game Info",
-            style = MaterialTheme.typography.titleMedium,
+            text = "Cover Art & Metadata",
+            style = MaterialTheme.typography.titleSmall,
+            fontWeight = FontWeight.SemiBold,
             color = InfinityColors.TextPrimary
         )
         ControllerTextFieldRow(
             fieldId = "detail_scrape_query_${game.id}",
-            label = "Title to Search For",
+            label = "Search Title",
             value = scrapeQuery,
             onValueChange = onScrapeQueryChange,
             activeTextEditId = activeTextEditId,
@@ -1094,9 +1067,11 @@ private fun StatBadge(label: String, value: String, modifier: Modifier = Modifie
             Spacer(Modifier.height(2.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
                 color = InfinityColors.TextPrimary,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }

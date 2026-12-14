@@ -11,26 +11,30 @@ import com.infinityfe.app.data.db.CustomEmulatorDao
 import com.infinityfe.app.data.db.CustomEmulatorEntity
 import com.infinityfe.app.data.db.GameCollectionCrossRef
 import com.infinityfe.app.data.db.GameDao
+import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.InfinityDatabase
 import com.infinityfe.app.data.db.PlannedAchievementDao
 import com.infinityfe.app.data.db.PlannedAchievementEntity
 import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.prefs.AppSettings
-import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.ChildProfileConfig
+import com.infinityfe.app.data.prefs.DEFAULT_ANALOG_DEADZONE
 import com.infinityfe.app.data.prefs.DEFAULT_BOTTOM_DOCK_SLOT_COUNT
-import com.infinityfe.app.data.prefs.DEFAULT_HOME_MUSIC_ENABLED
+import com.infinityfe.app.data.prefs.DEFAULT_HAPTIC_VIBRATION_STRENGTH
 import com.infinityfe.app.data.prefs.DEFAULT_KID_MUSIC_ENABLED
 import com.infinityfe.app.data.prefs.DEFAULT_KID_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
+import com.infinityfe.app.data.prefs.DEFAULT_PREFERRED_REGION_ORDER
+import com.infinityfe.app.data.prefs.DEFAULT_STEAM_ACCENT_HEX
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
-import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.HomeMusicSource
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.SettingsRepository
+import com.infinityfe.app.data.prefs.UiSoundProfile
 import com.infinityfe.app.data.prefs.encodeConsoleBrowseMemoryMap
+import com.infinityfe.app.data.prefs.encodeWalkthroughGuideMap
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import kotlinx.coroutines.Dispatchers
@@ -48,40 +52,33 @@ data class BackupSettingsSnapshot(
     val secondaryRomRootPath: String? = null,
     val rommDownloadTargetSlot: Int = 1,
     val mediaRootPath: String? = null,
-    val useSortedConsolesFolder: Boolean = true,
     val screenMode: String = ScreenMode.AUTO_DUAL.name,
-    val dualScreenPreset: String = DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM.name,
-    val isScreenSwapped: Boolean = false,
     val preferredSecondaryDisplayId: Int? = null,
     val companionEnabled: Boolean = true,
     val autoYieldDualScreenEmulators: Boolean = true,
     val confirmGameSwitch: Boolean = true,
-    val buttonGlyphStyle: String = ButtonGlyphStyle.XBOX.name,
+    val buttonGlyphStyle: String = ButtonGlyphStyle.GENERIC.name,
     val buttonGlyphGeneration: String = "",
     val swapConfirmBackButtons: Boolean = false,
-    val hapticFeedbackEnabled: Boolean = true,
-    val hapticVibrationStrength: Float = com.infinityfe.app.data.prefs.DEFAULT_HAPTIC_VIBRATION_STRENGTH,
+    val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
+    val uiSoundProfile: String = UiSoundProfile.STEAM_MATTE.name,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
-    val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
     val kidMusicVolume: Float = DEFAULT_KID_MUSIC_VOLUME,
-    val analogDeadzone: Float = 0.55f,
+    val analogDeadzone: Float = DEFAULT_ANALOG_DEADZONE,
     val dynamicAccentEnabled: Boolean = true,
-    val fixedAccentHex: String = "AUTO",
+    val fixedAccentHex: String = DEFAULT_STEAM_ACCENT_HEX,
     val autoImportLocalMedia: Boolean = true,
+    val autoScrapeAfterScan: Boolean = true,
+    val hideRegionClones: Boolean = false,
+    val preferredRegionOrder: String = DEFAULT_PREFERRED_REGION_ORDER,
+    val pauseDownloadsDuringGameplay: Boolean = false,
+    val globalSearchIncludeRomm: Boolean = true,
     val screenScraperUser: String = "",
     val homeLauncherEnabled: Boolean = false,
-    val deckCompactListMode: Boolean = false,
     val showHiddenGames: Boolean = false,
-    val companionDimOled: Boolean = false,
     val companionTelemetryBarEnabled: Boolean = true,
-    val companionTelemetryShowTemp: Boolean = true,
-    val companionTelemetryShowFan: Boolean = true,
-    val companionTelemetryShowCpu: Boolean = true,
-    val companionTelemetryShowGpu: Boolean = true,
-    val companionTelemetryShowPower: Boolean = true,
-    val companionTelemetryShowRam: Boolean = true,
     val rommServerUrl: String = "",
     val rommAuthMode: String = RommAuthMode.CREDENTIALS.name,
     val rommUsername: String = "",
@@ -94,12 +91,11 @@ data class BackupSettingsSnapshot(
     val childProfiles: List<ChildProfileConfig> = emptyList(),
     val childAutoMidnightResetEnabled: Boolean = true,
     val consoleBrowseMemoryEncoded: String = "",
+    val walkthroughGuidesEncoded: String = "",
     val launchZoomAnimationEnabled: Boolean = true,
     val homeMusicSource: String = HomeMusicSource.BUILT_IN_SYNTH.name,
     val customMusicFolderPath: String? = null,
     val amoledSaverTimeoutMinutes: Int = 5,
-    val nightModeDimEnabled: Boolean = false,
-    val sessionBreakTimerMinutes: Int = 0,
     val saveVaultFoldersCsv: String = ""
 )
 
@@ -108,10 +104,7 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     secondaryRomRootPath = secondaryRomRootPath,
     rommDownloadTargetSlot = effectiveRommDownloadSlot,
     mediaRootPath = mediaRootPath,
-    useSortedConsolesFolder = useSortedConsolesFolder,
     screenMode = screenMode.name,
-    dualScreenPreset = dualScreenPreset.name,
-    isScreenSwapped = isScreenSwapped,
     preferredSecondaryDisplayId = preferredSecondaryDisplayId,
     companionEnabled = companionEnabled,
     autoYieldDualScreenEmulators = autoYieldDualScreenEmulators,
@@ -119,29 +112,25 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     buttonGlyphStyle = buttonGlyphStyle.name,
     buttonGlyphGeneration = resolvedGlyphGeneration.name,
     swapConfirmBackButtons = swapConfirmBackButtons,
-    hapticFeedbackEnabled = hapticFeedbackEnabled,
     hapticVibrationStrength = hapticVibrationStrength,
+    uiSoundProfile = uiSoundProfile.name,
     uiSoundVolume = uiSoundVolume,
     musicVolume = musicVolume,
-    homeMusicEnabled = homeMusicEnabled,
     kidMusicEnabled = kidMusicEnabled,
     kidMusicVolume = kidMusicVolume,
     analogDeadzone = analogDeadzone,
     dynamicAccentEnabled = dynamicAccentEnabled,
     fixedAccentHex = fixedAccentHex,
     autoImportLocalMedia = autoImportLocalMedia,
+    autoScrapeAfterScan = autoScrapeAfterScan,
+    hideRegionClones = hideRegionClones,
+    preferredRegionOrder = preferredRegionOrder,
+    pauseDownloadsDuringGameplay = pauseDownloadsDuringGameplay,
+    globalSearchIncludeRomm = globalSearchIncludeRomm,
     screenScraperUser = screenScraperUser,
     homeLauncherEnabled = homeLauncherEnabled,
-    deckCompactListMode = deckCompactListMode,
     showHiddenGames = showHiddenGames,
-    companionDimOled = companionDimOled,
     companionTelemetryBarEnabled = companionTelemetryBarEnabled,
-    companionTelemetryShowTemp = companionTelemetryShowTemp,
-    companionTelemetryShowFan = companionTelemetryShowFan,
-    companionTelemetryShowCpu = companionTelemetryShowCpu,
-    companionTelemetryShowGpu = companionTelemetryShowGpu,
-    companionTelemetryShowPower = companionTelemetryShowPower,
-    companionTelemetryShowRam = companionTelemetryShowRam,
     rommServerUrl = rommServerUrl,
     rommAuthMode = rommAuthMode.name,
     rommUsername = rommUsername,
@@ -154,12 +143,11 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     childProfiles = childProfiles,
     childAutoMidnightResetEnabled = childAutoMidnightResetEnabled,
     consoleBrowseMemoryEncoded = encodeConsoleBrowseMemoryMap(consoleBrowseMemory),
+    walkthroughGuidesEncoded = encodeWalkthroughGuideMap(walkthroughGuides),
     launchZoomAnimationEnabled = launchZoomAnimationEnabled,
     homeMusicSource = homeMusicSource.name,
     customMusicFolderPath = customMusicFolderPath,
     amoledSaverTimeoutMinutes = amoledSaverTimeoutMinutes,
-    nightModeDimEnabled = nightModeDimEnabled,
-    sessionBreakTimerMinutes = sessionBreakTimerMinutes,
     saveVaultFoldersCsv = saveVaultFoldersCsv
 )
 
@@ -188,6 +176,9 @@ data class BackupCustomEmulator(
 @Serializable
 data class BackupGameUserState(
     val uniqueKey: String,
+    val platformId: String = "",
+    val fileName: String = "",
+    val fileSizeBytes: Long = 0L,
     val isFavorite: Boolean = false,
     val isHidden: Boolean = false,
     val lastPlayedAt: Long = 0L,
@@ -214,11 +205,19 @@ data class BackupGameUserState(
 )
 
 @Serializable
+data class PortableCollectionGameRef(
+    val uniqueKey: String,
+    val platformId: String = "",
+    val fileName: String = ""
+)
+
+@Serializable
 data class BackupCollection(
     val name: String,
     val description: String = "",
     val createdAt: Long = 0L,
     val gameUniqueKeys: List<String> = emptyList(),
+    val portableGameRefs: List<PortableCollectionGameRef> = emptyList(),
     val childAllowedMask: Int = 0
 )
 
@@ -311,6 +310,56 @@ fun decodeBackupBundle(rawJson: String): Result<InfinityBackupBundle> = runCatch
     decoded
 }
 
+/**
+ * Extracts fallback `(platformId, fileName)` from a legacy `uniqueKey` (e.g., `"snes:/storage/.../Chrono Trigger.sfc"`
+ * or `"psx:content://.../Final%20Fantasy%20VII.chd"`) so backups remain portable across SD card / device moves.
+ */
+internal fun extractPortableFallbackFromUniqueKey(uniqueKey: String): Pair<String, String>? {
+    val colonIdx = uniqueKey.indexOf(':')
+    if (colonIdx <= 0) return null
+    val platformId = uniqueKey.substring(0, colonIdx).trim().lowercase()
+    val rawLocation = uniqueKey.substring(colonIdx + 1)
+    val decodedTail = runCatching {
+        java.net.URLDecoder.decode(rawLocation, "UTF-8")
+    }.getOrDefault(rawLocation)
+    val fileName = decodedTail
+        .substringAfterLast('/')
+        .substringAfterLast(':')
+        .trim()
+        .lowercase()
+    return if (platformId.isNotEmpty() && fileName.isNotEmpty()) platformId to fileName else null
+}
+
+internal class PortableGameLookupIndex(allGames: List<GameEntity>) {
+    private val byUniqueKey: Map<String, GameEntity> = allGames.associateBy { it.uniqueKey }
+    private val byPlatformAndFile: Map<Pair<String, String>, List<GameEntity>> = allGames
+        .filter { !it.isDemo && it.fileName.isNotBlank() }
+        .groupBy { it.platformId.lowercase() to it.fileName.lowercase() }
+
+    fun resolve(
+        uniqueKey: String,
+        platformId: String = "",
+        fileName: String = "",
+        fileSizeBytes: Long = 0L
+    ): GameEntity? {
+        byUniqueKey[uniqueKey]?.let { return it }
+
+        val targetPlatform = platformId.trim().lowercase()
+        val targetFile = fileName.trim().lowercase()
+        val keyPair = if (targetPlatform.isNotEmpty() && targetFile.isNotEmpty()) {
+            targetPlatform to targetFile
+        } else {
+            extractPortableFallbackFromUniqueKey(uniqueKey)
+        } ?: return null
+
+        val candidates = byPlatformAndFile[keyPair] ?: return null
+        if (candidates.size == 1 || fileSizeBytes <= 0L) {
+            return candidates.first()
+        }
+        return candidates.firstOrNull { it.fileSizeBytes == fileSizeBytes } ?: candidates.first()
+    }
+}
+
 class BackupManager(
     private val settingsRepository: SettingsRepository,
     private val platformDao: PlatformDao,
@@ -372,6 +421,9 @@ class BackupManager(
                 if (!game.isDemo && hasState) {
                     BackupGameUserState(
                         uniqueKey = game.uniqueKey,
+                        platformId = game.platformId,
+                        fileName = game.fileName,
+                        fileSizeBytes = game.fileSizeBytes,
                         isFavorite = game.isFavorite,
                         isHidden = game.isHidden,
                         lastPlayedAt = game.lastPlayedAt,
@@ -401,15 +453,23 @@ class BackupManager(
                 }
             }
 
-            val keysByCollectionId = collectionCrossRefs.groupBy({ it.collectionId }) { ref ->
-                gamesById[ref.gameId]?.uniqueKey
+            val gamesByCollectionId = collectionCrossRefs.groupBy({ it.collectionId }) { ref ->
+                gamesById[ref.gameId]
             }
             val backupCollections = collections.map { collection ->
+                val memberGames = gamesByCollectionId[collection.id].orEmpty().filterNotNull().distinctBy { it.uniqueKey }
                 BackupCollection(
                     name = collection.name,
                     description = collection.description,
                     createdAt = collection.createdAt,
-                    gameUniqueKeys = keysByCollectionId[collection.id].orEmpty().filterNotNull().distinct(),
+                    gameUniqueKeys = memberGames.map { it.uniqueKey },
+                    portableGameRefs = memberGames.map {
+                        PortableCollectionGameRef(
+                            uniqueKey = it.uniqueKey,
+                            platformId = it.platformId,
+                            fileName = it.fileName
+                        )
+                    },
                     childAllowedMask = collection.childAllowedMask
                 )
             }
@@ -488,7 +548,7 @@ class BackupManager(
             diagnostics?.info(
                 category = LogCategory.BACKUP,
                 tag = "BackupExport",
-                message = "Exported non-secret backup (${bundle.gameUserStates.size} game states, ${bundle.collections.size} collections, ${bundle.customEmulators.size} emulators)"
+                message = "Exported portable non-secret backup (${bundle.gameUserStates.size} game states, ${bundle.collections.size} collections, ${bundle.customEmulators.size} emulators)"
             )
             encoded
         }.onFailure { err ->
@@ -538,10 +598,16 @@ class BackupManager(
                 )
             }
 
+            val gameLookup = PortableGameLookupIndex(gameDao.getAllGames())
             var gameStatesRestored = 0
             var missingGamesSkipped = 0
             bundle.gameUserStates.forEach { state ->
-                val existing = gameDao.getGameByUniqueKey(state.uniqueKey)
+                val existing = gameLookup.resolve(
+                    uniqueKey = state.uniqueKey,
+                    platformId = state.platformId,
+                    fileName = state.fileName,
+                    fileSizeBytes = state.fileSizeBytes
+                )
                 if (existing != null) {
                     val customLocked = state.isMetadataCustomized || existing.isMetadataCustomized
                     gameDao.updateGame(
@@ -608,8 +674,18 @@ class BackupManager(
                     )
                     newId
                 }
-                col.gameUniqueKeys.forEach { uniqueKey ->
-                    val game = gameDao.getGameByUniqueKey(uniqueKey)
+
+                val refsToRestore: List<PortableCollectionGameRef> = if (col.portableGameRefs.isNotEmpty()) {
+                    col.portableGameRefs
+                } else {
+                    col.gameUniqueKeys.map { PortableCollectionGameRef(uniqueKey = it) }
+                }
+                refsToRestore.forEach { ref ->
+                    val game = gameLookup.resolve(
+                        uniqueKey = ref.uniqueKey,
+                        platformId = ref.platformId,
+                        fileName = ref.fileName
+                    )
                     if (game != null) {
                         collectionDao.addGameToCollection(
                             GameCollectionCrossRef(collectionId = collectionId, gameId = game.id)
@@ -650,7 +726,7 @@ class BackupManager(
                     val createdAt = if (folder.createdAt > 0L) folder.createdAt else System.currentTimeMillis()
                     val newId = appFolderDao.insertFolder(
                         AppFolderEntity(
-                            name = folder.name.trim(),
+                            name = folder.name,
                             accentHex = folder.accentHex,
                             sortOrder = folder.sortOrder,
                             createdAt = createdAt
@@ -709,7 +785,7 @@ class BackupManager(
             diagnostics?.info(
                 category = LogCategory.BACKUP,
                 tag = "BackupImport",
-                message = "Imported backup: ${summary.gameStatesRestored} game states, ${summary.collectionsRestored} collections, ${summary.platformsRestored} platforms, ${summary.customEmulatorsRestored} emulators (${summary.missingGamesSkipped} un-scanned skipped)"
+                message = "Imported portable backup: ${summary.gameStatesRestored} game states, ${summary.collectionsRestored} collections, ${summary.platformsRestored} platforms, ${summary.customEmulatorsRestored} emulators (${summary.missingGamesSkipped} un-scanned skipped)"
             )
             summary
         }.onFailure { err ->

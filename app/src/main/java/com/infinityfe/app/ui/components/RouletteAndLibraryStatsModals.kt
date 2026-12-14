@@ -12,310 +12,59 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAddCheck
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.Casino
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.infinityfe.app.data.prefs.GameCompletionStatus
+import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.ModalGamepadCommand
-import com.infinityfe.app.display.RouletteScope
+import com.infinityfe.app.domain.isSmartCollectionId
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
-import com.infinityfe.app.ui.viewmodel.closeSurpriseMeRoulette
-import com.infinityfe.app.ui.viewmodel.spinSurpriseMeRoulette
-import java.util.Locale
-
-@Composable
-fun SurpriseMeRouletteHostModal(
-    uiState: InfinityUiState,
-    viewModel: InfinityViewModel
-) {
-    val roulette = uiState.coordinator.rouletteModalState
-    AnimatedVisibility(
-        visible = roulette != null,
-        enter = ConsoleMotion.backdropEnterTransition(),
-        exit = ConsoleMotion.backdropExitTransition()
-    ) {
-        val active = roulette ?: return@AnimatedVisibility
-        BackHandler { viewModel.closeSurpriseMeRoulette() }
-        val accent = InfinityColors.TrophyGold
-        val secondary = LocalSecondaryAccentColor.current
-        val context = LocalContext.current
-        val pickedGame = remember(active.pickedGameId, uiState.allGames) {
-            uiState.allGames.firstOrNull { it.id == active.pickedGameId }
-        }
-        val platformName = remember(pickedGame?.platformId, uiState.platforms) {
-            uiState.platforms.firstOrNull { it.platform.id == pickedGame?.platformId }?.platform?.displayName
-                ?: pickedGame?.platformId?.uppercase().orEmpty()
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(InfinityColors.ModalScrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { viewModel.closeSurpriseMeRoulette() }
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            InfinityCard(
-                accent = accent,
-                secondaryAccent = secondary,
-                containerColor = InfinityColors.ModalSurfaceTop,
-                containerBottomColor = InfinityColors.ModalSurfaceBottom,
-                contentPadding = PaddingValues(16.dp),
-                modifier = Modifier
-                    .widthIn(max = 600.dp)
-                    .fillMaxWidth()
-                    .clickable(enabled = false) {}
-                    .testTag("surprise_me_roulette_modal")
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            InfinityIconBadge(icon = Icons.Rounded.Casino, accent = accent, isFocused = true)
-                            Column {
-                                Text(
-                                    text = "SURPRISE ME ROULETTE",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary
-                                )
-                                Text(
-                                    text = "${active.candidateIds.size} games in pool • Use Left/Right to switch pool",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InfinityColors.TextSecondary
-                                )
-                            }
-                        }
-                        InfinityCard(
-                            onClick = { viewModel.closeSurpriseMeRoulette() },
-                            cornerRadius = 10.dp,
-                            contentPadding = PaddingValues(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close Roulette",
-                                tint = InfinityColors.TextSecondary,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                    ) {
-                        RouletteScope.entries.forEach { scope ->
-                            val selected = scope == active.scope
-                            InfinityCard(
-                                isSelected = selected,
-                                accent = accent,
-                                cornerRadius = 999.dp,
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
-                                onClick = { viewModel.spinSurpriseMeRoulette(scope) },
-                                modifier = Modifier.testTag("roulette_scope_${scope.name.lowercase()}")
-                            ) {
-                                Text(
-                                    text = scope.label,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (selected) accent else InfinityColors.TextSecondary
-                                )
-                            }
-                        }
-                    }
-
-                    if (pickedGame != null) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(InfinityColors.ObsidianContainer.copy(alpha = 0.78f))
-                                .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(14.dp))
-                                .padding(12.dp)
-                        ) {
-                            InfinityCard(
-                                isFocused = true,
-                                accent = accent,
-                                cornerRadius = 12.dp,
-                                modifier = Modifier.size(width = 112.dp, height = 148.dp)
-                            ) {
-                                val art = pickedGame.coverArtPath ?: pickedGame.screenshotPath
-                                val req = remember(art) { artworkImageRequest(context, art, 340, 340) }
-                                if (req != null) {
-                                    AsyncImage(
-                                        model = req,
-                                        contentDescription = pickedGame.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier.fillMaxSize()
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Gamepad,
-                                            contentDescription = null,
-                                            tint = accent,
-                                            modifier = Modifier.size(36.dp)
-                                        )
-                                    }
-                                }
-                            }
-
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    InfinityPillBadge(text = platformName, accent = accent, filled = true)
-                                    pickedGame.genre?.takeIf { it.isNotBlank() }?.let { g ->
-                                        InfinityPillBadge(text = g.split(',').first().trim(), accent = InfinityColors.HolographicCyan)
-                                    }
-                                }
-                                Text(
-                                    text = pickedGame.title,
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = pickedGame.synopsis?.takeIf { it.isNotBlank() }
-                                        ?: "${formatPlaytime(pickedGame.playtimeSeconds)} • ${GameCompletionStatus.fromRaw(pickedGame.completionStatus).displayLabel}",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            NeonGradientActionPill(
-                                label = "Play Now",
-                                leadingIcon = Icons.Rounded.PlayArrow,
-                                buttonGlyph = "A",
-                                accent = InfinityColors.EnabledGreen,
-                                onClick = {
-                                    val id = pickedGame.id
-                                    viewModel.closeSurpriseMeRoulette()
-                                    viewModel.launchLocalGameById(id)
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("roulette_play_button")
-                            )
-                            NeonGradientActionPill(
-                                label = "Spin Again",
-                                leadingIcon = Icons.Rounded.Refresh,
-                                buttonGlyph = "X",
-                                accent = accent,
-                                onClick = { viewModel.spinSurpriseMeRoulette() },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("roulette_spin_again_button")
-                            )
-                            if (!uiState.settings.isChildModeActive) {
-                                InfinityCard(
-                                    onClick = {
-                                        val id = pickedGame.id
-                                        viewModel.closeSurpriseMeRoulette()
-                                        viewModel.openDetails(id)
-                                    },
-                                    cornerRadius = 999.dp,
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                                    modifier = Modifier.testTag("roulette_details_button")
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Info,
-                                            contentDescription = "Details",
-                                            tint = InfinityColors.TextPrimary,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = "[Y] Info",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = InfinityColors.TextPrimary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        Text(
-                            text = "No matching games in ${active.scope.label}. Try switching to All Games.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InfinityColors.TextSecondary,
-                            modifier = Modifier.padding(vertical = 18.dp)
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
+import com.infinityfe.app.ui.viewmodel.toggleRommBatchSelection
 
 @Composable
 fun LibraryStatsHostModal(
@@ -357,6 +106,7 @@ fun LibraryStatsHostModal(
                 accent = accent,
                 containerColor = InfinityColors.ModalSurfaceTop,
                 containerBottomColor = InfinityColors.ModalSurfaceBottom,
+                cornerRadius = 14.dp,
                 contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
                     .widthIn(max = 650.dp)
@@ -380,13 +130,13 @@ fun LibraryStatsHostModal(
                             InfinityIconBadge(icon = Icons.Rounded.BarChart, accent = accent, isFocused = true)
                             Column {
                                 Text(
-                                    text = "PLAYTIME & LIBRARY STATS RECAP",
+                                    text = "Library & Playtime Stats",
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.SemiBold,
                                     color = InfinityColors.TextPrimary
                                 )
                                 Text(
-                                    text = "Collection mastery, backlog health, and top played consoles",
+                                    text = "Collection overview, backlog status, and top played consoles",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = InfinityColors.TextSecondary
                                 )
@@ -394,8 +144,8 @@ fun LibraryStatsHostModal(
                         }
                         InfinityCard(
                             onClick = { viewModel.setActiveOverlayModal(null) },
-                            cornerRadius = 10.dp,
-                            contentPadding = PaddingValues(8.dp)
+                            cornerRadius = 8.dp,
+                            contentPadding = PaddingValues(7.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
@@ -407,80 +157,56 @@ fun LibraryStatsHostModal(
                     }
 
                     val favoritesCount = remember(uiState.allGames) { uiState.allGames.count { it.isFavorite } }
-                    val playingCount = stats.statusCounts[com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING] ?: 0
-                    val beatenCount = stats.statusCounts[com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN] ?: 0
-                    val completed100Count = stats.statusCounts[com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100] ?: 0
-                    val droppedCount = stats.statusCounts[com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED] ?: 0
+                    val playingCount = stats.statusCounts[GameCompletionStatus.PLAYING] ?: 0
+                    val beatenCount = stats.statusCounts[GameCompletionStatus.BEATEN] ?: 0
+                    val completed100Count = stats.statusCounts[GameCompletionStatus.COMPLETED_100] ?: 0
+                    val droppedCount = stats.statusCounts[GameCompletionStatus.DROPPED] ?: 0
                     val shortNamesByPlatform = remember(uiState.platforms) {
                         uiState.platforms.associate { it.platform.id to it.platform.shortName }
                     }
 
-                    // Top KPI Row
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         StatMetricTile(
-                            label = "TOTAL GAMES",
+                            label = "Total Games",
                             value = stats.totalGames.toString(),
-                            sub = "$favoritesCount favorites • ${stats.totalConsolesWithGames} consoles",
+                            sub = "$favoritesCount favorites · ${stats.totalConsolesWithGames} consoles",
                             accent = accent,
                             modifier = Modifier.weight(1f)
                         )
                         StatMetricTile(
-                            label = "PLAYED %",
+                            label = "Played",
                             value = "${stats.playedPercentInt}%",
-                            sub = "${stats.playedGamesCount} played / ${stats.unplayedGamesCount} backlog",
-                            accent = InfinityColors.EnabledGreen,
+                            sub = "${stats.playedGamesCount} played / ${stats.unplayedGamesCount} unplayed",
+                            accent = accent,
                             modifier = Modifier.weight(1f)
                         )
                         StatMetricTile(
-                            label = "PLAYTIME",
+                            label = "Playtime",
                             value = formatPlaytime(stats.totalPlaytimeSeconds),
-                            sub = "$beatenCount beaten • $completed100Count 100%",
-                            accent = InfinityColors.TrophyGold,
+                            sub = "$beatenCount beaten · $completed100Count 100%",
+                            accent = accent,
                             modifier = Modifier.weight(1f)
                         )
                     }
 
-                    // Backlog Breakdown Pills
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
                     ) {
-                        InfinityPillBadge(
-                            text = "PLAYING $playingCount",
-                            accent = InfinityColors.HolographicCyan,
-                            filled = true,
-                            monospace = true
-                        )
-                        InfinityPillBadge(
-                            text = "BEATEN $beatenCount",
-                            accent = InfinityColors.EnabledGreen,
-                            monospace = true
-                        )
-                        InfinityPillBadge(
-                            text = "100% $completed100Count",
-                            accent = InfinityColors.TrophyGold,
-                            monospace = true
-                        )
-                        InfinityPillBadge(
-                            text = "UNPLAYED ${stats.unplayedGamesCount}",
-                            accent = InfinityColors.TextSecondary,
-                            monospace = true
-                        )
+                        InfinityPillBadge(text = "Playing $playingCount", accent = accent, filled = true, monospace = true)
+                        InfinityPillBadge(text = "Beaten $beatenCount", accent = InfinityColors.TextSecondary, monospace = true)
+                        InfinityPillBadge(text = "Completed $completed100Count", accent = InfinityColors.TextSecondary, monospace = true)
+                        InfinityPillBadge(text = "Unplayed ${stats.unplayedGamesCount}", accent = InfinityColors.TextMuted, monospace = true)
                         if (droppedCount > 0) {
-                            InfinityPillBadge(
-                                text = "DROPPED $droppedCount",
-                                accent = InfinityColors.Danger,
-                                monospace = true
-                            )
+                            InfinityPillBadge(text = "Dropped $droppedCount", accent = InfinityColors.TextMuted, monospace = true)
                         }
                     }
 
-                    // Top Consoles & Top Games side-by-side
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth()
@@ -503,8 +229,8 @@ fun LibraryStatsHostModal(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(InfinityColors.ObsidianContainer.copy(alpha = 0.72f))
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(InfinityColors.ObsidianContainer.copy(alpha = 0.82f))
                                             .clickable {
                                                 viewModel.setActiveOverlayModal(null)
                                                 viewModel.openConsole(con.platformId)
@@ -520,7 +246,7 @@ fun LibraryStatsHostModal(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "${con.gameCount} ROMs",
+                                                text = "${con.gameCount} games",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = InfinityColors.TextSecondary
                                             )
@@ -540,7 +266,7 @@ fun LibraryStatsHostModal(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            InfinitySectionHeader(title = "Most Played Games", accent = InfinityColors.TrophyGold)
+                            InfinitySectionHeader(title = "Most Played", accent = accent)
                             if (stats.topGames.isEmpty()) {
                                 Text(
                                     text = "Launch games to track play sessions",
@@ -556,8 +282,8 @@ fun LibraryStatsHostModal(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(InfinityColors.ObsidianContainer.copy(alpha = 0.72f))
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(InfinityColors.ObsidianContainer.copy(alpha = 0.82f))
                                             .clickable {
                                                 viewModel.setActiveOverlayModal(null)
                                                 if (!uiState.settings.isChildModeActive) {
@@ -577,14 +303,14 @@ fun LibraryStatsHostModal(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
-                                                text = "$platLabel • ${topGame.launchCount}x",
+                                                text = "$platLabel · ${topGame.launchCount}x",
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = InfinityColors.TextSecondary
                                             )
                                         }
                                         InfinityPillBadge(
                                             text = formatPlaytime(topGame.playtimeSeconds),
-                                            accent = InfinityColors.TrophyGold,
+                                            accent = accent,
                                             compact = true,
                                             monospace = true
                                         )
@@ -604,22 +330,15 @@ fun StatMetricTile(
     label: String,
     value: String,
     sub: String,
-    accent: androidx.compose.ui.graphics.Color,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     Column(
         verticalArrangement = Arrangement.spacedBy(3.dp),
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        InfinityColors.semanticGlassTop(accent, 0.18f),
-                        InfinityColors.ObsidianContainer
-                    )
-                )
-            )
-            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(InfinityColors.ObsidianContainer)
+            .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
             .padding(10.dp)
     ) {
         Text(
@@ -639,9 +358,511 @@ fun StatMetricTile(
         Text(
             text = sub,
             style = MaterialTheme.typography.labelSmall,
-            color = accent,
+            color = InfinityColors.TextMuted,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * Quick multi-check "Add to Collections" SteamOS sheet accessible from [Select] and Game Details.
+ */
+@Composable
+fun QuickCollectionPickerHostModal(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val gameId = uiState.coordinator.quickCollectionPickerGameId
+    val visible = gameId != null && uiState.coordinator.activeOverlayModalKey == "quick_collection_picker"
+    AnimatedVisibility(
+        visible = visible,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val activeGameId = gameId ?: return@AnimatedVisibility
+        BackHandler { viewModel.closeQuickCollectionPicker() }
+        val accent = LocalAccentColor.current
+        val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
+        val crossRefs by viewModel.libraryRepo.collectionCrossRefs.collectAsState(initial = emptyList())
+        val manualCollections = remember(uiState.collections) {
+            uiState.collections.filterNot { isSmartCollectionId(it.collection.id) }
+        }
+        val memberSet = remember(crossRefs, activeGameId) {
+            crossRefs.asSequence()
+                .filter { it.gameId == activeGameId }
+                .map { it.collectionId }
+                .toSet()
+        }
+        val gameTitle = remember(activeGameId, uiState.allGames, uiState.detailGame) {
+            uiState.detailGame?.takeIf { it.id == activeGameId }?.title
+                ?: uiState.allGames.firstOrNull { it.id == activeGameId }?.title
+                ?: "Selected Game"
+        }
+        // Total rows = manualCollections + 1 ("Create new collection")
+        val totalRows = manualCollections.size + 1
+        var focusedIdx by remember(activeGameId, totalRows) { mutableIntStateOf(0) }
+
+        fun activateRow(index: Int) {
+            if (index in manualCollections.indices) {
+                val col = manualCollections[index].collection
+                val currentlyMember = col.id in memberSet
+                viewModel.toggleGameInCollection(col.id, activeGameId, !currentlyMember)
+            } else {
+                val nextNum = manualCollections.size + 1
+                viewModel.createCollection("Collection $nextNum")
+            }
+        }
+
+        LaunchedEffect(uiState.coordinator.overlayModalActionNonce) {
+            if (uiState.coordinator.overlayModalActionNonce == 0) return@LaunchedEffect
+            when (uiState.coordinator.overlayModalLastAction) {
+                ModalGamepadCommand.UP -> focusedIdx = (focusedIdx - 1).coerceAtLeast(0)
+                ModalGamepadCommand.DOWN -> focusedIdx = (focusedIdx + 1).coerceAtMost((totalRows - 1).coerceAtLeast(0))
+                ModalGamepadCommand.CONFIRM -> activateRow(focusedIdx)
+                ModalGamepadCommand.BACK -> viewModel.closeQuickCollectionPicker()
+                else -> Unit
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(InfinityColors.ModalScrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { viewModel.closeQuickCollectionPicker() }
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            InfinityCard(
+                accent = accent,
+                containerColor = InfinityColors.ModalSurfaceTop,
+                containerBottomColor = InfinityColors.ModalSurfaceBottom,
+                cornerRadius = 14.dp,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier
+                    .widthIn(max = 460.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {}
+                    .testTag("quick_collection_picker_modal")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Add to Collections",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextPrimary
+                            )
+                            Text(
+                                text = gameTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InfinityColors.TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        InfinityCard(
+                            onClick = { viewModel.closeQuickCollectionPicker() },
+                            cornerRadius = 8.dp,
+                            contentPadding = PaddingValues(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = InfinityColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = InfinityColors.HairlineBorder, thickness = 0.75.dp)
+
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        manualCollections.forEachIndexed { idx, colWithCount ->
+                            val isMember = colWithCount.collection.id in memberSet
+                            ConsoleActionRow(
+                                title = colWithCount.collection.name,
+                                subtitle = "${colWithCount.gameCount} games",
+                                icon = if (isMember) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                valueBadge = if (isMember) "Added" else null,
+                                isFocused = isControllerMode && focusedIdx == idx,
+                                accent = accent,
+                                actionBadgeLabel = if (isMember) "Remove" else "Add",
+                                onClick = {
+                                    focusedIdx = idx
+                                    activateRow(idx)
+                                }
+                            )
+                        }
+
+                        val newIdx = manualCollections.size
+                        ConsoleActionRow(
+                            title = "Create Quick Collection",
+                            subtitle = "Adds Collection ${manualCollections.size + 1} immediately",
+                            icon = Icons.Rounded.Add,
+                            isFocused = isControllerMode && focusedIdx == newIdx,
+                            accent = accent,
+                            actionBadgeLabel = "Create",
+                            onClick = {
+                                focusedIdx = newIdx
+                                activateRow(newIdx)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private data class RommOptionAction(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val icon: ImageVector,
+    val onRun: () -> Unit
+)
+
+/**
+ * Clean SteamOS options modal when pressing [A] or tapping a RomM server game.
+ */
+@Composable
+fun RommGameOptionsHostModal(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val romId = uiState.coordinator.rommOptionsRomId
+    val visible = romId != null && uiState.coordinator.activeOverlayModalKey == "romm_game_options"
+    AnimatedVisibility(
+        visible = visible,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        val activeRomId = romId ?: return@AnimatedVisibility
+        BackHandler { viewModel.closeRommGameOptions() }
+        val accent = LocalAccentColor.current
+        val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
+        val rom = remember(activeRomId, uiState.rommState.roms, uiState.globalSearchRommResults) {
+            uiState.rommState.roms.firstOrNull { it.id == activeRomId }
+                ?: uiState.globalSearchRommResults.firstOrNull { it.id == activeRomId }
+        }
+        if (rom == null) return@AnimatedVisibility
+
+        val matchedLocal = uiState.matchedLocalGameByRomId[rom.id]
+        val isBatchSelected = rom.id in uiState.coordinator.selectedRommBatchIds
+        val focusIdx = uiState.coordinator.rommOptionsFocusIndex
+
+        val actions = remember(rom, matchedLocal, isBatchSelected) {
+            buildList {
+                if (matchedLocal != null) {
+                    add(
+                        RommOptionAction(
+                            id = "play_local",
+                            title = "Play Installed Copy",
+                            subtitle = "Launch ${matchedLocal.title} immediately",
+                            icon = Icons.Rounded.PlayArrow,
+                            onRun = {
+                                viewModel.closeRommGameOptions()
+                                viewModel.launchGame(matchedLocal)
+                            }
+                        )
+                    )
+                    add(
+                        RommOptionAction(
+                            id = "local_details",
+                            title = "Open Local Game Details",
+                            subtitle = "View playtime, achievements, and artwork",
+                            icon = Icons.Rounded.Info,
+                            onRun = {
+                                viewModel.closeRommGameOptions()
+                                viewModel.openDetails(matchedLocal.id)
+                            }
+                        )
+                    )
+                }
+                add(
+                    RommOptionAction(
+                        id = "download_rom",
+                        title = if (matchedLocal != null) "Re-Download ROM" else "Download ROM",
+                        subtitle = "${rom.fileName} · ${rom.platformName}",
+                        icon = Icons.Rounded.CloudDownload,
+                        onRun = {
+                            viewModel.closeRommGameOptions()
+                            viewModel.downloadRommRom(rom)
+                        }
+                    )
+                )
+                add(
+                    RommOptionAction(
+                        id = "toggle_batch",
+                        title = if (isBatchSelected) "Remove from Batch Queue" else "Add to Batch Queue",
+                        subtitle = "Queue multiple server ROMs before downloading",
+                        icon = Icons.AutoMirrored.Rounded.PlaylistAddCheck,
+                        onRun = {
+                            viewModel.toggleRommBatchSelection(rom.id)
+                            viewModel.closeRommGameOptions()
+                        }
+                    )
+                )
+            }
+        }
+
+        val safeFocus = focusIdx.coerceIn(0, (actions.size - 1).coerceAtLeast(0))
+
+        LaunchedEffect(uiState.coordinator.overlayModalActionNonce) {
+            if (uiState.coordinator.overlayModalActionNonce == 0 || actions.isEmpty()) return@LaunchedEffect
+            when (uiState.coordinator.overlayModalLastAction) {
+                ModalGamepadCommand.UP -> viewModel.coordinator.moveRommOptionsFocus(-1, actions.size)
+                ModalGamepadCommand.DOWN -> viewModel.coordinator.moveRommOptionsFocus(1, actions.size)
+                ModalGamepadCommand.CONFIRM -> actions.getOrNull(safeFocus)?.onRun?.invoke()
+                ModalGamepadCommand.BACK -> viewModel.closeRommGameOptions()
+                else -> Unit
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(InfinityColors.ModalScrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { viewModel.closeRommGameOptions() }
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            InfinityCard(
+                accent = accent,
+                containerColor = InfinityColors.ModalSurfaceTop,
+                containerBottomColor = InfinityColors.ModalSurfaceBottom,
+                cornerRadius = 14.dp,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier
+                    .widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {}
+                    .testTag("romm_game_options_modal")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = rom.name,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = rom.platformName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                        InfinityCard(
+                            onClick = { viewModel.closeRommGameOptions() },
+                            cornerRadius = 8.dp,
+                            contentPadding = PaddingValues(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = InfinityColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = InfinityColors.HairlineBorder, thickness = 0.75.dp)
+
+                    actions.forEachIndexed { idx, action ->
+                        ConsoleActionRow(
+                            title = action.title,
+                            subtitle = action.subtitle,
+                            icon = action.icon,
+                            isFocused = isControllerMode && idx == safeFocus,
+                            accent = accent,
+                            actionBadgeLabel = "Select",
+                            onClick = action.onRun
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean SteamOS "Hidden Games" manager modal opened from Library Settings to unhide games one-tap.
+ */
+@Composable
+fun HiddenGamesUnhideHostModal(
+    uiState: InfinityUiState,
+    viewModel: InfinityViewModel
+) {
+    val visible = uiState.coordinator.isHiddenGamesModalOpen &&
+        uiState.coordinator.activeOverlayModalKey == "hidden_games_modal"
+    AnimatedVisibility(
+        visible = visible,
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition()
+    ) {
+        BackHandler { viewModel.closeHiddenGamesModal() }
+        val accent = LocalAccentColor.current
+        val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
+        val allIncludingHidden by viewModel.libraryRepo.allGamesIncludingHidden.collectAsState(initial = emptyList())
+        val hiddenGames = remember(allIncludingHidden) {
+            allIncludingHidden.filter { it.isHidden }.sortedBy { it.sortTitle.lowercase() }
+        }
+        val platformLabels = remember(uiState.platforms) {
+            uiState.platforms.associate { it.platform.id to it.platform.shortName }
+        }
+        var focusedIdx by remember(hiddenGames.size) {
+            mutableIntStateOf(0)
+        }
+        val safeFocus = focusedIdx.coerceIn(0, (hiddenGames.size - 1).coerceAtLeast(0))
+
+        LaunchedEffect(uiState.coordinator.overlayModalActionNonce) {
+            if (uiState.coordinator.overlayModalActionNonce == 0) return@LaunchedEffect
+            when (uiState.coordinator.overlayModalLastAction) {
+                ModalGamepadCommand.UP -> focusedIdx = (safeFocus - 1).coerceAtLeast(0)
+                ModalGamepadCommand.DOWN -> focusedIdx = (safeFocus + 1).coerceAtMost((hiddenGames.size - 1).coerceAtLeast(0))
+                ModalGamepadCommand.CONFIRM -> {
+                    val target = hiddenGames.getOrNull(safeFocus)
+                    if (target != null) {
+                        viewModel.toggleHidden(target.id)
+                    } else {
+                        viewModel.closeHiddenGamesModal()
+                    }
+                }
+                ModalGamepadCommand.BACK -> viewModel.closeHiddenGamesModal()
+                else -> Unit
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(InfinityColors.ModalScrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { viewModel.closeHiddenGamesModal() }
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            InfinityCard(
+                accent = accent,
+                containerColor = InfinityColors.ModalSurfaceTop,
+                containerBottomColor = InfinityColors.ModalSurfaceBottom,
+                cornerRadius = 14.dp,
+                contentPadding = PaddingValues(16.dp),
+                modifier = Modifier
+                    .widthIn(max = 520.dp)
+                    .fillMaxWidth()
+                    .clickable(enabled = false) {}
+                    .testTag("hidden_games_unhide_modal")
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Hidden Games",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextPrimary
+                            )
+                            Text(
+                                text = if (hiddenGames.isEmpty()) {
+                                    "No games are currently hidden"
+                                } else {
+                                    "${hiddenGames.size} hidden · Select any game to restore it to your library"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                        InfinityCard(
+                            onClick = { viewModel.closeHiddenGamesModal() },
+                            cornerRadius = 8.dp,
+                            contentPadding = PaddingValues(7.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = InfinityColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = InfinityColors.HairlineBorder, thickness = 0.75.dp)
+
+                    if (hiddenGames.isEmpty()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.padding(vertical = 18.dp, horizontal = 4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = InfinityColors.TextMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = "Games hidden from Details appear here so you can restore them anytime.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = InfinityColors.TextSecondary
+                            )
+                        }
+                    } else {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 340.dp)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            hiddenGames.forEachIndexed { idx, hiddenGame ->
+                                val plat = platformLabels[hiddenGame.platformId] ?: hiddenGame.platformId.uppercase()
+                                ConsoleActionRow(
+                                    title = hiddenGame.title,
+                                    subtitle = "$plat · ${hiddenGame.fileName}",
+                                    icon = Icons.Rounded.Visibility,
+                                    isFocused = isControllerMode && idx == safeFocus,
+                                    accent = accent,
+                                    actionBadgeLabel = "Unhide",
+                                    onClick = { viewModel.toggleHidden(hiddenGame.id) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

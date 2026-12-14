@@ -41,8 +41,11 @@ import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Downloading
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -101,10 +104,11 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 
 /**
  * Total items in the left slide-out page drawer:
- * indices 0..4 = FrontendSection.entries, index 5 = All Apps.
+ * indices 0..4 = FrontendSection.entries, index 5 = All Apps, index 6 = Controller Map.
  */
 const val LEFT_DRAWER_ALL_APPS_INDEX: Int = 5
-const val LEFT_DRAWER_TOTAL_ITEMS: Int = 6
+const val LEFT_DRAWER_SHORTCUT_MAP_INDEX: Int = 6
+const val LEFT_DRAWER_TOTAL_ITEMS: Int = 7
 
 fun pageDrawerSectionForIndex(index: Int): FrontendSection? =
     FrontendSection.entries.getOrNull(index)
@@ -120,7 +124,7 @@ fun pageDrawerIconFor(section: FrontendSection): ImageVector = when (section) {
 fun pageDrawerSubtitleFor(section: FrontendSection): String = when (section) {
     FrontendSection.LOCAL_LIBRARY -> "Consoles, ROMs & collections"
     FrontendSection.ROMM_SERVER -> "Browse & download from server"
-    FrontendSection.RETRO_ACHIEVEMENTS -> "Trophies, mastery & planner"
+    FrontendSection.RETRO_ACHIEVEMENTS -> "Achievements & mastery"
     FrontendSection.DOWNLOADS -> "Active transfers & artwork queue"
     FrontendSection.SETTINGS -> "Display, emulators & controls"
 }
@@ -425,15 +429,20 @@ fun LeftSlideOutPageDrawerOverlay(
     onOpenAllApps: () -> Unit,
     onFocusIndex: (Int) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    pageBadgeCounts: Map<FrontendSection, String> = emptyMap(),
+    onOpenShortcutMap: () -> Unit = {},
+    onOpenPageActions: (() -> Unit)? = null,
+    continuePlayingGame: com.infinityfe.app.data.db.GameEntity? = null,
+    onActivateContinuePlaying: (() -> Unit)? = null
 ) {
     val accent = LocalAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(190)),
-        exit = fadeOut(animationSpec = tween(150)),
+        enter = fadeIn(animationSpec = tween(170)),
+        exit = fadeOut(animationSpec = tween(140)),
         modifier = modifier.fillMaxSize()
     ) {
         BackHandler(enabled = visible) {
@@ -446,15 +455,13 @@ fun LeftSlideOutPageDrawerOverlay(
                 .fillMaxSize()
                 .testTag("left_page_drawer_overlay")
         ) {
-            // 1/3 comfortable screen width, bounded cleanly on compact and tablet viewports
-            val drawerWidth = (maxWidth * 0.34f).coerceIn(212.dp, 292.dp)
+            val drawerWidth = (maxWidth * 0.34f).coerceIn(248.dp, 328.dp)
 
-            // Dimmed obsidian scrim — tap or swipe left to close (260ms grace prevents swipe-release bounce)
             var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(Color.Black.copy(alpha = 0.64f))
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { scrimSwipeDrag = 0f },
@@ -480,7 +487,6 @@ fun LeftSlideOutPageDrawerOverlay(
                     }
             )
 
-            // Full-height edge-anchored smoked-glass sheet with bright thin right edge
             var sheetSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
                 modifier = Modifier
@@ -489,11 +495,11 @@ fun LeftSlideOutPageDrawerOverlay(
                     .width(drawerWidth)
                     .animateEnterExit(
                         enter = slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.86f, stiffness = 460f),
+                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
                             initialOffsetX = { -it }
                         ),
                         exit = slideOutHorizontally(
-                            animationSpec = tween(160),
+                            animationSpec = tween(150),
                             targetOffsetX = { -it }
                         )
                     )
@@ -507,29 +513,11 @@ fun LeftSlideOutPageDrawerOverlay(
                         )
                     )
                     .drawBehind {
-                        // Subtle dynamic edge glow wash inside top-left of drawer
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    accent.copy(alpha = 0.14f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(0f, size.height * 0.18f),
-                                radius = size.width * 1.15f
-                            )
-                        )
-                        // Bright whisper-thin right glass edge
                         drawLine(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.34f),
-                                    accent.copy(alpha = 0.32f),
-                                    Color.White.copy(alpha = 0.16f)
-                                )
-                            ),
+                            color = InfinityColors.HairlineTopRim,
                             start = Offset(size.width - 1f, 0f),
                             end = Offset(size.width - 1f, size.height),
-                            strokeWidth = 1.15.dp.toPx()
+                            strokeWidth = 1.dp.toPx()
                         )
                     }
                     .pointerInput(Unit) {
@@ -555,69 +543,99 @@ fun LeftSlideOutPageDrawerOverlay(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(
-                            horizontal = if (metrics.isCompactDisplay) 12.dp else 16.dp,
-                            vertical = if (metrics.isCompactHeight) 14.dp else 18.dp
+                            horizontal = if (metrics.isCompactDisplay) 10.dp else 12.dp,
+                            vertical = if (metrics.isCompactHeight) 10.dp else 14.dp
                         ),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 6.dp else 8.dp)) {
-                        // Top crest: clean minimal ∞ symbol + INFINITY FE
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 5.dp else 7.dp)
+                    ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 4.dp)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
                                 .testTag("left_drawer_brand_header")
                         ) {
                             InfinityBrandMark(
-                                width = 30.dp,
-                                height = 16.dp,
-                                accent = accent,
-                                showAmbientHalo = true,
-                                contentDescriptionText = "Infinity FE"
+                                width = 28.dp,
+                                height = 14.dp,
+                                accent = Color.White,
+                                showAmbientHalo = false,
+                                contentDescriptionText = "Infinity"
                             )
-                            Text(
-                                text = "INFINITY FE",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    letterSpacing = 1.6.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1
-                            )
+                            if (onOpenPageActions != null) {
+                                Text(
+                                    text = "Options",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = InfinityColors.TextSecondary,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .focusProperties { canFocus = false }
+                                        .clickable {
+                                            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                                            onDismiss()
+                                            onOpenPageActions()
+                                        }
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .testTag("left_drawer_page_actions_pill")
+                                )
+                            }
                         }
 
                         HorizontalDivider(
                             color = InfinityColors.HairlineBorder,
-                            thickness = 0.75.dp,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            thickness = 0.75.dp
                         )
 
-                        // Five core pages
-                        FrontendSection.entries.forEachIndexed { idx, section ->
-                            val isCurrentPage = section == activeSection
-                            val isRowFocused = isControllerMode && focusedIndex == idx
-                            LeftDrawerNavigationRow(
-                                icon = pageDrawerIconFor(section),
-                                label = section.label,
-                                badgeText = if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
-                                    "$activeActivityCount"
-                                } else null,
-                                isActivePage = isCurrentPage,
-                                isFocused = isRowFocused,
-                                accent = accent,
-                                onClick = {
-                                    onFocusIndex(idx)
-                                    onSelectSection(section)
-                                },
-                                testTag = "left_drawer_item_${section.name.lowercase()}"
-                            )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 4.dp else 5.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            if (continuePlayingGame != null && onActivateContinuePlaying != null) {
+                                LeftDrawerContinuePlayingCard(
+                                    game = continuePlayingGame,
+                                    isFocused = isControllerMode && focusedIndex == -1,
+                                    accent = accent,
+                                    compact = metrics.isCompactHeight,
+                                    onClick = {
+                                        onFocusIndex(-1)
+                                        onActivateContinuePlaying()
+                                    }
+                                )
+                            }
+
+                            FrontendSection.entries.forEachIndexed { idx, section ->
+                                val isCurrentPage = section == activeSection
+                                val isRowFocused = isControllerMode && focusedIndex == idx
+                                val dynamicBadge = pageBadgeCounts[section]
+                                    ?: if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
+                                        "$activeActivityCount"
+                                    } else null
+                                LeftDrawerSteamPageCard(
+                                    section = section,
+                                    subtitle = pageDrawerSubtitleFor(section),
+                                    badgeText = dynamicBadge,
+                                    isActivePage = isCurrentPage,
+                                    isFocused = isRowFocused,
+                                    accent = accent,
+                                    compact = metrics.isCompactHeight,
+                                    onClick = {
+                                        onFocusIndex(idx)
+                                        onSelectSection(section)
+                                    },
+                                    testTag = "left_drawer_item_${section.name.lowercase()}"
+                                )
+                            }
                         }
                     }
 
-                    // Bottom section: optional Single-Screen live hardware telemetry + hairline + All Apps
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (!isDualScreenActive) {
                             DrawerSingleScreenTelemetryStrip(
                                 accent = accent,
@@ -630,19 +648,38 @@ fun LeftSlideOutPageDrawerOverlay(
                             thickness = 0.75.dp
                         )
 
-                        LeftDrawerNavigationRow(
-                            icon = Icons.Rounded.Apps,
-                            label = "All Apps",
-                            badgeText = if (isDualScreenActive) "Bottom" else null,
-                            isActivePage = false,
-                            isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
-                            accent = accent,
-                            onClick = {
-                                onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
-                                onOpenAllApps()
-                            },
-                            testTag = "left_drawer_item_all_apps"
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            LeftDrawerQuickToolTile(
+                                icon = Icons.Rounded.Apps,
+                                label = "All Apps",
+                                badgeText = null,
+                                isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
+                                accent = accent,
+                                onClick = {
+                                    onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
+                                    onOpenAllApps()
+                                },
+                                modifier = Modifier.weight(1f),
+                                testTag = "left_drawer_item_all_apps"
+                            )
+                            LeftDrawerQuickToolTile(
+                                icon = Icons.Rounded.Gamepad,
+                                label = "Controls Map",
+                                badgeText = null,
+                                isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_SHORTCUT_MAP_INDEX,
+                                accent = accent,
+                                onClick = {
+                                    onFocusIndex(LEFT_DRAWER_SHORTCUT_MAP_INDEX)
+                                    onDismiss()
+                                    onOpenShortcutMap()
+                                },
+                                modifier = Modifier.weight(1f),
+                                testTag = "left_drawer_item_shortcut_map"
+                            )
+                        }
                     }
                 }
             }
@@ -651,48 +688,132 @@ fun LeftSlideOutPageDrawerOverlay(
 }
 
 @Composable
-private fun LeftDrawerNavigationRow(
-    icon: ImageVector,
-    label: String,
+private fun LeftDrawerContinuePlayingCard(
+    game: com.infinityfe.app.data.db.GameEntity,
+    isFocused: Boolean,
+    accent: Color,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    val context = LocalContext.current
+    val shape = RoundedCornerShape(10.dp)
+    val art = game.coverArtPath ?: game.screenshotPath
+    val req = remember(context, art) { artworkImageRequest(context, art, 120, 120) }
+    Surface(
+        shape = shape,
+        color = if (isFocused) {
+            InfinityColors.GlassSurfaceFocusedTop
+        } else {
+            InfinityColors.GlassSurfaceTop.copy(alpha = 0.72f)
+        },
+        border = BorderStroke(
+            width = if (isFocused) 1.75.dp else 0.8.dp,
+            color = if (isFocused) accent else InfinityColors.HairlineTopRim
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .testTag("left_drawer_continue_playing")
+            .focusProperties { canFocus = false }
+            .clickable {
+                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                onClick()
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = if (compact) 6.dp else 8.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (compact) 32.dp else 36.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(InfinityColors.ObsidianElevated)
+            ) {
+                if (req != null) {
+                    AsyncImage(
+                        model = req,
+                        contentDescription = game.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.SportsEsports,
+                        contentDescription = null,
+                        tint = InfinityColors.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Continue playing",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1
+                )
+                Text(
+                    text = game.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeftDrawerSteamPageCard(
+    section: FrontendSection,
+    subtitle: String,
     badgeText: String?,
     isActivePage: Boolean,
     isFocused: Boolean,
     accent: Color,
+    compact: Boolean,
     onClick: () -> Unit,
     testTag: String
 ) {
     val highlighted = isFocused || isActivePage
     val scale by animateFloatAsState(
-        targetValue = if (isFocused) 1.03f else 1.0f,
+        targetValue = if (isFocused) 1.018f else 1.0f,
         animationSpec = ConsoleMotion.FocusSpring,
-        label = "drawerRowScale"
+        label = "drawerCardScale"
     )
     val bgColor by animateColorAsState(
         targetValue = when {
-            isFocused -> lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.20f).copy(alpha = 0.86f)
-            isActivePage -> lerp(InfinityColors.GlassSurfaceTop, accent, 0.14f).copy(alpha = 0.72f)
+            isFocused -> InfinityColors.GlassSurfaceFocusedTop
+            isActivePage -> InfinityColors.GlassSurfaceTop.copy(alpha = 0.86f)
             else -> Color.Transparent
         },
         animationSpec = ConsoleMotion.MicroColorSpec,
-        label = "drawerRowBg"
+        label = "drawerCardBg"
     )
     val barHeight by animateDpAsState(
         targetValue = when {
             isFocused -> 22.dp
-            isActivePage -> 18.dp
+            isActivePage -> 16.dp
             else -> 0.dp
         },
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
         label = "drawerActiveBarHeight"
     )
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(10.dp)
 
     Surface(
         shape = shape,
         color = bgColor,
         border = when {
-            isFocused -> BorderStroke(1.35.dp, accent.copy(alpha = 0.90f))
-            isActivePage -> BorderStroke(0.8.dp, accent.copy(alpha = 0.34f))
+            isFocused -> BorderStroke(1.75.dp, accent)
+            isActivePage -> BorderStroke(0.85.dp, InfinityColors.HairlineTopRim)
             else -> null
         },
         modifier = Modifier
@@ -706,7 +827,7 @@ private fun LeftDrawerNavigationRow(
             .semantics {
                 role = Role.Tab
                 selected = isActivePage
-                contentDescription = label
+                contentDescription = section.label
             }
             .focusProperties { canFocus = false }
             .clickable {
@@ -716,43 +837,48 @@ private fun LeftDrawerNavigationRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 10.dp)
+                .padding(horizontal = 10.dp, vertical = if (compact) 7.dp else 9.dp)
         ) {
-            // Thin glowing side bar on active / focused page
             Box(
                 modifier = Modifier
-                    .width(3.dp)
+                    .width(2.5.dp)
                     .height(barHeight)
                     .clip(RoundedCornerShape(999.dp))
                     .background(if (highlighted) accent else Color.Transparent)
             )
             Icon(
-                imageVector = icon,
+                imageVector = pageDrawerIconFor(section),
                 contentDescription = null,
-                tint = when {
-                    isFocused -> accent
-                    isActivePage -> lerp(Color.White, accent, 0.55f)
-                    else -> InfinityColors.TextSecondary
-                },
-                modifier = Modifier.size(18.dp)
+                tint = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                modifier = Modifier.size(if (compact) 19.dp else 21.dp)
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = section.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!compact) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                        color = InfinityColors.TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
             if (!badgeText.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = accent.copy(alpha = 0.18f),
-                    border = BorderStroke(0.75.dp, accent.copy(alpha = 0.45f))
+                    color = InfinityColors.ObsidianElevated,
+                    border = BorderStroke(0.75.dp, InfinityColors.HairlineBorder)
                 ) {
                     Text(
                         text = badgeText,
@@ -762,10 +888,74 @@ private fun LeftDrawerNavigationRow(
                         ),
                         fontFamily = InfinityMonoFont,
                         fontWeight = FontWeight.SemiBold,
-                        color = accent,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.5.dp)
+                        color = InfinityColors.TextPrimary,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LeftDrawerQuickToolTile(
+    icon: ImageVector,
+    label: String,
+    badgeText: String?,
+    isFocused: Boolean,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Surface(
+        shape = shape,
+        color = if (isFocused) {
+            lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.22f)
+        } else {
+            InfinityColors.GlassSurfaceTop.copy(alpha = 0.56f)
+        },
+        border = BorderStroke(
+            width = if (isFocused) 1.4.dp else 0.8.dp,
+            color = if (isFocused) accent.copy(alpha = 0.92f) else InfinityColors.HairlineBorder
+        ),
+        modifier = modifier
+            .clip(shape)
+            .testTag(testTag)
+            .focusProperties { canFocus = false }
+            .clickable {
+                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                onClick()
+            }
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (isFocused) accent else InfinityColors.TextSecondary,
+                modifier = Modifier.size(17.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+                color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            if (!badgeText.isNullOrBlank()) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    fontFamily = InfinityMonoFont,
+                    color = accent
+                )
             }
         }
     }
@@ -811,7 +1001,7 @@ private fun DrawerSingleScreenTelemetryStrip(
         }
     }
     if (chips.isEmpty()) return
-    val isHot = (sample.tempCelsius ?: 0f) >= 75f
+    val isHot = (sample.tempCelsius ?: 0f) >= 70f
 
     Surface(
         shape = RoundedCornerShape(10.dp),
@@ -841,8 +1031,8 @@ private fun DrawerSingleScreenTelemetryStrip(
                             fontFeatureSettings = "tnum"
                         ),
                         fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.Bold,
-                        color = if (k == "TEMP" && isHot) InfinityColors.Danger else lerp(InfinityColors.TextPrimary, accent, 0.22f)
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (k == "TEMP" && isHot) InfinityColors.Danger else InfinityColors.TextPrimary
                     )
                 }
             }

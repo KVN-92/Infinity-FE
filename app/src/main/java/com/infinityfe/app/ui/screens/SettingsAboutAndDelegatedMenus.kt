@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.BuildConfig
@@ -31,7 +32,6 @@ import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
 import com.infinityfe.app.ui.components.InfinityBrandMark
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityPillBadge
-import com.infinityfe.app.ui.components.InfinityStylizedWordmark
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -46,13 +46,13 @@ internal fun SetupWizardResetMenu(
 ) {
     ConsoleSettingsSectionHeader(
         title = "Startup Setup Guide",
-        subtitle = "Re-run the 7-step setup guide or restore the starting Infinity FE folders"
+        subtitle = "Re-run the 8-step setup guide or restore the starting Infinity FE folders"
     )
     val confirmWizardReset = {
         onRequestConfirm(
             SettingsConfirmRequest(
                 title = "Reset & Re-run Setup Guide",
-                message = "Restore starting folder paths and reopen the 7-step setup guide from Step 1?",
+                message = "Restore starting folder paths and reopen the 8-step setup guide from Step 1?",
                 confirmLabel = "Re-run Guide",
                 isDestructive = true,
                 onConfirm = actions.onResetAndRerunWizard
@@ -65,7 +65,7 @@ internal fun SetupWizardResetMenu(
             key = "disp_reset_wizard",
             title = "Reset & Re-run Setup Guide",
             description = "Resets Setup Guide choices back to the starting defaults (/storage/emulated/0/Infinity FE) and opens Step 1.",
-            currentValue = "7-Step Guide",
+            currentValue = "8-Step Guide",
             kind = SettingsControlKind.ACTION,
             confirmLabel = "Re-run"
         )
@@ -73,7 +73,7 @@ internal fun SetupWizardResetMenu(
     ConsoleActionRow(
         title = "Reset & Re-run Setup Guide",
         subtitle = "Restore default folders (/storage/emulated/0/Infinity FE) and start Step 1",
-        valueBadge = "Steps 1–7",
+        valueBadge = "Steps 1–8",
         icon = Icons.Rounded.RestartAlt,
         isFocused = fResetWizard,
         actionBadgeLabel = "${glyphs.confirm} Start",
@@ -98,6 +98,7 @@ internal fun AboutOverviewSummaryCard(
     }
     val t = uiState.telemetry
     val deviceName = remember { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }
+    val neutralAccent = InfinityColors.SteamCoolBlue
 
     InfinityCard(
         accent = accent,
@@ -115,11 +116,11 @@ internal fun AboutOverviewSummaryCard(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 InfinityBrandMark(
-                    width = 58.dp,
-                    height = 34.dp,
-                    accent = accent,
-                    showAmbientHalo = true,
-                    contentDescriptionText = "Infinity-FE Dual-Screen Emblem"
+                    width = 48.dp,
+                    height = 28.dp,
+                    accent = Color.White,
+                    showAmbientHalo = false,
+                    contentDescriptionText = "Infinity FE Mark"
                 )
                 Column(
                     modifier = Modifier.weight(1f),
@@ -129,20 +130,22 @@ internal fun AboutOverviewSummaryCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        InfinityStylizedWordmark(
-                            letterHeight = 15.dp,
-                            glowColor = accent
+                        Text(
+                            text = "Infinity FE",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary
                         )
                         InfinityPillBadge(
                             text = "v${BuildConfig.VERSION_NAME}",
-                            accent = InfinityColors.DownloadsAccent,
-                            filled = true,
+                            accent = neutralAccent,
+                            filled = false,
                             compact = true,
                             monospace = true
                         )
                         InfinityPillBadge(
                             text = "Build ${BuildConfig.VERSION_CODE}",
-                            accent = InfinityColors.LocalLibraryAccent,
+                            accent = InfinityColors.SteamSteel,
                             compact = true,
                             monospace = true
                         )
@@ -164,17 +167,17 @@ internal fun AboutOverviewSummaryCard(
             ) {
                 InfinityPillBadge(
                     text = "${uiState.allGamesCount} Games • $populatedConsoles Consoles",
-                    accent = InfinityColors.LocalLibraryAccent,
+                    accent = neutralAccent,
                     compact = true
                 )
                 InfinityPillBadge(
                     text = "${formatPlaytime(totalPlaySeconds)} Played",
-                    accent = InfinityColors.TrophyAmber,
+                    accent = InfinityColors.SteamSteel,
                     compact = true
                 )
                 InfinityPillBadge(
                     text = "${t.batteryPercent}%${if (t.isCharging) " Charging" else ""} • ${if (t.isWifiConnected) "Wi-Fi" else "Offline"}",
-                    accent = InfinityColors.SettingsAccent,
+                    accent = neutralAccent,
                     compact = true
                 )
                 InfinityPillBadge(
@@ -184,8 +187,8 @@ internal fun AboutOverviewSummaryCard(
                     compact = true
                 )
                 InfinityPillBadge(
-                    text = "Password Vault Locked",
-                    accent = InfinityColors.WizardTeal,
+                    text = "AES-256 Vault",
+                    accent = InfinityColors.SteamSteel,
                     compact = true
                 )
             }

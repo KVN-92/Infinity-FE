@@ -75,26 +75,31 @@ class DualScreenCoordinator(
         }
     }
 
-    fun setPageDrawerFocusIndex(index: Int, itemCount: Int = 6) {
-        val safeCount = itemCount.coerceAtLeast(1)
-        val clamped = index.coerceIn(0, safeCount - 1)
+    fun setPageDrawerFocusIndex(index: Int, itemCount: Int = 7, minIndex: Int = 0) {
+        val safeMax = (itemCount.coerceAtLeast(1) - 1).coerceAtLeast(minIndex)
+        val clamped = index.coerceIn(minIndex, safeMax)
         _state.update { current ->
             if (current.pageDrawerFocusIndex == clamped) current
             else current.copy(pageDrawerFocusIndex = clamped)
         }
     }
 
-    fun movePageDrawerFocus(delta: Int, itemCount: Int = 6): com.infinityfe.app.ui.input.ClampedStepOutcome {
-        val safeCount = itemCount.coerceAtLeast(1)
+    fun movePageDrawerFocus(
+        delta: Int,
+        itemCount: Int = 7,
+        minIndex: Int = 0
+    ): com.infinityfe.app.ui.input.ClampedStepOutcome {
+        val safeMax = (itemCount.coerceAtLeast(1) - 1).coerceAtLeast(minIndex)
         var outcome = com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
         _state.update { current ->
-            val step = com.infinityfe.app.ui.input.stepClampedIndex(
-                currentIndex = current.pageDrawerFocusIndex,
-                itemCount = safeCount,
-                delta = delta
-            )
-            outcome = step.outcome
-            if (step.didMove) current.copy(pageDrawerFocusIndex = step.nextIndex) else current
+            val cur = current.pageDrawerFocusIndex.coerceIn(minIndex, safeMax)
+            val next = (cur + delta).coerceIn(minIndex, safeMax)
+            outcome = if (next != cur) {
+                com.infinityfe.app.ui.input.ClampedStepOutcome.MOVED
+            } else {
+                com.infinityfe.app.ui.input.ClampedStepOutcome.AT_BOUNDARY
+            }
+            if (next != cur) current.copy(pageDrawerFocusIndex = next) else current
         }
         return outcome
     }
@@ -849,43 +854,26 @@ class DualScreenCoordinator(
                     activeTextEditId = null
                 )
             } else {
-                val updatedCatMem = if (current.settingsDetailFocused && current.selectedSettingsSubcategory == null) {
-                    val prevCat = current.selectedSettingsCategory ?: current.focusedSettingsCategory
-                    current.rememberedDetailIndexByCategory + (prevCat to current.focusedSettingsItemIndex)
+                val activeSub = current.selectedSettingsSubcategory
+                val updatedSubMem = if (current.settingsDetailFocused && activeSub != null) {
+                    current.rememberedDetailIndexBySubcategory + (activeSub to current.focusedSettingsItemIndex)
                 } else {
-                    current.rememberedDetailIndexByCategory
+                    current.rememberedDetailIndexBySubcategory
                 }
-                val targetCount = category.subcategories.size
-                if (targetCount == 1) {
-                    val soleSub = category.subcategories.first()
-                    val restoredSubIdx = current.rememberedDetailIndexBySubcategory[soleSub] ?: 0
-                    current.copy(
-                        selectedSettingsCategory = category,
-                        selectedSettingsSubcategory = soleSub,
-                        focusedSettingsCategory = category,
-                        rememberedDetailIndexByCategory = updatedCatMem,
-                        settingsDetailFocused = true,
-                        focusedSettingsItemIndex = restoredSubIdx,
-                        focusedSettingsItemMeta = null,
-                        settingsGridPositions = null,
-                        activeTextEditId = null
-                    )
-                } else {
-                    val rawIdx = updatedCatMem[category] ?: 0
-                    val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
-                    current.copy(
-                        selectedSettingsCategory = category,
-                        selectedSettingsSubcategory = null,
-                        focusedSettingsCategory = category,
-                        rememberedDetailIndexByCategory = updatedCatMem,
-                        settingsDetailFocused = true,
-                        settingsDetailItemCount = targetCount,
-                        focusedSettingsItemIndex = restoredIdx,
-                        focusedSettingsItemMeta = null,
-                        settingsGridPositions = null,
-                        activeTextEditId = null
-                    )
-                }
+                val primarySub = category.primarySubcategory
+                val restoredSubIdx = updatedSubMem[primarySub] ?: 0
+                current.copy(
+                    selectedSettingsCategory = category,
+                    selectedSettingsSubcategory = primarySub,
+                    isKidsStatsPageOpen = false,
+                    focusedSettingsCategory = category,
+                    rememberedDetailIndexBySubcategory = updatedSubMem,
+                    settingsDetailFocused = true,
+                    focusedSettingsItemIndex = restoredSubIdx,
+                    focusedSettingsItemMeta = null,
+                    settingsGridPositions = null,
+                    activeTextEditId = null
+                )
             }
         }
     }
@@ -896,9 +884,23 @@ class DualScreenCoordinator(
                 val activeSub = current.selectedSettingsSubcategory
                 if (activeSub != null) {
                     val parent = SettingsCategory.parentOf(activeSub)
-                    val targetCount = parent.subcategories.size
                     val updatedSubMem = current.rememberedDetailIndexBySubcategory + (activeSub to current.focusedSettingsItemIndex)
-                    if (targetCount <= 1) {
+                    if (activeSub != parent.primarySubcategory) {
+                        val primarySub = parent.primarySubcategory
+                        val restoredIdx = updatedSubMem[primarySub] ?: 0
+                        current.copy(
+                            selectedSettingsCategory = parent,
+                            selectedSettingsSubcategory = primarySub,
+                            isKidsStatsPageOpen = false,
+                            focusedSettingsCategory = parent,
+                            rememberedDetailIndexBySubcategory = updatedSubMem,
+                            settingsDetailFocused = true,
+                            focusedSettingsItemIndex = restoredIdx,
+                            focusedSettingsItemMeta = null,
+                            settingsGridPositions = null,
+                            activeTextEditId = null
+                        )
+                    } else {
                         current.copy(
                             selectedSettingsCategory = null,
                             selectedSettingsSubcategory = null,
@@ -907,22 +909,6 @@ class DualScreenCoordinator(
                             settingsDetailFocused = false,
                             settingsDetailItemCount = 0,
                             focusedSettingsItemIndex = 0,
-                            focusedSettingsItemMeta = null,
-                            settingsGridPositions = null,
-                            activeTextEditId = null
-                        )
-                    } else {
-                        val fallbackSubIdx = parent.subcategories.indexOf(activeSub).coerceAtLeast(0)
-                        val rawIdx = current.rememberedDetailIndexByCategory[parent] ?: fallbackSubIdx
-                        val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
-                        current.copy(
-                            selectedSettingsCategory = parent,
-                            selectedSettingsSubcategory = null,
-                            focusedSettingsCategory = parent,
-                            rememberedDetailIndexBySubcategory = updatedSubMem,
-                            settingsDetailFocused = true,
-                            settingsDetailItemCount = targetCount,
-                            focusedSettingsItemIndex = restoredIdx,
                             focusedSettingsItemMeta = null,
                             settingsGridPositions = null,
                             activeTextEditId = null
@@ -937,15 +923,19 @@ class DualScreenCoordinator(
                 }
             } else {
                 val parent = SettingsCategory.parentOf(subcategory)
-                val openedSubIdx = parent.subcategories.indexOf(subcategory).coerceAtLeast(0)
-                val updatedCatMem = current.rememberedDetailIndexByCategory + (parent to openedSubIdx)
-                val restoredIdx = current.rememberedDetailIndexBySubcategory[subcategory] ?: 0
+                val prevSub = current.selectedSettingsSubcategory
+                val updatedSubMem = if (current.settingsDetailFocused && prevSub != null) {
+                    current.rememberedDetailIndexBySubcategory + (prevSub to current.focusedSettingsItemIndex)
+                } else {
+                    current.rememberedDetailIndexBySubcategory
+                }
+                val restoredIdx = updatedSubMem[subcategory] ?: 0
                 current.copy(
                     selectedSettingsCategory = parent,
                     selectedSettingsSubcategory = subcategory,
                     isKidsStatsPageOpen = false,
                     focusedSettingsCategory = parent,
-                    rememberedDetailIndexByCategory = updatedCatMem,
+                    rememberedDetailIndexBySubcategory = updatedSubMem,
                     settingsDetailFocused = true,
                     focusedSettingsItemIndex = restoredIdx,
                     focusedSettingsItemMeta = null,
@@ -1118,97 +1108,47 @@ class DualScreenCoordinator(
         val categories = SettingsCategory.entries
         _state.update { current ->
             val currentCat = current.selectedSettingsCategory ?: current.focusedSettingsCategory
-            val updatedCatMem = if (current.settingsDetailFocused && current.selectedSettingsSubcategory == null) {
-                current.rememberedDetailIndexByCategory + (currentCat to current.focusedSettingsItemIndex)
+            val activeSub = current.selectedSettingsSubcategory
+            val updatedSubMem = if (current.settingsDetailFocused && activeSub != null) {
+                current.rememberedDetailIndexBySubcategory + (activeSub to current.focusedSettingsItemIndex)
             } else {
-                current.rememberedDetailIndexByCategory
+                current.rememberedDetailIndexBySubcategory
             }
             val idx = categories.indexOf(currentCat).coerceAtLeast(0)
             val next = categories[(idx + delta).mod(categories.size)]
-            val targetCount = next.subcategories.size
-            if (targetCount == 1) {
-                val soleSub = next.subcategories.first()
-                val restoredSubIdx = current.rememberedDetailIndexBySubcategory[soleSub] ?: 0
-                current.copy(
-                    selectedSettingsCategory = next,
-                    focusedSettingsCategory = next,
-                    selectedSettingsSubcategory = soleSub,
-                    rememberedDetailIndexByCategory = updatedCatMem,
-                    settingsDetailFocused = true,
-                    focusedSettingsItemIndex = restoredSubIdx,
-                    focusedSettingsItemMeta = null,
-                    settingsGridPositions = null,
-                    activeTextEditId = null
-                )
-            } else {
-                val rawIdx = updatedCatMem[next] ?: 0
-                val restoredIdx = if (targetCount > 0) rawIdx.coerceIn(0, targetCount - 1) else 0
-                current.copy(
-                    selectedSettingsCategory = next,
-                    focusedSettingsCategory = next,
-                    selectedSettingsSubcategory = null,
-                    rememberedDetailIndexByCategory = updatedCatMem,
-                    settingsDetailFocused = true,
-                    settingsDetailItemCount = targetCount,
-                    focusedSettingsItemIndex = restoredIdx,
-                    focusedSettingsItemMeta = null,
-                    settingsGridPositions = null,
-                    activeTextEditId = null
-                )
-            }
+            val primarySub = next.primarySubcategory
+            val restoredSubIdx = updatedSubMem[primarySub] ?: 0
+            current.copy(
+                selectedSettingsCategory = next,
+                focusedSettingsCategory = next,
+                selectedSettingsSubcategory = primarySub,
+                isKidsStatsPageOpen = false,
+                rememberedDetailIndexBySubcategory = updatedSubMem,
+                settingsDetailFocused = true,
+                focusedSettingsItemIndex = restoredSubIdx,
+                focusedSettingsItemMeta = null,
+                settingsGridPositions = null,
+                activeTextEditId = null
+            )
         }
     }
 
     fun enterSettingsDetailFocus() {
         _state.update { current ->
-            val activeSub = current.selectedSettingsSubcategory
-            if (activeSub != null) {
-                val parent = SettingsCategory.parentOf(activeSub)
-                val restoredIdx = current.rememberedDetailIndexBySubcategory[activeSub] ?: 0
-                current.copy(
-                    selectedSettingsCategory = parent,
-                    selectedSettingsSubcategory = activeSub,
-                    focusedSettingsCategory = parent,
-                    settingsDetailFocused = true,
-                    focusedSettingsItemIndex = restoredIdx,
-                    activeTextEditId = null
-                )
-            } else {
-                val category = current.selectedSettingsCategory ?: current.focusedSettingsCategory
-                val targetCount = category.subcategories.size
-                if (targetCount == 1) {
-                    val soleSub = category.subcategories.first()
-                    val restoredSubIdx = current.rememberedDetailIndexBySubcategory[soleSub] ?: 0
-                    current.copy(
-                        selectedSettingsCategory = category,
-                        selectedSettingsSubcategory = soleSub,
-                        focusedSettingsCategory = category,
-                        settingsDetailFocused = true,
-                        focusedSettingsItemIndex = restoredSubIdx,
-                        focusedSettingsItemMeta = null,
-                        settingsGridPositions = null,
-                        activeTextEditId = null
-                    )
-                } else {
-                    val rawIdx = current.rememberedDetailIndexByCategory[category] ?: 0
-                    val restoredIdx = if (targetCount > 0) {
-                        rawIdx.coerceIn(0, targetCount - 1)
-                    } else {
-                        rawIdx.coerceAtLeast(0)
-                    }
-                    current.copy(
-                        selectedSettingsCategory = category,
-                        selectedSettingsSubcategory = null,
-                        focusedSettingsCategory = category,
-                        settingsDetailFocused = true,
-                        settingsDetailItemCount = targetCount,
-                        focusedSettingsItemIndex = restoredIdx,
-                        focusedSettingsItemMeta = null,
-                        settingsGridPositions = null,
-                        activeTextEditId = null
-                    )
-                }
-            }
+            val category = current.selectedSettingsCategory ?: current.focusedSettingsCategory
+            val targetSub = current.selectedSettingsSubcategory ?: category.primarySubcategory
+            val parent = SettingsCategory.parentOf(targetSub)
+            val restoredIdx = current.rememberedDetailIndexBySubcategory[targetSub] ?: 0
+            current.copy(
+                selectedSettingsCategory = parent,
+                selectedSettingsSubcategory = targetSub,
+                focusedSettingsCategory = parent,
+                settingsDetailFocused = true,
+                focusedSettingsItemIndex = restoredIdx,
+                focusedSettingsItemMeta = null,
+                settingsGridPositions = null,
+                activeTextEditId = null
+            )
         }
     }
 
@@ -1219,16 +1159,18 @@ class DualScreenCoordinator(
     fun exitSettingsDetailFocus() {
         _state.update { current ->
             val category = current.selectedSettingsCategory ?: current.focusedSettingsCategory
-            val updatedCatMem = if (current.selectedSettingsSubcategory == null && current.settingsDetailFocused) {
-                current.rememberedDetailIndexByCategory + (category to current.focusedSettingsItemIndex)
+            val activeSub = current.selectedSettingsSubcategory
+            val updatedSubMem = if (activeSub != null && current.settingsDetailFocused) {
+                current.rememberedDetailIndexBySubcategory + (activeSub to current.focusedSettingsItemIndex)
             } else {
-                current.rememberedDetailIndexByCategory
+                current.rememberedDetailIndexBySubcategory
             }
             current.copy(
                 selectedSettingsCategory = null,
                 selectedSettingsSubcategory = null,
+                isKidsStatsPageOpen = false,
                 focusedSettingsCategory = category,
-                rememberedDetailIndexByCategory = updatedCatMem,
+                rememberedDetailIndexBySubcategory = updatedSubMem,
                 settingsDetailFocused = false,
                 settingsDetailItemCount = 0,
                 focusedSettingsItemIndex = 0,
@@ -1521,42 +1463,27 @@ class DualScreenCoordinator(
                 true
             }
             current.selectedSettingsSubcategory != null -> {
-                _state.update {
-                    val savedSub = it.selectedSettingsSubcategory!!
-                    val parent = SettingsCategory.parentOf(savedSub)
-                    val targetCount = parent.subcategories.size
-                    val savedSubIdx = it.focusedSettingsItemIndex
-                    val updatedSubMem = it.rememberedDetailIndexBySubcategory + (savedSub to savedSubIdx)
-                    if (targetCount <= 1) {
-                        it.copy(
-                            selectedSettingsCategory = null,
-                            focusedSettingsCategory = parent,
-                            selectedSettingsSubcategory = null,
-                            rememberedDetailIndexBySubcategory = updatedSubMem,
-                            settingsDetailFocused = false,
-                            settingsDetailItemCount = 0,
-                            focusedSettingsItemIndex = 0,
-                            focusedSettingsItemMeta = null,
-                            settingsGridPositions = null,
-                            activeTextEditId = null
-                        )
-                    } else {
-                        val fallbackSubIdx = parent.subcategories.indexOf(savedSub).coerceAtLeast(0)
-                        val rawCatIdx = it.rememberedDetailIndexByCategory[parent] ?: fallbackSubIdx
-                        val restoredCatIdx = if (targetCount > 0) rawCatIdx.coerceIn(0, targetCount - 1) else 0
+                val savedSub = current.selectedSettingsSubcategory
+                val parent = SettingsCategory.parentOf(savedSub)
+                if (savedSub != parent.primarySubcategory) {
+                    _state.update {
+                        val updatedSubMem = it.rememberedDetailIndexBySubcategory + (savedSub to it.focusedSettingsItemIndex)
+                        val primarySub = parent.primarySubcategory
+                        val restoredIdx = updatedSubMem[primarySub] ?: 0
                         it.copy(
                             selectedSettingsCategory = parent,
                             focusedSettingsCategory = parent,
-                            selectedSettingsSubcategory = null,
+                            selectedSettingsSubcategory = primarySub,
                             rememberedDetailIndexBySubcategory = updatedSubMem,
                             settingsDetailFocused = true,
-                            settingsDetailItemCount = targetCount,
-                            focusedSettingsItemIndex = restoredCatIdx,
+                            focusedSettingsItemIndex = restoredIdx,
                             focusedSettingsItemMeta = null,
                             settingsGridPositions = null,
                             activeTextEditId = null
                         )
                     }
+                } else {
+                    exitSettingsDetailFocus()
                 }
                 true
             }
@@ -2013,6 +1940,10 @@ class DualScreenCoordinator(
                 isBottomDockEditMode = false,
                 favoriteHoldOverlay = null,
                 isCompanionBlackout = false,
+                isManualCompanionBlackoutActive = false,
+                quickCollectionPickerGameId = null,
+                rommOptionsRomId = null,
+                isHiddenGamesModalOpen = false,
                 secondarySuppressedForSession = false,
                 userDismissedSecondary = false,
                 secondaryHiddenForBackground = false,
@@ -2023,6 +1954,42 @@ class DualScreenCoordinator(
                     editingPlatformId = null,
                     editingOnlineService = null
                 )
+            )
+        }
+    }
+
+    /**
+     * Restores Display 1 (Companion screen) on a Home button press while keeping Display 0
+     * (Top screen) completely untouched—preserving the active page, console, game selection,
+     * and any open Top-screen modals/overlays.
+     */
+    fun onHomeRestoreCompanionOnly() {
+        _state.update {
+            val closeBottomDrawer = it.isAppDrawerOpen && !it.appDrawerOnPrimaryTop
+            it.copy(
+                activeTextEditId = if (closeBottomDrawer && it.activeTextEditId == "app_drawer_search") {
+                    null
+                } else {
+                    it.activeTextEditId
+                },
+                textEditCloseNonce = if (closeBottomDrawer && it.activeTextEditId == "app_drawer_search") {
+                    it.textEditCloseNonce + 1
+                } else {
+                    it.textEditCloseNonce
+                },
+                isAppDrawerOpen = if (closeBottomDrawer) false else it.isAppDrawerOpen,
+                appDrawerActionMenuPackage = if (!it.appDrawerOnPrimaryTop) null else it.appDrawerActionMenuPackage,
+                appDrawerActionMenuSlotIndex = if (!it.appDrawerOnPrimaryTop) null else it.appDrawerActionMenuSlotIndex,
+                appDrawerAssigningDockSlot = if (closeBottomDrawer) null else it.appDrawerAssigningDockSlot,
+                isBottomDockEditMode = false,
+                isCompanionBlackout = false,
+                isManualCompanionBlackoutActive = false,
+                secondarySuppressedForSession = false,
+                userDismissedSecondary = false,
+                secondaryHiddenForBackground = false,
+                secondaryExternalActivityOpen = false,
+                externalLaunchGraceUntilElapsedMs = 0L,
+                reopenSecondaryNonce = it.reopenSecondaryNonce + 1
             )
         }
     }
@@ -2653,12 +2620,74 @@ class DualScreenCoordinator(
         if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
     }
 
-    fun setLaunchCommandInspection(inspection: com.infinityfe.app.emulator.LaunchCommandInspection?) {
-        _state.update { it.copy(launchCommandInspection = inspection) }
+    fun setStandaloneZipExtractProgress(percent: Int?) {
+        val clamped = percent?.coerceIn(0, 100)
+        if (_state.value.standaloneZipExtractProgressPercent != clamped) {
+            _state.update { it.copy(standaloneZipExtractProgressPercent = clamped) }
+        }
     }
 
-    fun setRouletteModalState(state: RouletteModalState?) {
-        _state.update { it.copy(rouletteModalState = state) }
+    fun setQuickCollectionPickerGameId(gameId: Long?) {
+        _state.update { current ->
+            current.copy(
+                quickCollectionPickerGameId = gameId,
+                activeOverlayModalKey = when {
+                    gameId != null -> "quick_collection_picker"
+                    current.activeOverlayModalKey == "quick_collection_picker" -> null
+                    else -> current.activeOverlayModalKey
+                },
+                activePageOptionsMenu = if (gameId != null) null else current.activePageOptionsMenu
+            )
+        }
+    }
+
+    fun setRommOptionsRomId(romId: Int?) {
+        _state.update { current ->
+            current.copy(
+                rommOptionsRomId = romId,
+                rommOptionsFocusIndex = 0,
+                activeOverlayModalKey = when {
+                    romId != null -> "romm_game_options"
+                    current.activeOverlayModalKey == "romm_game_options" -> null
+                    else -> current.activeOverlayModalKey
+                }
+            )
+        }
+    }
+
+    fun moveRommOptionsFocus(delta: Int, itemCount: Int) {
+        val safeCount = itemCount.coerceAtLeast(1)
+        var hitBoundary = false
+        _state.update { current ->
+            val cur = current.rommOptionsFocusIndex.coerceIn(0, safeCount - 1)
+            val next = (cur + delta).coerceIn(0, safeCount - 1)
+            if (next == cur) {
+                hitBoundary = true
+                current
+            } else {
+                current.copy(rommOptionsFocusIndex = next)
+            }
+        }
+        if (hitBoundary) com.infinityfe.app.ui.input.ControllerFeedback.markBoundaryBump()
+    }
+
+    fun setHiddenGamesModalOpen(open: Boolean) {
+        _state.update { current ->
+            current.copy(
+                isHiddenGamesModalOpen = open,
+                activeOverlayModalKey = when {
+                    open -> "hidden_games_modal"
+                    current.activeOverlayModalKey == "hidden_games_modal" -> null
+                    else -> current.activeOverlayModalKey
+                }
+            )
+        }
+    }
+
+    fun setDownloadCompletionToastMessage(message: String?) {
+        if (_state.value.downloadCompletionToastMessage != message) {
+            _state.update { it.copy(downloadCompletionToastMessage = message) }
+        }
     }
 
     fun setPinModalRequest(request: ParentalPinModalRequest?) {
@@ -2671,9 +2700,13 @@ class DualScreenCoordinator(
         }
     }
 
-    fun setSessionBreakReminderVisible(visible: Boolean) {
-        if (_state.value.sessionBreakReminderVisible != visible) {
-            _state.update { it.copy(sessionBreakReminderVisible = visible) }
+    fun toggleManualCompanionBlackout() {
+        _state.update { it.copy(isManualCompanionBlackoutActive = !it.isManualCompanionBlackoutActive) }
+    }
+
+    fun setManualCompanionBlackout(active: Boolean) {
+        if (_state.value.isManualCompanionBlackoutActive != active) {
+            _state.update { it.copy(isManualCompanionBlackoutActive = active) }
         }
     }
 

@@ -106,8 +106,8 @@ import com.infinityfe.app.ui.viewmodel.attachGameReferenceImageFromUri
 import com.infinityfe.app.ui.viewmodel.cleanMissingRomsFromAudit
 import com.infinityfe.app.ui.viewmodel.clearCustomMusicFolder
 import com.infinityfe.app.ui.viewmodel.clearRommBatchSelection
+import com.infinityfe.app.ui.viewmodel.clearWalkthroughGuide
 import com.infinityfe.app.ui.viewmodel.cycleFilterCompletionStatus
-import com.infinityfe.app.ui.viewmodel.dismissSessionBreakReminder
 import com.infinityfe.app.ui.viewmodel.enqueueSelectedRommBatchDownloads
 import com.infinityfe.app.ui.viewmodel.exportEsdeGamelistsNow
 import com.infinityfe.app.ui.viewmodel.importRommFavoritesAndCollections
@@ -116,10 +116,10 @@ import com.infinityfe.app.ui.viewmodel.openChildBatchAllowlistModal
 import com.infinityfe.app.ui.viewmodel.openChildModeHandoffSheet
 import com.infinityfe.app.ui.viewmodel.openLibraryStatsModal
 import com.infinityfe.app.ui.viewmodel.openMatchedRaGameInAchievementsTab
-import com.infinityfe.app.ui.viewmodel.openSurpriseMeRoulette
 import com.infinityfe.app.ui.viewmodel.openThorShortcutMap
 import com.infinityfe.app.ui.viewmodel.purgeOrphanedArtworkFromAudit
 import com.infinityfe.app.ui.viewmodel.refreshBiosReadinessNow
+import com.infinityfe.app.ui.viewmodel.removeSaveVaultFolder
 import com.infinityfe.app.ui.viewmodel.requestChangeParentPinModal
 import com.infinityfe.app.ui.viewmodel.requestParentPinToExitChildMode
 import com.infinityfe.app.ui.viewmodel.resetChildProfileActivityStats
@@ -136,9 +136,8 @@ import com.infinityfe.app.ui.viewmodel.setHomeMusicSource
 import com.infinityfe.app.ui.viewmodel.setInGameCompanionTabIndex
 import com.infinityfe.app.ui.viewmodel.setKidShelfTab
 import com.infinityfe.app.ui.viewmodel.setLaunchZoomAnimationEnabled
-import com.infinityfe.app.ui.viewmodel.setNightModeDimEnabled
 import com.infinityfe.app.ui.viewmodel.setSaveVaultFoldersCsv
-import com.infinityfe.app.ui.viewmodel.setSessionBreakTimerMinutes
+import com.infinityfe.app.ui.viewmodel.setWalkthroughGuideFromUri
 import com.infinityfe.app.ui.viewmodel.spinKidMysteryGame
 import com.infinityfe.app.ui.viewmodel.stepChildSettingsTabClamped
 import com.infinityfe.app.ui.viewmodel.stepKidShelfTabClamped
@@ -149,6 +148,8 @@ import com.infinityfe.app.ui.viewmodel.stepKidsStatsTabClamped
 import com.infinityfe.app.ui.viewmodel.toggleKidBrowseMode
 import com.infinityfe.app.ui.viewmodel.toggleRommBatchSelection
 import com.infinityfe.app.ui.viewmodel.updateChildProfileConfig
+import com.infinityfe.app.ui.viewmodel.updateWalkthroughGuideScroll
+import com.infinityfe.app.ui.viewmodel.resolveActivePageOptionsMenuKind
 
 data class ActivityCallbacks(
     val onPickRomRootTree: () -> Unit,
@@ -161,7 +162,6 @@ data class ActivityCallbacks(
     val onPickCustomArtwork: (Long, String) -> Unit,
     val onRequestDefaultHomeRole: () -> Unit,
     val onRequestAllFilesAccess: () -> Unit,
-    val onRequestOverlayPermission: () -> Unit,
     val onRequestUsageStatsPermission: () -> Unit,
     val onRequestNotificationPermission: () -> Unit,
     val onRequestUnrestrictedBattery: () -> Unit,
@@ -171,6 +171,7 @@ data class ActivityCallbacks(
     val onPickCustomMusicFolder: () -> Unit = {},
     val onExportSaveVaultZip: () -> Unit = {},
     val onRestoreSaveVaultZip: () -> Unit = {},
+    val onPickSaveVaultFolder: () -> Unit = {},
     val onExportKidsStatsExcel: () -> Unit = {}
 )
 
@@ -279,6 +280,7 @@ fun TopRoleContent(
                     onSearchRommRoms = viewModel::searchRommRoms,
                     onSelectRommCollection = viewModel::selectRommCollection,
                     onDownloadRommRom = viewModel::downloadRommRom,
+                    onOpenRommGameOptions = { rom -> viewModel.openRommGameOptions(rom.id) },
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
                     onSelectRommBrandFilter = viewModel::setRommBrandFilter,
@@ -317,7 +319,6 @@ fun TopRoleContent(
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
                     onTouchInput = viewModel::onTouchInput,
                     onOpenAzQuickJump = viewModel::openAzQuickJump,
-                    onOpenSurpriseMe = { viewModel.openSurpriseMeRoulette() },
                     onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
                     onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                     onSelectKidShelfTab = viewModel::setKidShelfTab,
@@ -326,6 +327,10 @@ fun TopRoleContent(
                     onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
                     onSelectKidAppIndex = viewModel::selectKidAppIndex,
                     onLaunchKidAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
+                    onOpenShortcutMap = viewModel::openThorShortcutMap,
+                    onOpenPageActions = {
+                        viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -421,6 +426,7 @@ fun BottomRoleContent(
                 onExecuteAppQuickAction = viewModel::executeAppQuickAction,
                 onSelectSection = viewModel::selectSection,
                 onOpenConsole = viewModel::openConsole,
+                onSelectGame = viewModel::selectGame,
                 onLaunchGame = viewModel::launchGame,
                 onToggleFavorite = viewModel::toggleFavorite,
                 onOpenDetails = viewModel::openDetails,
@@ -435,7 +441,11 @@ fun BottomRoleContent(
                 onTouchInput = {},
                 onSelectCompanionTab = viewModel::setInGameCompanionTabIndex,
                 onAttachReferenceImage = viewModel::attachGameReferenceImageFromUri,
-                onDismissBreakReminder = viewModel::dismissSessionBreakReminder,
+                onPickWalkthroughGuide = viewModel::setWalkthroughGuideFromUri,
+                onClearWalkthroughGuide = viewModel::clearWalkthroughGuide,
+                onUpdateWalkthroughScroll = viewModel::updateWalkthroughGuideScroll,
+                onToggleManualBlackout = viewModel::toggleManualCompanionBlackout,
+                onWakeManualBlackout = viewModel::wakeManualCompanionBlackout,
                 onSetOverviewShowStats = viewModel::setCompanionOverviewShowStats,
                 onOpenLibraryStatsModal = viewModel::openLibraryStatsModal,
                 onResumeLastGame = viewModel::resumeLastPlayedGame,
@@ -569,6 +579,7 @@ fun SingleScreenRootHost(
                     onSearchRommRoms = viewModel::searchRommRoms,
                     onSelectRommCollection = viewModel::selectRommCollection,
                     onDownloadRommRom = viewModel::downloadRommRom,
+                    onOpenRommGameOptions = { rom -> viewModel.openRommGameOptions(rom.id) },
                     onLaunchLocalGameById = viewModel::launchLocalGameById,
                     onSelectConsoleBrandFilter = viewModel::setConsoleBrandFilter,
                     onSelectRommBrandFilter = viewModel::setRommBrandFilter,
@@ -607,7 +618,6 @@ fun SingleScreenRootHost(
                     onSetActiveOverlayModal = viewModel::setActiveOverlayModal,
                     onTouchInput = viewModel::onTouchInput,
                     onOpenAzQuickJump = viewModel::openAzQuickJump,
-                    onOpenSurpriseMe = { viewModel.openSurpriseMeRoulette() },
                     onCycleCompletionStatusFilter = viewModel::cycleFilterCompletionStatus,
                     onRequestParentUnlockPin = viewModel::requestParentPinToExitChildMode,
                     onSelectKidShelfTab = viewModel::setKidShelfTab,
@@ -616,6 +626,10 @@ fun SingleScreenRootHost(
                     onSpinKidMysteryGame = viewModel::spinKidMysteryGame,
                     onSelectKidAppIndex = viewModel::selectKidAppIndex,
                     onLaunchKidAndroidApp = { app -> viewModel.launchAndroidAppSmart(app.packageName) },
+                    onOpenShortcutMap = viewModel::openThorShortcutMap,
+                    onOpenPageActions = {
+                        viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
 
@@ -1161,7 +1175,10 @@ fun SharedRaNavigatorContent(
         onUpdateGridColumns = viewModel::setRaGridColumns,
         onBeginTextEdit = viewModel::beginTextEdit,
         onEndTextEdit = viewModel::endTextEdit,
-        onTouchInput = viewModel::onTouchInput
+        onTouchInput = viewModel::onTouchInput,
+        onOpenPageActions = {
+            viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
+        }
     )
 }
 
@@ -1199,7 +1216,10 @@ fun SharedDownloadsNavigatorContent(
         onPauseDownload = viewModel::pauseDownload,
         onResumeDownload = viewModel::resumeDownload,
         onSelectScrapeItem = viewModel::selectScrapeItem,
-        onRemoveScrapeItem = viewModel::removeScrapeItem
+        onRemoveScrapeItem = viewModel::removeScrapeItem,
+        onOpenPageActions = {
+            viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(uiState))
+        }
     )
 }
 
@@ -1238,10 +1258,12 @@ fun rememberSettingsActions(
             onClearMediaRoot = viewModel::clearMediaRoot,
             onPickPlatformFolder = callbacks.onPickPlatformFolder,
             onClearPlatformFolder = viewModel::clearPlatformCustomFolder,
-            onSetUseSortedConsolesFolder = viewModel::setUseSortedConsolesFolder,
+            onSetHideRegionClones = viewModel::setHideRegionClones,
+            onSetPreferredRegionOrder = viewModel::setPreferredRegionOrder,
+            onSetAutoScrapeAfterScan = viewModel::setAutoScrapeAfterScan,
+            onOpenHiddenGamesModal = viewModel::openHiddenGamesModal,
             onRequestDefaultHomeRole = callbacks.onRequestDefaultHomeRole,
             onRequestAllFilesAccess = callbacks.onRequestAllFilesAccess,
-            onRequestOverlayPermission = callbacks.onRequestOverlayPermission,
             onRequestUsageStatsPermission = callbacks.onRequestUsageStatsPermission,
             onRequestNotificationPermission = callbacks.onRequestNotificationPermission,
             onRequestUnrestrictedBattery = callbacks.onRequestUnrestrictedBattery,
@@ -1263,14 +1285,12 @@ fun rememberSettingsActions(
             onSetBottomDockEnabled = viewModel::setBottomDockEnabled,
             onSetAutoHideBottomDock = viewModel::setAutoHideBottomDock,
             onSetBottomDockSlotCount = viewModel::setBottomDockSlotCount,
-            onSetPreferredSecondaryDisplayId = viewModel::setPreferredSecondaryDisplayId,
             onReopenSecondaryScreen = viewModel::requestReopenSecondaryScreen,
+            onResetSecondaryDisplayDetection = viewModel::resetSecondaryDisplayDetection,
             onSetCompanionEnabled = viewModel::setCompanionEnabled,
             onSetAutoYieldDualScreenEmulators = viewModel::setAutoYieldDualScreenEmulators,
             onSetConfirmGameSwitch = viewModel::setConfirmGameSwitch,
-            onSetCompanionDimOled = viewModel::setCompanionDimOled,
             onSetCompanionTelemetryBarEnabled = viewModel::setCompanionTelemetryBarEnabled,
-            onSetCompanionTelemetryMetricEnabled = viewModel::setCompanionTelemetryMetricEnabled,
             onSetAutoImportLocalMedia = viewModel::setAutoImportLocalMedia,
             onSaveScraperCredentials = viewModel::saveScraperCredentials,
             onTestAndSaveSteamGridDb = viewModel::testAndSaveSteamGridDb,
@@ -1295,6 +1315,7 @@ fun rememberSettingsActions(
             onSetSwapConfirmBackButtons = viewModel::setSwapConfirmBackButtons,
             onSetHapticFeedbackEnabled = viewModel::setHapticFeedbackEnabled,
             onSetHapticVibrationStrength = viewModel::setHapticVibrationStrength,
+            onSetUiSoundProfile = viewModel::setUiSoundProfile,
             onSetUiSoundVolume = viewModel::setUiSoundVolume,
             onSetMusicVolume = viewModel::setMusicVolume,
             onSetHomeMusicEnabled = viewModel::setHomeMusicEnabled,
@@ -1306,9 +1327,13 @@ fun rememberSettingsActions(
             onConnectRomm = viewModel::connectRomm,
             onDisconnectRomm = viewModel::disconnectRomm,
             onSetRommAutoScrapeAfterDownload = viewModel::setRommAutoScrapeAfterDownload,
+            onSetGlobalSearchIncludeRomm = viewModel::setGlobalSearchIncludeRomm,
+            onSetPauseDownloadsDuringGameplay = viewModel::setPauseDownloadsDuringGameplay,
+            onOpenRommPage = { viewModel.selectSection(FrontendSection.ROMM_SERVER) },
             onLoginRa = viewModel::loginRetroAchievements,
             onLogoutRa = viewModel::logoutRetroAchievements,
             onRefreshRa = viewModel::refreshRetroAchievements,
+            onOpenRaPage = { viewModel.selectSection(FrontendSection.RETRO_ACHIEVEMENTS) },
             onRetryDownload = viewModel::retryDownload,
             onClearFinishedDownloads = viewModel::clearFinishedDownloads,
             onClearScrapeHistory = viewModel::clearScrapeHistory,
@@ -1339,6 +1364,8 @@ fun rememberSettingsActions(
             onExportSaveVaultZip = callbacks.onExportSaveVaultZip,
             onRestoreSaveVaultZip = callbacks.onRestoreSaveVaultZip,
             onSetSaveVaultFoldersCsv = viewModel::setSaveVaultFoldersCsv,
+            onPickSaveVaultFolder = callbacks.onPickSaveVaultFolder,
+            onRemoveSaveVaultFolder = viewModel::removeSaveVaultFolder,
             onRefreshBiosReadiness = viewModel::refreshBiosReadinessNow,
             onOpenChildModeHandoff = viewModel::openChildModeHandoffSheet,
             onOpenChangeParentPin = viewModel::requestChangeParentPinModal,
@@ -1367,10 +1394,11 @@ fun rememberSettingsActions(
             onClearCustomMusicFolder = viewModel::clearCustomMusicFolder,
             onSetLaunchZoomAnimationEnabled = viewModel::setLaunchZoomAnimationEnabled,
             onSetAmoledSaverTimeoutMinutes = viewModel::setAmoledSaverTimeoutMinutes,
-            onSetNightModeDimEnabled = viewModel::setNightModeDimEnabled,
-            onSetSessionBreakTimerMinutes = viewModel::setSessionBreakTimerMinutes,
             onOpenThorShortcutMap = viewModel::openThorShortcutMap,
-            onOpenLibraryStatsModal = viewModel::openLibraryStatsModal
+            onOpenLibraryStatsModal = viewModel::openLibraryStatsModal,
+            onOpenPageActions = {
+                viewModel.openPageOptionsMenu(resolveActivePageOptionsMenuKind(viewModel.uiState.value))
+            }
         )
     }
 }

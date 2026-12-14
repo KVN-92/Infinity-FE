@@ -39,11 +39,13 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
-import kotlin.math.roundToInt
 import com.infinityfe.app.R
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.UserInteractionThrottle
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 data class PageThemePalette(
     val primaryArgb: Long,
@@ -55,42 +57,47 @@ data class PageThemePalette(
 }
 
 object InfinityColors {
-    // Modern Luxury Console OLED foundations: rich midnight black with smoked frosted glass & whisper-thin white edges
+    // Clean SteamOS dark matte charcoal-slate foundations (#080A0E to #171D27)
     val OledBlack = Color(0xFF000000)
-    val ObsidianBase = Color(0xFF03050A)
-    val ObsidianContainer = Color(0xFF070B14)
-    val ObsidianElevated = Color(0xFF0E1422)
-    val ObsidianCapsule = Color(0xCC090D17)
-    val HairlineBorder = Color(0x1EFFFFFF)
-    val HairlineTopRim = Color(0x36FFFFFF)
-    val HairlineBottomRim = Color(0x0CFFFFFF)
-    val HairlineBorderFocus = Color(0xFF22D3EE)
+    val ObsidianBase = Color(0xFF080A0E)
+    val ObsidianContainer = Color(0xFF0E1218)
+    val ObsidianElevated = Color(0xFF141922)
+    val ObsidianCapsule = Color(0xDD10141C)
+    val HairlineBorder = Color(0x1AFFFFFF)
+    val HairlineTopRim = Color(0x28FFFFFF)
+    val HairlineBottomRim = Color(0x0DFFFFFF)
+    val HairlineBorderFocus = Color(0xFFF8FAFC)
 
-    // Restrained ambient accent defaults (neutral chrome energized by dynamic cover-art glow)
-    const val HolographicCyanArgb: Long = 0xFF22D3EEL
-    const val HolographicVioletArgb: Long = 0xFFA855F7L
-    val HolographicCyan = Color(HolographicCyanArgb)
-    val HolographicViolet = Color(HolographicVioletArgb)
+    // Crisp neutral SteamOS white focus & restrained slate-ice secondary
+    const val SteamWhiteArgb: Long = 0xFFF8FAFCL
+    const val SteamSlateSecondaryArgb: Long = 0xFFCBD5E1L
+    const val HolographicCyanArgb: Long = SteamWhiteArgb
+    const val HolographicVioletArgb: Long = SteamSlateSecondaryArgb
+    val SteamWhite = Color(SteamWhiteArgb)
+    val SteamSlateSecondary = Color(SteamSlateSecondaryArgb)
+    val HolographicCyan = SteamWhite
+    val HolographicViolet = SteamSlateSecondary
 
-    // Lightly translucent smoked dark glass surfaces (calm neutral charcoal-midnight ink)
-    val GlassSurfaceTop = Color(0xC20C111D)
-    val GlassSurfaceBottom = Color(0xD8060912)
-    val GlassSurfaceFocusedTop = Color(0xDC131B2C)
-    val GlassSurfaceFocusedBottom = Color(0xEA090E1A)
-    val GlassInnerChamberTop = Color(0xB8090D18)
-    val GlassInnerChamberBottom = Color(0xD0050810)
-    val BentoCardTop = Color(0xCC0A0F1A)
-    val BentoCardBottom = Color(0xDF060912)
-    val ModalSurfaceTop = Color(0xEB0B101C)
-    val ModalSurfaceBottom = Color(0xF5050810)
-    val DrawerSheetTop = Color(0xE6090D17)
-    val DrawerSheetBottom = Color(0xF204070E)
-    val ModalScrim = Color(0xB8020408)
-    val TrackGraphite = Color(0xFF182235)
-    val GlassRimHighlight = Color(0x34FFFFFF)
+    // Calm matte dark charcoal-slate card & modal surfaces
+    val GlassSurfaceTop = Color(0xE8121720)
+    val GlassSurfaceBottom = Color(0xF00D1118)
+    val GlassSurfaceFocusedTop = Color(0xF21A212E)
+    val GlassSurfaceFocusedBottom = Color(0xF5131823)
+    val GlassInnerChamberTop = Color(0xDC0E121A)
+    val GlassInnerChamberBottom = Color(0xEA0A0D13)
+    val BentoCardTop = Color(0xE611161F)
+    val BentoCardBottom = Color(0xEE0C1017)
+    val ModalSurfaceTop = Color(0xF5131822)
+    val ModalSurfaceBottom = Color(0xFA0C0F16)
+    val DrawerSheetTop = Color(0xF511161F)
+    val DrawerSheetBottom = Color(0xFA0B0E14)
+    val ModalScrim = Color(0xC4040609)
+    val TrackGraphite = Color(0xFF1D2430)
+    val GlassRimHighlight = Color(0x29FFFFFF)
     val GlassRimShadow = Color(0x0DFFFFFF)
 
-    // Minimalist smoked-glass semantic aliases
+    // Semantic surface aliases
+    val ObsidianSurface = ObsidianContainer
     val SmokedGlassTop = GlassSurfaceTop
     val SmokedGlassBottom = GlassSurfaceBottom
     val SmokedGlassSheetTop = DrawerSheetTop
@@ -99,153 +106,130 @@ object InfinityColors {
     val TopLitGlassEdgeBottom = HairlineBottomRim
     val TopLitRimWhite = HairlineTopRim
 
-    // Theme mode sentinel for Holographic Auto
-    const val AUTO_PER_PAGE_ACCENT_HEX: String = "AUTO"
+    // SteamOS neutral slate, deck-blue highlight & crisp white focus tokens
+    val SteamSteel = Color(0xFF94A3B8)
+    val SteamCoolBlue = Color(0xFF38BDF8)
+    val SteamCardBase = Color(0xFF121720)
+    val SteamCardHover = Color(0xFF1A212E)
+    val FocusRingWhite = SteamWhite
+    val FocusGlowCore = SteamWhite
 
-    // 5-Page Distinct Thematic Palettes (Cyan, RomM Purple, Trophy Gold, Downloads Emerald, Settings Cobalt)
-    const val LocalLibraryAccentArgb: Long = HolographicCyanArgb
-    const val LocalLibrarySecondaryArgb: Long = HolographicVioletArgb
-    val LocalLibraryAccent = HolographicCyan
-    val LocalLibrarySecondary = HolographicViolet
+    // Default theme sentinel mapped cleanly to neutral SteamOS White across all pages
+    const val AUTO_PER_PAGE_ACCENT_HEX: String = "#F8FAFC"
 
-    const val RommAccentArgb: Long = 0xFFA855F7L
-    const val RommSecondaryArgb: Long = 0xFFE879F9L
-    val RommAccent = Color(RommAccentArgb)
+    const val LocalLibraryAccentArgb: Long = SteamWhiteArgb
+    const val LocalLibrarySecondaryArgb: Long = SteamSlateSecondaryArgb
+    val LocalLibraryAccent = SteamWhite
+    val LocalLibrarySecondary = SteamSlateSecondary
+
+    const val RommAccentArgb: Long = SteamWhiteArgb
+    const val RommSecondaryArgb: Long = SteamSlateSecondaryArgb
+    val RommAccent = SteamWhite
     val RommPrimary = RommAccent
-    val RommAccentSecondary = Color(RommSecondaryArgb)
-    val RommSecondary = Color(RommSecondaryArgb)
-    val RommAccentLight = Color(0xFFD8B4FE)
+    val RommAccentSecondary = SteamSlateSecondary
+    val RommSecondary = SteamSlateSecondary
+    val RommAccentLight = Color(0xFFE2E8F0)
 
-    const val RaAccentArgb: Long = 0xFFFBBF24L
-    const val RaSecondaryArgb: Long = 0xFFF59E0BL
-    val RaAccent = Color(RaAccentArgb)
-    val RaGoldPrimary = RaAccent
-    val RaSecondary = Color(RaSecondaryArgb)
-    val TrophyGold = Color(RaAccentArgb)
+    const val RaAccentArgb: Long = SteamWhiteArgb
+    const val RaSecondaryArgb: Long = SteamSlateSecondaryArgb
+    val RaAccent = SteamWhite
+    val RaGoldPrimary = Color(0xFFEAB308)
+    val RaSecondary = SteamSlateSecondary
+    val TrophyGold = Color(0xFFEAB308)
 
-    const val DownloadsAccentArgb: Long = 0xFF10B981L
-    const val DownloadsSecondaryArgb: Long = 0xFF34D399L
-    val DownloadsAccent = Color(DownloadsAccentArgb)
+    const val DownloadsAccentArgb: Long = SteamWhiteArgb
+    const val DownloadsSecondaryArgb: Long = SteamSlateSecondaryArgb
+    val DownloadsAccent = SteamWhite
     val DownloadsPrimary = DownloadsAccent
-    val DownloadsSecondary = Color(DownloadsSecondaryArgb)
+    val DownloadsSecondary = SteamSlateSecondary
 
-    const val SettingsAccentArgb: Long = 0xFF3B82F6L
-    const val SettingsSecondaryArgb: Long = 0xFF38BDF8L
-    val SettingsAccent = Color(SettingsAccentArgb)
+    const val SettingsAccentArgb: Long = SteamWhiteArgb
+    const val SettingsSecondaryArgb: Long = SteamSlateSecondaryArgb
+    val SettingsAccent = SteamWhite
     val SettingsPrimary = SettingsAccent
-    val SettingsSecondary = Color(SettingsSecondaryArgb)
+    val SettingsSecondary = SteamSlateSecondary
 
-    // 5-page spectrum gradient ribbon
     val PrismaticRibbonColors: List<Color> = listOf(
-        LocalLibraryAccent,
-        RommAccent,
-        RaAccent,
-        DownloadsAccent,
-        SettingsAccent
+        SteamWhite,
+        SteamSlateSecondary,
+        Color(0xFF94A3B8),
+        SteamSlateSecondary,
+        SteamWhite
     )
 
-    // Primary fallback accent (Holographic Cyan -> Neon Violet)
-    const val DefaultAccentHex: String = "#22D3EE"
-    const val DefaultAccentArgb: Long = HolographicCyanArgb
-    const val DefaultSecondaryAccentArgb: Long = HolographicVioletArgb
-    val DefaultAccent = HolographicCyan
-    val DefaultSecondaryAccent = HolographicViolet
+    // Primary fallback accent: Crisp SteamOS White (#F8FAFC)
+    const val DefaultAccentHex: String = "#F8FAFC"
+    const val DefaultAccentArgb: Long = SteamWhiteArgb
+    const val DefaultSecondaryAccentArgb: Long = SteamSlateSecondaryArgb
+    val DefaultAccent = SteamWhite
+    val DefaultSecondaryAccent = SteamSlateSecondary
 
-    // Metallic silver highlights for crisp chrome edges
-    val BrushedSilverLight = Color(0xFFE2E8F4)
-    val BrushedSilverMid = Color(0xFF9AA6C4)
-    val BrushedSilverDark = Color(0xFF4F5975)
+    // Metallic silver highlights
+    val BrushedSilverLight = Color(0xFFE2E8F0)
+    val BrushedSilverMid = Color(0xFF94A3B8)
+    val BrushedSilverDark = Color(0xFF475569)
 
     // Calibrated semantic status tokens
     val Success = Color(0xFF10B981)
     val Warning = Color(0xFFF59E0B)
-    val Danger = Color(0xFFF43F5E)
+    val Danger = Color(0xFFEF4444)
     val EnabledGreen = Color(0xFF10B981)
-    val ActiveSelectionPaleYellow = Color(0xFFFDE68A)
+    val ActiveSelectionPaleYellow = Color(0xFFF8FAFC)
 
-    // High-contrast OLED text hierarchy
+    // High-contrast SteamOS text hierarchy
     val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFB4C0DC)
-    val TextMuted = Color(0xFF6E7D9E)
-    val EnabledLabelTint = lerp(TextPrimary, EnabledGreen, 0.36f)
-    val ActiveSelectionLabelTint = lerp(TextPrimary, ActiveSelectionPaleYellow, 0.44f)
+    val TextSecondary = Color(0xFFB6C0D0)
+    val TextMuted = Color(0xFF717D91)
+    val EnabledLabelTint = lerp(TextPrimary, EnabledGreen, 0.30f)
+    val ActiveSelectionLabelTint = TextPrimary
 
-    // Active compatibility aliases mapped to Obsidian & Holographic tokens
     val SurfaceElevated = ObsidianElevated
-    val SurfaceCard = Color(0xFF0A1124)
+    val SurfaceCard = Color(0xFF121720)
     val BorderSubtle = HairlineBorder
-    val NeonCyan = HolographicCyan
+    val NeonCyan = SteamWhite
 
-    fun sectionPalette(section: FrontendSection): PageThemePalette = when (section) {
-        FrontendSection.LOCAL_LIBRARY -> PageThemePalette(
-            primaryArgb = LocalLibraryAccentArgb,
-            secondaryArgb = LocalLibrarySecondaryArgb,
-            label = "Holographic Cyan"
+    fun sectionPalette(@Suppress("UNUSED_PARAMETER") section: FrontendSection): PageThemePalette =
+        PageThemePalette(
+            primaryArgb = SteamWhiteArgb,
+            secondaryArgb = SteamSlateSecondaryArgb,
+            label = "SteamOS White"
         )
-        FrontendSection.ROMM_SERVER -> PageThemePalette(
-            primaryArgb = RommAccentArgb,
-            secondaryArgb = RommSecondaryArgb,
-            label = "RomM Purple"
-        )
-        FrontendSection.RETRO_ACHIEVEMENTS -> PageThemePalette(
-            primaryArgb = RaAccentArgb,
-            secondaryArgb = RaSecondaryArgb,
-            label = "Trophy Gold"
-        )
-        FrontendSection.DOWNLOADS -> PageThemePalette(
-            primaryArgb = DownloadsAccentArgb,
-            secondaryArgb = DownloadsSecondaryArgb,
-            label = "Downloads Emerald"
-        )
-        FrontendSection.SETTINGS -> PageThemePalette(
-            primaryArgb = SettingsAccentArgb,
-            secondaryArgb = SettingsSecondaryArgb,
-            label = "Settings Cobalt"
-        )
-    }
 
     fun sectionSignatureColor(section: FrontendSection): Color = sectionPalette(section).primary
-
     fun sectionSignatureArgb(section: FrontendSection): Long = sectionPalette(section).primaryArgb
-
     fun sectionSecondaryColor(section: FrontendSection): Color = sectionPalette(section).secondary
-
     fun sectionSecondaryArgb(section: FrontendSection): Long = sectionPalette(section).secondaryArgb
 
     fun isPerPageAuto(hex: String?): Boolean {
         val trimmed = hex?.trim().orEmpty()
-        return trimmed.isEmpty() || trimmed.equals(AUTO_PER_PAGE_ACCENT_HEX, ignoreCase = true)
+        return trimmed.isEmpty() ||
+            trimmed.equals("AUTO", ignoreCase = true) ||
+            trimmed.equals(DefaultAccentHex, ignoreCase = true)
     }
 
     fun complementarySecondaryArgb(primaryHex: String?): Long {
         return when (primaryHex?.trim()?.uppercase()) {
-            "#22D3EE", "#22C3E6", "#00E5FF" -> LocalLibrarySecondaryArgb
-            "#A855F7", "#9366E8", "#C084FC", "#E879F9" -> RommSecondaryArgb
-            "#FBBF24", "#F59E0B", "#EAB308", "#FACC15" -> RaSecondaryArgb
-            "#10B981", "#10F29A", "#34D399" -> DownloadsSecondaryArgb
-            "#3B82F6", "#38BDF8" -> SettingsSecondaryArgb
-            "#EC4899", "#FB7185", "#F43F5E" -> HolographicCyanArgb
-            else -> HolographicVioletArgb
+            "#38BDF8", "#3B82F6", "#1A9FFF" -> 0xFF7DD3FCL
+            "#10B981", "#34D399" -> 0xFF6EE7B7L
+            "#F59E0B", "#FBBF24" -> 0xFFFCD34DL
+            "#94A3B8" -> 0xFFCBD5E1L
+            else -> SteamSlateSecondaryArgb
         }
     }
 
-    /**
-     * Parses `#RRGGBB` or `#AARRGGBB` safely without requiring Android framework classes.
-     */
     fun parseHexColorOrNull(hex: String?): Color? {
-        val raw = hex?.trim()?.removePrefix("#").orEmpty()
+        val trimmed = hex?.trim().orEmpty()
+        if (trimmed.equals("AUTO", ignoreCase = true)) return SteamWhite
+        val raw = trimmed.removePrefix("#")
         if (raw.length != 6 && raw.length != 8) return null
         val parsed = raw.toLongOrNull(16) ?: return null
         val argb = if (raw.length == 6) (0xFF000000L or parsed) else parsed
         return Color(argb)
     }
 
-    /**
-     * Neutral dark OLED glass fill with crisp cyan-violet atmospheric tint when focused.
-     */
     fun tintedGlassTop(accent: Color, focused: Boolean = false): Color {
         if (!focused) return GlassSurfaceTop
-        return lerp(GlassSurfaceFocusedTop, accent, 0.08f).copy(alpha = 0.94f)
+        return lerp(GlassSurfaceFocusedTop, accent, 0.05f).copy(alpha = 0.96f)
     }
 
     fun tintedGlassBottom(
@@ -254,35 +238,35 @@ object InfinityColors {
         focused: Boolean = false
     ): Color {
         if (!focused) return GlassSurfaceBottom
-        return lerp(GlassSurfaceFocusedBottom, secondary, 0.05f).copy(alpha = 0.96f)
+        return lerp(GlassSurfaceFocusedBottom, secondary, 0.03f).copy(alpha = 0.97f)
     }
-    // Setup Wizard, Input Wells & Online Services semantic box colors
-    val BorderStrong = Color(0xFF2B3F66)
-    val CyberPurple = Color(0xFFA855F7)
-    val CyberIndigo = Color(0xFF7C3AED)
-    val TrophyAmber = Color(0xFFF59E0B)
+
+    val BorderStrong = Color(0xFF283244)
+    val CyberPurple = Color(0xFF94A3B8)
+    val CyberIndigo = Color(0xFF64748B)
+    val TrophyAmber = Color(0xFFEAB308)
     val WizardSky = Color(0xFF38BDF8)
     val WizardTeal = Color(0xFF14B8A6)
-    val WizardRose = Color(0xFFEC4899)
-    val WizardCoral = Color(0xFFFB7185)
+    val WizardRose = Color(0xFFE11D48)
+    val WizardCoral = Color(0xFFF43F5E)
 
     fun semanticGlassTop(
         tint: Color,
-        strength: Float = 0.24f,
+        strength: Float = 0.14f,
         strong: Boolean = false
     ): Color {
-        val effective = if (strong) maxOf(strength, 0.30f) else strength
-        return lerp(GlassSurfaceTop, tint, effective.coerceIn(0f, 0.55f)).copy(alpha = 0.92f)
+        val effective = if (strong) maxOf(strength, 0.20f) else strength
+        return lerp(GlassSurfaceTop, tint, effective.coerceIn(0f, 0.36f)).copy(alpha = 0.94f)
     }
 
     fun semanticGlassBottom(
         tint: Color,
         secondary: Color = tint,
-        strength: Float = 0.15f,
+        strength: Float = 0.09f,
         strong: Boolean = false
     ): Color {
-        val effective = if (strong) maxOf(strength, 0.20f) else strength
-        return lerp(GlassSurfaceBottom, lerp(tint, secondary, 0.5f), effective.coerceIn(0f, 0.45f)).copy(alpha = 0.95f)
+        val effective = if (strong) maxOf(strength, 0.14f) else strength
+        return lerp(GlassSurfaceBottom, lerp(tint, secondary, 0.5f), effective.coerceIn(0f, 0.28f)).copy(alpha = 0.96f)
     }
 }
 
@@ -293,138 +277,35 @@ data class PlatformGlassPalette(
     val emblemTint: Color
 )
 
+/**
+ * Calm, unified matte charcoal-slate console card palette so real studio hardware renders
+ * and crisp white typography stay cohesive without gaudy rainbow console cards.
+ */
 fun platformGlassPalette(
-    silhouetteId: String?,
+    @Suppress("UNUSED_PARAMETER") silhouetteId: String?,
     accentHex: String? = null
 ): PlatformGlassPalette {
-    val key = silhouetteId?.trim()?.lowercase().orEmpty()
-    return when {
-        key.contains("ps2") -> PlatformGlassPalette(
-            topColor = Color(0xFF1E40AF),
-            bottomColor = Color(0xFF081238),
-            rimGlow = Color(0xFF60A5FA),
-            emblemTint = Color(0xFFDBEAFE)
-        )
-        key == "gc" || key.contains("gamecube") || key.contains("ngc") -> PlatformGlassPalette(
-            topColor = Color(0xFF4C1D95),
-            bottomColor = Color(0xFF150833),
-            rimGlow = Color(0xFFA855F7),
-            emblemTint = Color(0xFFF3E8FF)
-        )
-        key.contains("3ds") || key.contains("n3ds") -> PlatformGlassPalette(
-            topColor = Color(0xFF9F1239),
-            bottomColor = Color(0xFF280512),
-            rimGlow = Color(0xFFFB7185),
-            emblemTint = Color(0xFFFFE4E6)
-        )
-        key == "nds" || key == "ds" || key.contains("dsi") -> PlatformGlassPalette(
-            topColor = Color(0xFF334155),
-            bottomColor = Color(0xFF0D1422),
-            rimGlow = Color(0xFF38BDF8),
-            emblemTint = Color(0xFFE0F2FE)
-        )
-        key.contains("psp") || key.contains("vita") -> PlatformGlassPalette(
-            topColor = Color(0xFF0E7490),
-            bottomColor = Color(0xFF041D2E),
-            rimGlow = Color(0xFF22D3EE),
-            emblemTint = Color(0xFFCFFAFE)
-        )
-        key.contains("dreamcast") || key == "dc" -> PlatformGlassPalette(
-            topColor = Color(0xFF1E3A5F),
-            bottomColor = Color(0xFF081224),
-            rimGlow = Color(0xFF38BDF8),
-            emblemTint = Color(0xFFFB923C)
-        )
-        key.contains("wiiu") -> PlatformGlassPalette(
-            topColor = Color(0xFF0284C7),
-            bottomColor = Color(0xFF061E38),
-            rimGlow = Color(0xFF38BDF8),
-            emblemTint = Color(0xFFE0F2FE)
-        )
-        key.contains("wii") -> PlatformGlassPalette(
-            topColor = Color(0xFF155E75),
-            bottomColor = Color(0xFF061C2C),
-            rimGlow = Color(0xFF22D3EE),
-            emblemTint = Color(0xFFECFEFF)
-        )
-        key.contains("switch") || key == "nsw" -> PlatformGlassPalette(
-            topColor = Color(0xFF881337),
-            bottomColor = Color(0xFF220512),
-            rimGlow = Color(0xFFF43F5E),
-            emblemTint = Color(0xFFFFE4E6)
-        )
-        key.contains("n64") -> PlatformGlassPalette(
-            topColor = Color(0xFF065F46),
-            bottomColor = Color(0xFF041F1A),
-            rimGlow = Color(0xFF34D399),
-            emblemTint = Color(0xFFD1FAE5)
-        )
-        key.contains("snes") || key.contains("sfc") -> PlatformGlassPalette(
-            topColor = Color(0xFF5B21B6),
-            bottomColor = Color(0xFF170936),
-            rimGlow = Color(0xFFC084FC),
-            emblemTint = Color(0xFFF3E8FF)
-        )
-        key == "nes" || key == "fc" || key.contains("famicom") -> PlatformGlassPalette(
-            topColor = Color(0xFF7F1D1D),
-            bottomColor = Color(0xFF1C080D),
-            rimGlow = Color(0xFFF87171),
-            emblemTint = Color(0xFFFEE2E2)
-        )
-        key.contains("gba") -> PlatformGlassPalette(
-            topColor = Color(0xFF3730A3),
-            bottomColor = Color(0xFF0E0B33),
-            rimGlow = Color(0xFF818CF8),
-            emblemTint = Color(0xFFE0E7FF)
-        )
-        key.contains("gbc") || key == "gb" -> PlatformGlassPalette(
-            topColor = Color(0xFF7C2D12),
-            bottomColor = Color(0xFF220C06),
-            rimGlow = Color(0xFFFBBF24),
-            emblemTint = Color(0xFFFEF3C7)
-        )
-        key.contains("ps3") || key.contains("psx") || key == "ps1" -> PlatformGlassPalette(
-            topColor = Color(0xFF1D4ED8),
-            bottomColor = Color(0xFF071130),
-            rimGlow = Color(0xFF60A5FA),
-            emblemTint = Color(0xFFDBEAFE)
-        )
-        key.contains("genesis") || key.contains("megadrive") || key.contains("saturn") || key.contains("sega") -> PlatformGlassPalette(
-            topColor = Color(0xFF1E3A8A),
-            bottomColor = Color(0xFF070F2B),
-            rimGlow = Color(0xFF3B82F6),
-            emblemTint = Color(0xFFDBEAFE)
-        )
-        key.contains("arcade") || key.contains("mame") || key.contains("fba") || key.contains("neogeo") -> PlatformGlassPalette(
-            topColor = Color(0xFF78350F),
-            bottomColor = Color(0xFF1E0D04),
-            rimGlow = Color(0xFFF59E0B),
-            emblemTint = Color(0xFFFEF3C7)
-        )
-        else -> {
-            val baseAccent = InfinityColors.parseHexColorOrNull(accentHex) ?: InfinityColors.HolographicCyan
-            PlatformGlassPalette(
-                topColor = lerp(Color(0xFF0F1B38), baseAccent, 0.34f),
-                bottomColor = lerp(Color(0xFF060B18), baseAccent, 0.12f),
-                rimGlow = baseAccent,
-                emblemTint = lerp(baseAccent, Color.White, 0.55f)
-            )
-        }
-    }
+    val subtleTint = InfinityColors.parseHexColorOrNull(accentHex) ?: InfinityColors.SteamSlateSecondary
+    return PlatformGlassPalette(
+        topColor = lerp(Color(0xFF151A24), subtleTint, 0.08f),
+        bottomColor = Color(0xFF0C0F15),
+        rimGlow = InfinityColors.SteamWhite,
+        emblemTint = Color(0xFFF8FAFC)
+    )
 }
 
 const val AUTO_PER_PAGE_ACCENT_HEX: String = InfinityColors.AUTO_PER_PAGE_ACCENT_HEX
 val PrismaticRibbonColors: List<Color> = InfinityColors.PrismaticRibbonColors
 
-val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = listOf(
-    InfinityColors.AUTO_PER_PAGE_ACCENT_HEX to "5-Page Auto Theme",
-    "#22D3EE" to "Holographic Cyan",
-    "#A855F7" to "RomM Purple",
-    "#FBBF24" to "Trophy Gold",
-    "#10B981" to "Downloads Emerald",
-    "#3B82F6" to "Settings Cobalt",
-    "#EC4899" to "Plasma Magenta"
+val STEAMOS_ACCENT_OPTIONS: List<Pair<String, String>> = listOf(
+    "#F8FAFC" to "SteamOS White",
+    "#38BDF8" to "Deck Blue",
+    "#94A3B8" to "Cool Slate",
+    "#10B981" to "Muted Emerald",
+    "#F59E0B" to "Warm Amber"
 )
+
+val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = STEAMOS_ACCENT_OPTIONS
 
 val InfinityDisplayFont = FontFamily(
     Font(R.font.outfit, FontWeight.Normal),
@@ -449,8 +330,9 @@ val InfinityMonoFont = FontFamily(
 val LocalAccentColor = compositionLocalOf { InfinityColors.DefaultAccent }
 val LocalSecondaryAccentColor = compositionLocalOf { InfinityColors.DefaultSecondaryAccent }
 val LocalBackdropGlowColor = compositionLocalOf { InfinityColors.DefaultAccent }
-val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.XBOX }
-val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.XBOX_SERIES }
+val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.GENERIC }
+val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.GENERIC_NEUTRAL }
+val LocalSwapConfirmBackButtons = compositionLocalOf { false }
 
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
@@ -515,21 +397,20 @@ private val InfinityTypography = Typography(
         fontSize = 12.sp,
         lineHeight = 15.5.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.3.sp
+        letterSpacing = 0.2.sp
     ),
     labelSmall = TextStyle(
         fontFamily = InfinityBodyFont,
         fontSize = 11.sp,
         lineHeight = 14.5.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.15.sp
+        letterSpacing = 0.1.sp
     )
 )
 
 /**
- * Small bounded cache of pre-rendered OLED ambient backdrop + blueprint grid textures.
- * Eliminates 3 full-screen GPU radial/linear shaders + ~45 line draw calls on every vsync frame,
- * and can be purged cleanly on [android.content.ComponentCallbacks2.onTrimMemory] or game launch.
+ * Low-resolution pre-rendered ambient backdrop cache (capped at 480x270 — ~0.5 MB per entry)
+ * so 120Hz scrolling performs a single GPU blit and can be trimmed instantly on game launch.
  */
 object BackdropBitmapCache {
     private data class Key(
@@ -541,7 +422,7 @@ object BackdropBitmapCache {
     )
 
     private val lock = Any()
-    private val cache = LruCache<Key, ImageBitmap>(3)
+    private val cache = LruCache<Key, ImageBitmap>(4)
 
     fun getOrRender(
         viewportWidthPx: Int,
@@ -551,12 +432,11 @@ object BackdropBitmapCache {
         secondary: Color
     ): ImageBitmap? {
         if (viewportWidthPx <= 0 || viewportHeightPx <= 0) return null
-        // Half-resolution texture capped at 960x540 keeps RAM <= ~2 MB per display while preserving smooth glows.
         val scale = minOf(
-            0.5f,
-            960f / viewportWidthPx.toFloat(),
-            540f / viewportHeightPx.toFloat()
-        ).coerceIn(0.25f, 1f)
+            0.25f,
+            480f / viewportWidthPx.toFloat(),
+            270f / viewportHeightPx.toFloat()
+        ).coerceIn(0.125f, 0.5f)
         val bmpW = (viewportWidthPx * scale).roundToInt().coerceAtLeast(32)
         val bmpH = (viewportHeightPx * scale).roundToInt().coerceAtLeast(32)
         val key = Key(
@@ -584,39 +464,35 @@ object BackdropBitmapCache {
                 size = Size(w, h)
             ) {
                 drawRect(InfinityColors.ObsidianBase)
-                // Soft glowing color wash from upper-left & subtle secondary warmth at lower-right
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            primary.copy(alpha = 0.22f),
-                            primary.copy(alpha = 0.08f),
+                            primary.copy(alpha = 0.14f),
+                            primary.copy(alpha = 0.05f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.34f, h * 0.26f),
+                        center = Offset(w * 0.38f, h * 0.28f),
                         radius = maxDim * 0.78f
                     )
                 )
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            secondary.copy(alpha = 0.12f),
-                            secondary.copy(alpha = 0.03f),
+                            secondary.copy(alpha = 0.07f),
                             Color.Transparent
                         ),
-                        center = Offset(w * 0.82f, h * 0.84f),
-                        radius = maxDim * 0.72f
+                        center = Offset(w * 0.80f, h * 0.82f),
+                        radius = maxDim * 0.68f
                     )
                 )
-                // Soft midnight vignette along outer screen edges for calm luxury depth
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
                             Color.Transparent,
-                            Color.Transparent,
-                            InfinityColors.OledBlack.copy(alpha = 0.52f)
+                            InfinityColors.OledBlack.copy(alpha = 0.58f)
                         ),
                         center = Offset(w * 0.5f, h * 0.46f),
-                        radius = maxDim * 0.76f
+                        radius = maxDim * 0.80f
                     )
                 )
             }
@@ -639,9 +515,8 @@ object BackdropBitmapCache {
 }
 
 /**
- * Restrained OLED backdrop with subtle calibrated atmospheric glow and blueprint grid.
- * Pre-renders once into a cached [ImageBitmap] texture so idle frames execute a single GPU blit
- * with zero per-frame shader or grid line work.
+ * Scroll-gated matte SteamOS backdrop: pauses backdrop crossfade swaps during active scroll bursts
+ * (`awaitIdleIfScrolling`) so 120Hz cover-wall traversal stays butter-smooth.
  */
 fun Modifier.neonAmbientBackdrop(
     accent: Color = Color.Unspecified,
@@ -663,12 +538,14 @@ fun Modifier.neonAmbientBackdrop(
         LaunchedEffect(resolvedPrimary, resolvedSecondary) {
             val next = resolvedPrimary to resolvedSecondary
             if (next != currentPair) {
+                delay(140L)
+                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 900L)
                 previousPair = currentPair
                 currentPair = next
                 crossfade.snapTo(0f)
                 crossfade.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
                 )
                 previousPair = null
             }
@@ -708,7 +585,7 @@ fun Modifier.neonAmbientBackdrop(
                             dstOffset = IntOffset.Zero,
                             dstSize = dstSize,
                             alpha = 1f,
-                            filterQuality = FilterQuality.Medium
+                            filterQuality = FilterQuality.Low
                         )
                         if (activeBitmap != null && blend > 0.005f) {
                             drawImage(
@@ -716,7 +593,7 @@ fun Modifier.neonAmbientBackdrop(
                                 dstOffset = IntOffset.Zero,
                                 dstSize = dstSize,
                                 alpha = blend,
-                                filterQuality = FilterQuality.Medium
+                                filterQuality = FilterQuality.Low
                             )
                         }
                     } else if (activeBitmap != null) {
@@ -725,7 +602,7 @@ fun Modifier.neonAmbientBackdrop(
                             dstOffset = IntOffset.Zero,
                             dstSize = dstSize,
                             alpha = 1f,
-                            filterQuality = FilterQuality.Medium
+                            filterQuality = FilterQuality.Low
                         )
                     }
                 }
@@ -738,8 +615,9 @@ fun InfinityTheme(
     accentColorArgb: Long = InfinityColors.DefaultAccentArgb,
     secondaryAccentColorArgb: Long = InfinityColors.DefaultSecondaryAccentArgb,
     backdropGlowColorArgb: Long = accentColorArgb,
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
+    swapConfirmBackButtons: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
@@ -750,11 +628,11 @@ fun InfinityTheme(
         darkColorScheme(
             primary = targetAccent,
             onPrimary = InfinityColors.ObsidianBase,
-            primaryContainer = targetAccent.copy(alpha = 0.16f),
+            primaryContainer = targetAccent.copy(alpha = 0.14f),
             onPrimaryContainer = InfinityColors.TextPrimary,
             secondary = targetSecondaryAccent,
             onSecondary = InfinityColors.ObsidianBase,
-            secondaryContainer = targetSecondaryAccent.copy(alpha = 0.14f),
+            secondaryContainer = targetSecondaryAccent.copy(alpha = 0.12f),
             onSecondaryContainer = InfinityColors.TextPrimary,
             background = InfinityColors.ObsidianBase,
             onBackground = InfinityColors.TextPrimary,
@@ -776,7 +654,8 @@ fun InfinityTheme(
         LocalSecondaryAccentColor provides targetSecondaryAccent,
         LocalBackdropGlowColor provides targetBackdropGlow,
         LocalButtonGlyphStyle provides buttonGlyphStyle,
-        LocalButtonGlyphGeneration provides resolvedGen
+        LocalButtonGlyphGeneration provides resolvedGen,
+        LocalSwapConfirmBackButtons provides swapConfirmBackButtons
     ) {
         MaterialTheme(
             colorScheme = scheme,

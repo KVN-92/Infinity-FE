@@ -244,8 +244,9 @@ internal fun InfinityViewModel.launchGameImpl(
         return
     }
 
-    // 2. Multi-disc picker (when primary disc has Disc 1..N siblings and not launching an .m3u)
-    if (!bypassMultiDiscPicker && !game.fileName.endsWith(".m3u", ignoreCase = true)) {
+    // 2. Multi-disc picker for standalone emulators; RetroArch silently auto-generates an .M3U playlist
+    val isRetroArchLaunch = resolved?.profile?.uriMode == LaunchUriMode.RETROARCH_CORE
+    if (!bypassMultiDiscPicker && !isRetroArchLaunch && !game.fileName.endsWith(".m3u", ignoreCase = true)) {
         val discs = com.infinityfe.app.data.db.findMultiDiscSiblings(
             primary = game,
             rawPlatformGames = state.rawUnfilteredGames.filter { it.platformId == game.platformId }
@@ -465,7 +466,7 @@ private fun InfinityViewModel.resumeSuspendedGameSession(
                 emulatorUsesDualScreen = suspended.emulatorUsesDualScreen,
                 companionEnabled = state.settings.companionEnabled,
                 autoYieldDualScreenEmulators = state.settings.autoYieldDualScreenEmulators,
-                initialBlackout = state.settings.companionDimOled
+                initialBlackout = false
             )
             return
         }
@@ -511,6 +512,23 @@ private fun InfinityViewModel.performDirectGameLaunch(
         ?: return
 
     viewModelScope.launch {
+        val resolved = resolveTargetEmulator(state, game, platform, explicitProfileOverride)
+        val launchTargetGame = if (
+            resolved?.profile?.uriMode == LaunchUriMode.RETROARCH_CORE &&
+            !game.fileName.endsWith(".m3u", ignoreCase = true)
+        ) {
+            withContext(Dispatchers.IO) {
+                val rawPlatformGames = state.rawUnfilteredGames.filter { it.platformId == game.platformId }
+                    .ifEmpty { libraryRepo.getRawGamesByPlatform(game.platformId) }
+                com.infinityfe.app.storage.RomStorageAndArchiveManager.ensureSilentRetroArchM3uGame(
+                    context = container.appContext,
+                    game = game,
+                    rawPlatformGames = rawPlatformGames
+                )
+            }
+        } else {
+            game
+        }
         if (state.settings.launchZoomAnimationEnabled && !resumeExistingSession) {
             coordinator.setLaunchIgnitionOverlay(
                 com.infinityfe.app.display.LaunchIgnitionOverlayState(
@@ -525,7 +543,8 @@ private fun InfinityViewModel.performDirectGameLaunch(
             coordinator.setLaunchIgnitionOverlay(null)
         }
         executeImmediateGameLaunchNow(
-            game = game,
+            game = launchTargetGame,
+            trackedGameId = game.id,
             platform = platform,
             explicitProfileOverride = explicitProfileOverride,
             resumeExistingSession = resumeExistingSession
@@ -535,6 +554,7 @@ private fun InfinityViewModel.performDirectGameLaunch(
 
 private fun InfinityViewModel.executeImmediateGameLaunchNow(
     game: GameEntity,
+    trackedGameId: Long = game.id,
     platform: PlatformEntity,
     explicitProfileOverride: EmulatorProfile?,
     resumeExistingSession: Boolean
@@ -577,8 +597,13 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
         is LaunchResult.Success -> {
             InfinityAudioBridge.onGameLaunching()
             container.onExternalGameLaunched()
+            container.romScanner.cancelScan()
+            container.metadataScraperManager.cancelBatch()
+            runCatching { coil.Coil.imageLoader(container.appContext).memoryCache?.clear() }
+            if (state.settings.pauseDownloadsDuringGameplay) {
+                viewModelScope.launch { downloadManager.pauseActiveDownloadsForGameplay() }
+            }
             coordinator.closeLaunchFallback()
-            coordinator.setSessionBreakReminderVisible(false)
             val effectiveDualYield = when (displayTarget) {
                 com.infinityfe.app.data.prefs.GameDisplayTarget.TOP -> false
                 com.infinityfe.app.data.prefs.GameDisplayTarget.DUAL_YIELD -> true
@@ -598,7 +623,7 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                 val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(nowWall)
                 coordinator.setSuspendedSession(
                     SuspendedEmulatorSession(
-                        gameId = game.id,
+                        gameId = trackedGameId,
                         gameTitle = game.title,
                         platformId = platform.id,
                         platformName = platform.displayName,
@@ -620,12 +645,12 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
             }
             if (activeChildIdx < 0) {
                 viewModelScope.launch {
-                    libraryRepo.recordGameLaunch(game.id)
+                    libraryRepo.recordGameLaunch(trackedGameId)
                     if (com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus) ==
                         com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED
                     ) {
                         libraryRepo.setGameCompletionStatus(
-                            gameId = game.id,
+                            gameId = trackedGameId,
                             status = com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING.name
                         )
                     }
@@ -633,7 +658,7 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
             }
             viewModelScope.launch(Dispatchers.IO) {
                 container.playtimeSessionTracker.startSession(
-                    gameId = game.id,
+                    gameId = trackedGameId,
                     title = game.title,
                     platformId = platform.id,
                     emulatorName = result.emulatorName,
@@ -642,7 +667,7 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                 )
             }
             coordinator.startGameSession(
-                gameId = game.id,
+                gameId = trackedGameId,
                 title = game.title,
                 platformId = platform.id,
                 platformName = platform.displayName,
@@ -653,7 +678,7 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
                 emulatorUsesDualScreen = effectiveDualYield,
                 companionEnabled = state.settings.companionEnabled,
                 autoYieldDualScreenEmulators = effectiveAutoYield,
-                initialBlackout = state.settings.companionDimOled,
+                initialBlackout = false,
                 childProfileIndex = activeChildIdx
             )
         }
@@ -770,7 +795,7 @@ internal fun InfinityViewModel.launchAndroidAppImpl(packageName: String, onBotto
                     emulatorUsesDualScreen = false,
                     companionEnabled = state.settings.companionEnabled,
                     autoYieldDualScreenEmulators = false,
-                    initialBlackout = state.settings.companionDimOled,
+                    initialBlackout = false,
                     childProfileIndex = activeChildIdx,
                     androidPackageName = packageName
                 )

@@ -409,12 +409,14 @@ fun baseMultiDiscTitleKey(fileName: String): String = extractBaseTitleKey(fileNa
 
 /**
  * Resolves all sibling disc entries (`Disc 1..N`) sharing the same platform, parent directory,
- * and normalized base title as [primary]. Returns an empty list or 1-element list for single-disc
- * or `.m3u` playlist games.
+ * and normalized base title as [primary]. Also inspects [primary]'s parent folder on disk when
+ * available so `Disc 2..N` are discovered even when the scanner collapsed multi-disc files into
+ * a single `Disc 1` database entry.
  */
 fun findMultiDiscSiblings(
     primary: GameEntity,
-    rawPlatformGames: List<GameEntity>
+    rawPlatformGames: List<GameEntity>,
+    allowedExtensions: Set<String>? = null
 ): List<MultiDiscEntry> {
     val primaryExt = primary.fileName.substringAfterLast('.', "").lowercase()
     if (primaryExt == "m3u") return emptyList()
@@ -422,26 +424,59 @@ fun findMultiDiscSiblings(
     val targetBase = extractBaseTitleKey(primary.fileName)
     if (targetBase.isEmpty()) return emptyList()
 
-    val matching = rawPlatformGames.filter { candidate ->
-        if (candidate.platformId != primary.platformId) return@filter false
+    val candidates = ArrayList<GameEntity>()
+    rawPlatformGames.forEach { candidate ->
+        if (candidate.platformId != primary.platformId) return@forEach
         val ext = candidate.fileName.substringAfterLast('.', "").lowercase()
-        if (ext == "m3u") return@filter false
-        parentDirOf(candidate.romPath) == targetDir &&
+        if (ext == "m3u") return@forEach
+        if (parentDirOf(candidate.romPath) == targetDir &&
             extractBaseTitleKey(candidate.fileName) == targetBase
+        ) {
+            candidates += candidate
+        }
     }
-    if (matching.size <= 1) return emptyList()
 
-    val hasCue = matching.any { it.fileName.substringAfterLast('.', "").equals("cue", ignoreCase = true) }
+    // Discover on-disk sibling discs when scanner collapsed Disc 2..N out of the DB
+    val primaryPath = primary.romPath?.takeIf { it.isNotBlank() }
+    val parentFolder = primaryPath?.let { java.io.File(it).parentFile }
+    if (parentFolder != null && parentFolder.isDirectory && parentFolder.canRead()) {
+        val knownNamesLower = candidates.mapTo(HashSet()) { it.fileName.lowercase() }
+        val defaultDiscExts = allowedExtensions ?: setOf(
+            "cue", "chd", "iso", "rvz", "gcm", "cso", "pbp", "gdi", "cdi", "bin", "img", "mdf"
+        )
+        parentFolder.listFiles()?.forEach { siblingFile ->
+            if (!siblingFile.isFile || siblingFile.name.startsWith(".")) return@forEach
+            val nameLower = siblingFile.name.lowercase()
+            if (nameLower in knownNamesLower) return@forEach
+            val ext = siblingFile.extension.lowercase()
+            if (ext == "m3u" || ext !in defaultDiscExts) return@forEach
+            if (extractDiscNumber(siblingFile.name) == null) return@forEach
+            if (extractBaseTitleKey(siblingFile.name) == targetBase) {
+                candidates += primary.copy(
+                    id = if (siblingFile.name.equals(primary.fileName, ignoreCase = true)) primary.id else 0L,
+                    romPath = siblingFile.absolutePath,
+                    romUri = null,
+                    fileName = siblingFile.name
+                )
+                knownNamesLower += nameLower
+            }
+        }
+    }
+
+    if (candidates.size <= 1) return emptyList()
+
+    val hasCue = candidates.any { it.fileName.substringAfterLast('.', "").equals("cue", ignoreCase = true) }
     val filtered = if (hasCue) {
-        matching.filterNot {
+        candidates.filterNot {
             it.fileName.substringAfterLast('.', "").lowercase() in CUE_SUPPRESSED_EXTENSIONS
         }
     } else {
-        matching
+        candidates
     }
     val byDisc = LinkedHashMap<Int, MultiDiscEntry>()
     filtered.sortedWith(
         compareBy<GameEntity> { extractDiscNumber(it.fileName) ?: Int.MAX_VALUE }
+            .thenBy { if (it.id > 0L) 0 else 1 }
             .thenBy { it.fileName.lowercase() }
     ).forEach { candidate ->
         val discNo = extractDiscNumber(candidate.fileName) ?: return@forEach
@@ -452,11 +487,84 @@ fun findMultiDiscSiblings(
                 fileName = candidate.fileName,
                 romPath = candidate.romPath,
                 romUri = candidate.romUri,
-                gameId = candidate.id
+                gameId = candidate.id.takeIf { it > 0L } ?: primary.id
             )
         }
     }
     return if (byDisc.size > 1) byDisc.values.toList() else emptyList()
 }
+
+private val REGION_CLONE_STRIP_TAGS_REGEX = Regex("""[\(\[][^\)\]]*[\)\]]""")
+private val REGION_CLONE_NON_ALNUM_REGEX = Regex("""[^a-z0-9]+""")
+
+private fun canonicalRegionBucket(game: GameEntity): String {
+    val raw = buildString {
+        if (!game.region.isNullOrBlank()) append(game.region).append(' ')
+        append(game.fileName)
+    }.lowercase()
+    return when {
+        raw.contains("usa") || raw.contains("(u)") || raw.contains("ntsc-u") || raw.contains("north america") -> "USA"
+        raw.contains("world") || raw.contains("(w)") -> "WORLD"
+        raw.contains("europe") || raw.contains("eur") || raw.contains("(e)") || raw.contains("pal") || raw.contains("uk") -> "EUROPE"
+        raw.contains("japan") || raw.contains("jpn") || raw.contains("(j)") || raw.contains("ntsc-j") -> "JAPAN"
+        else -> "OTHER"
+    }
+}
+
+/**
+ * Collapses regional/revision duplicates of the same title on the same console into a single
+ * preferred entry according to [preferredRegionOrder] (e.g. `["USA", "WORLD", "EUROPE", "JAPAN"]`),
+ * while always preserving favorites or games with active user progress if tied or preferred.
+ */
+fun collapseRegionClones(
+    games: List<GameEntity>,
+    preferredRegionOrder: List<String>
+): List<GameEntity> {
+    if (games.size <= 1) return games
+    val normalizedOrder = preferredRegionOrder.map { it.trim().uppercase() }.filter { it.isNotEmpty() }
+    val grouped = LinkedHashMap<String, MutableList<GameEntity>>(games.size)
+    for (game in games) {
+        val cleanTitle = game.title
+            .replace(REGION_CLONE_STRIP_TAGS_REGEX, " ")
+            .lowercase()
+            .replace(REGION_CLONE_NON_ALNUM_REGEX, "")
+            .ifBlank { game.fileName.lowercase() }
+        val key = "${game.platformId}::$cleanTitle"
+        grouped.getOrPut(key) { ArrayList(2) }.add(game)
+    }
+
+    val collapsed = ArrayList<GameEntity>(grouped.size)
+    for (group in grouped.values) {
+        if (group.size == 1) {
+            collapsed += group[0]
+        } else {
+            val winner = group.minWith(
+                compareBy<GameEntity> { candidate ->
+                    // Never hide a user-favorited or actively played dump behind an unplayed clone
+                    when {
+                        candidate.isFavorite -> 0
+                        candidate.playtimeSeconds > 0L || candidate.lastPlayedAt > 0L -> 1
+                        else -> 2
+                    }
+                }.thenBy { candidate ->
+                    val bucket = canonicalRegionBucket(candidate)
+                    val idx = normalizedOrder.indexOf(bucket)
+                    if (idx >= 0) idx else normalizedOrder.size + 1
+                }.thenByDescending { candidate ->
+                    // Prefer higher revision / non-beta dumps
+                    val lower = candidate.fileName.lowercase()
+                    var score = 0
+                    if (!lower.contains("beta") && !lower.contains("proto") && !lower.contains("demo")) score += 10
+                    if (lower.contains("rev ") || lower.contains("(v1.") || lower.contains("(v2.")) score += 2
+                    if (!candidate.coverArtPath.isNullOrBlank()) score += 1
+                    score
+                }.thenBy { it.fileName.lowercase() }
+            )
+            collapsed += winner
+        }
+    }
+    return collapsed
+}
+
 
 

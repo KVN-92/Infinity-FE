@@ -12,9 +12,9 @@ object UiTokens {
     /** Settings item layout constants (enlarged for effortless console legibility) */
     val SettingsItemVerticalPadding: Dp = 9.dp
     val SettingsItemHorizontalPadding: Dp = 14.dp
-    val SettingsItemMinHeight: Dp = 54.dp
+    val SettingsItemMinHeight: Dp = 56.dp
     val SettingsItemSpacing: Dp = 8.dp
-    val SettingsListHorizontalPadding: Dp = 16.dp
+    val SettingsListHorizontalPadding: Dp = 12.dp
     val SettingsListVerticalPadding: Dp = 8.dp
     val SettingsSectionHeaderTopPadding: Dp = 12.dp
     val SettingsSectionHeaderBottomPadding: Dp = 4.dp
@@ -62,18 +62,18 @@ object UiTokens {
         if (compactHeight) 96.dp else 112.dp
 
     /** Game list compact layout & focus pop-out constants */
-    val GameListHorizontalInset: Dp = 16.dp
+    val GameListHorizontalInset: Dp = 12.dp
     val GameListFocusInset: Dp = 4.dp
     val GameListVerticalPadding: Dp = 6.dp
     val GameListItemSpacing: Dp = 5.dp
-    val GameListRowHorizontalPadding: Dp = 10.dp
-    val GameListRowVerticalPadding: Dp = 5.dp
+    val GameListRowHorizontalPadding: Dp = 12.dp
+    val GameListRowVerticalPadding: Dp = 6.dp
     val GameListRowCompactVerticalPadding: Dp = 4.dp
-    val GameListRowMinHeight: Dp = 52.dp
-    val GameListThumbWidth: Dp = 38.dp
-    val GameListThumbHeight: Dp = 50.dp
-    val GameListThumbCompactWidth: Dp = 32.dp
-    val GameListThumbCompactHeight: Dp = 42.dp
+    val GameListRowMinHeight: Dp = 58.dp
+    val GameListThumbWidth: Dp = 44.dp
+    val GameListThumbHeight: Dp = 56.dp
+    val GameListThumbCompactWidth: Dp = 36.dp
+    val GameListThumbCompactHeight: Dp = 46.dp
     const val GameListFocusedScale: Float = 1.02f
 
     /** Top header & library sub-header alignment tokens */
@@ -139,10 +139,10 @@ object UiTokens {
         if (metrics.isCompactDisplay) 10.dp else 20.dp
 
     fun bottomGlyphBarItemSpacing(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 6.dp else 10.dp
+        if (metrics.isCompactDisplay) 8.dp else 12.dp
 
     fun bottomGlyphCapSize(metrics: ThorDisplayMetrics): Dp =
-        if (metrics.isCompactDisplay) 12.dp else 14.dp
+        if (metrics.isCompactDisplay) 16.dp else 18.5.dp
 
     /** Ordered primary bottom button glyph groups: left [L1/R1, L2/R2, Select], right [Start, Y, X, B, A] */
     val PrimaryBottomLeftGlyphs: List<String> = listOf(

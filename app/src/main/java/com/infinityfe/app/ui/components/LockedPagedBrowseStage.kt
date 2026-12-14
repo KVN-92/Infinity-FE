@@ -1,12 +1,20 @@
 package com.infinityfe.app.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -27,15 +35,20 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import com.infinityfe.app.display.UserInteractionThrottle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,19 +62,19 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/**
- * Locked page-grid and page-list geometry constants shared across UI rendering and ViewModel
- * gamepad navigation so D-pad Up/Down and vertical page-snap slides stay aligned 1-to-1.
- */
 const val LOCKED_GRID_COLUMNS = 5
 const val LOCKED_GRID_ROWS = 3
 const val LOCKED_GRID_PAGE_SIZE = LOCKED_GRID_COLUMNS * LOCKED_GRID_ROWS
@@ -91,13 +104,6 @@ fun lockedPageSliceRange(pageIndex: Int, pageSize: Int, itemCount: Int): IntRang
     return start..end
 }
 
-/**
- * Steps a flat item index across a locked [columns]-wide 2D grid with:
- * - Strict row-locked Left/Right edges: horizontal movement stops cleanly at Column 1 (`rowStart`)
- *   and Column N / the final card on a partial row (`rowEnd`), never dropping down or climbing up a row.
- * - Strict first/last-page stops on Up/Down (no wraparound) and smart partial-last-row landing when
- *   pressing Down from a column above an empty slot on a shorter final row.
- */
 fun stepLockedGridIndex(
     currentIndex: Int,
     itemCount: Int,
@@ -134,9 +140,6 @@ fun stepLockedGridIndex(
     return safeIdx
 }
 
-/**
- * Steps a flat item index across a locked vertical list with strict first/last item stops.
- */
 fun stepLockedListIndex(
     currentIndex: Int,
     itemCount: Int,
@@ -146,19 +149,114 @@ fun stepLockedListIndex(
     return (currentIndex.coerceIn(0, itemCount - 1) + delta).coerceIn(0, itemCount - 1)
 }
 
+fun shouldSyncSelectionFromPagerSettle(
+    userTouchDragPending: Boolean,
+    settledPage: Int,
+    targetPage: Int,
+    selectedIndex: Int,
+    sliceRange: IntRange
+): Boolean {
+    if (!userTouchDragPending) return false
+    if (sliceRange.isEmpty()) return false
+    if (settledPage == targetPage && selectedIndex in sliceRange) return false
+    return selectedIndex !in sliceRange
+}
+
+fun resolveFastScrollInitial(title: String?): String {
+    val first = title?.trim()?.firstOrNull { !it.isWhitespace() } ?: return "#"
+    val upper = first.uppercaseChar()
+    return if (upper in 'A'..'Z') upper.toString() else "#"
+}
+
 /**
- * Shared full-viewport vertical page-snap container with a slim right-edge vertical page indicator
- * rail, bidirectional controller/touch selection sync, and optional RomM end-of-list auto-fetch.
+ * Subtle floating SteamOS matte letter indicator (`A`–`Z` / `#`) shown only during fast-scrolling
+ * bursts across libraries of 18+ items.
  */
+@Composable
+fun FastScrollLetterPillOverlay(
+    activeIndex: Int,
+    itemCount: Int,
+    activeLabel: String?,
+    modifier: Modifier = Modifier
+) {
+    var visibleLetter by remember { mutableStateOf<String?>(null) }
+    var burstCount by remember { mutableIntStateOf(0) }
+    var lastStepAtMs by remember { mutableLongStateOf(0L) }
+    var lastObservedIndex by remember { mutableIntStateOf(activeIndex) }
+
+    LaunchedEffect(activeIndex, itemCount) {
+        if (itemCount < 18) {
+            visibleLetter = null
+            burstCount = 0
+            lastObservedIndex = activeIndex
+            return@LaunchedEffect
+        }
+        if (activeIndex == lastObservedIndex) return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        val deltaSteps = abs(activeIndex - lastObservedIndex)
+        lastObservedIndex = activeIndex
+
+        if (now - lastStepAtMs <= 460L || deltaSteps >= 5) {
+            burstCount += 1
+        } else {
+            burstCount = 1
+        }
+        lastStepAtMs = now
+
+        if (burstCount >= 3 || deltaSteps >= 5) {
+            visibleLetter = resolveFastScrollInitial(activeLabel)
+            delay(680L)
+            visibleLetter = null
+            burstCount = 0
+        }
+    }
+
+    var displayedLetter by remember { mutableStateOf("#") }
+    if (visibleLetter != null) {
+        displayedLetter = visibleLetter!!
+    }
+
+    AnimatedVisibility(
+        visible = visibleLetter != null,
+        enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.92f, animationSpec = tween(130)),
+        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(150)),
+        modifier = modifier
+    ) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color(0xFF141922).copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, Color(0xFFF8FAFC).copy(alpha = 0.34f)),
+            modifier = Modifier.testTag("fast_scroll_letter_pill")
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = displayedLetter,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = InfinityDisplayFont,
+                        fontSize = 22.sp
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFF8FAFC)
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun <T> LockedVerticalPagedStage(
     items: List<T>,
     selectedIndex: Int,
     pageSize: Int,
     stageTestTag: String,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+    contentPadding: PaddingValues = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
+    isControllerMode: Boolean = true,
+    itemLabel: ((T) -> String)? = null,
     onSelectIndex: (Int) -> Unit,
     onNearEndPage: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -182,6 +280,10 @@ fun <T> LockedVerticalPagedStage(
     val latestOnSelectIndex by rememberUpdatedState(onSelectIndex)
     val latestOnNearEndPage by rememberUpdatedState(onNearEndPage)
 
+    val latestTargetPage by rememberUpdatedState(targetPage)
+    var userTouchDragPending by remember { mutableStateOf(false) }
+    var previousControllerMode by remember { mutableStateOf(isControllerMode) }
+
     val isScrollActive = pagerState.isScrollInProgress
     DisposableEffect(isScrollActive) {
         if (isScrollActive) {
@@ -194,15 +296,41 @@ fun <T> LockedVerticalPagedStage(
         }
     }
 
-    // Controller / external selection -> smooth vertical page-snap slide
+    LaunchedEffect(pagerState) {
+        pagerState.interactionSource.interactions.collect { interaction ->
+            if (interaction is DragInteraction.Start) {
+                userTouchDragPending = true
+            }
+        }
+    }
+
+    // Touch-scroll -> D-pad snap: when switching from TOUCH back to CONTROLLER, snap focus to the
+    // nearest visible card on the currently visible page instead of scrolling back off-screen.
+    LaunchedEffect(isControllerMode) {
+        if (!previousControllerMode && isControllerMode) {
+            val visibleRange = lockedPageSliceRange(pagerState.currentPage, safePageSize, latestItemCount)
+            if (!visibleRange.isEmpty() && latestSelectedIndex !in visibleRange) {
+                userTouchDragPending = false
+                latestOnSelectIndex(visibleRange.first)
+            }
+        }
+        previousControllerMode = isControllerMode
+    }
+
     LaunchedEffect(targetPage, pageCount) {
+        userTouchDragPending = false
         if (targetPage in 0 until pageCount && pagerState.currentPage != targetPage) {
             runCatching {
+                val pageGap = abs(pagerState.currentPage - targetPage)
+                if (pageGap > 1) {
+                    val stepBack = if (targetPage > pagerState.currentPage) targetPage - 1 else targetPage + 1
+                    pagerState.scrollToPage(stepBack.coerceIn(0, pageCount - 1))
+                }
                 pagerState.animateScrollToPage(
                     page = targetPage,
                     animationSpec = spring(
-                        dampingRatio = 0.88f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.90f,
+                        stiffness = Spring.StiffnessMedium
                     )
                 )
             }
@@ -212,7 +340,6 @@ fun <T> LockedVerticalPagedStage(
         }
     }
 
-    // Touch vertical swipe -> sync active selection to first item of settled page
     LaunchedEffect(pagerState, safePageSize) {
         snapshotFlow { pagerState.settledPage }
             .distinctUntilChanged()
@@ -220,8 +347,18 @@ fun <T> LockedVerticalPagedStage(
                 val count = latestItemCount
                 if (count <= 0) return@collect
                 val range = lockedPageSliceRange(settled, safePageSize, count)
-                if (!range.isEmpty() && latestSelectedIndex !in range) {
+                if (shouldSyncSelectionFromPagerSettle(
+                        userTouchDragPending = userTouchDragPending,
+                        settledPage = settled,
+                        targetPage = latestTargetPage,
+                        selectedIndex = latestSelectedIndex,
+                        sliceRange = range
+                    )
+                ) {
+                    userTouchDragPending = false
                     latestOnSelectIndex(range.first)
+                } else if (settled == latestTargetPage) {
+                    userTouchDragPending = false
                 }
                 if (settled >= latestPageCount - 1) {
                     latestOnNearEndPage?.invoke()
@@ -231,73 +368,84 @@ fun <T> LockedVerticalPagedStage(
 
     val showRightRail = pageCount > 1
 
-    Row(
+    Box(
         modifier = modifier
             .fillMaxSize()
-            .testTag(stageTestTag),
-        verticalAlignment = Alignment.CenterVertically
+            .testTag(stageTestTag)
     ) {
-        VerticalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            flingBehavior = PagerDefaults.flingBehavior(
+        Row(
+            modifier = Modifier.fillMaxSize(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            VerticalPager(
                 state = pagerState,
-                pagerSnapDistance = PagerSnapDistance.atMost(1)
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .testTag("${stageTestTag}_pager")
-        ) { pageIdx ->
-            val range = lockedPageSliceRange(pageIdx, safePageSize, items.size)
-            Box(
+                beyondViewportPageCount = 1,
+                flingBehavior = PagerDefaults.flingBehavior(
+                    state = pagerState,
+                    pagerSnapDistance = PagerSnapDistance.atMost(1)
+                ),
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding)
-            ) {
-                if (!range.isEmpty()) {
-                    pageContent(pageIdx, range)
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .testTag("${stageTestTag}_pager")
+            ) { pageIdx ->
+                val range = lockedPageSliceRange(pageIdx, safePageSize, items.size)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(contentPadding)
+                ) {
+                    if (!range.isEmpty()) {
+                        pageContent(pageIdx, range)
+                    }
                 }
+            }
+
+            if (showRightRail) {
+                VerticalPageIndicatorRail(
+                    currentPage = pagerState.currentPage.coerceIn(0, pageCount - 1),
+                    pageCount = pageCount,
+                    accent = accent,
+                    secondaryAccent = secondaryAccent,
+                    onSelectPage = { requestedPage ->
+                        val clamped = requestedPage.coerceIn(0, pageCount - 1)
+                        val range = lockedPageSliceRange(clamped, safePageSize, items.size)
+                        if (!range.isEmpty()) {
+                            onSelectIndex(range.first)
+                        }
+                        coroutineScope.launch {
+                            runCatching {
+                                pagerState.animateScrollToPage(
+                                    page = clamped,
+                                    animationSpec = spring(
+                                        dampingRatio = 0.88f,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .testTag("${stageTestTag}_page_rail")
+                )
             }
         }
 
-        if (showRightRail) {
-            VerticalPageIndicatorRail(
-                currentPage = pagerState.currentPage.coerceIn(0, pageCount - 1),
-                pageCount = pageCount,
-                accent = accent,
-                secondaryAccent = secondaryAccent,
-                onSelectPage = { requestedPage ->
-                    val clamped = requestedPage.coerceIn(0, pageCount - 1)
-                    val range = lockedPageSliceRange(clamped, safePageSize, items.size)
-                    if (!range.isEmpty()) {
-                        onSelectIndex(range.first)
-                    }
-                    coroutineScope.launch {
-                        runCatching {
-                            pagerState.animateScrollToPage(
-                                page = clamped,
-                                animationSpec = spring(
-                                    dampingRatio = 0.88f,
-                                    stiffness = Spring.StiffnessMediumLow
-                                )
-                            )
-                        }
-                    }
-                },
+        if (itemLabel != null) {
+            val activeLabel = items.getOrNull(safeSelectedIndex)?.let(itemLabel)
+            FastScrollLetterPillOverlay(
+                activeIndex = safeSelectedIndex,
+                itemCount = items.size,
+                activeLabel = activeLabel,
                 modifier = Modifier
-                    .padding(end = 6.dp)
-                    .testTag("${stageTestTag}_page_rail")
+                    .align(Alignment.CenterEnd)
+                    .padding(end = if (showRightRail) 36.dp else 18.dp)
             )
         }
     }
 }
 
-/**
- * Locked 4-column × 2-row (8 cards/page) vertical-snap Grid stage.
- * Every slot receives exact equal column/row proportions so cards fit completely on screen with
- * zero half-cut bottom rows, and partial final pages preserve identical card sizing.
- */
 @Composable
 fun <T> LockedPagedGridStage(
     items: List<T>,
@@ -305,11 +453,13 @@ fun <T> LockedPagedGridStage(
     stageTestTag: String,
     columns: Int = LOCKED_GRID_COLUMNS,
     rows: Int = LOCKED_GRID_ROWS,
-    contentPadding: PaddingValues = PaddingValues(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
-    columnSpacing: Dp = 12.dp,
-    rowSpacing: Dp = 10.dp,
+    contentPadding: PaddingValues = PaddingValues(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 8.dp),
+    columnSpacing: Dp = 10.dp,
+    rowSpacing: Dp = 9.dp,
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
+    isControllerMode: Boolean = true,
+    itemLabel: ((T) -> String)? = null,
     onSelectIndex: (Int) -> Unit,
     onNearEndPage: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -324,6 +474,8 @@ fun <T> LockedPagedGridStage(
         contentPadding = contentPadding,
         accent = accent,
         secondaryAccent = secondaryAccent,
+        isControllerMode = isControllerMode,
+        itemLabel = itemLabel,
         onSelectIndex = onSelectIndex,
         onNearEndPage = onNearEndPage,
         modifier = modifier
@@ -359,21 +511,18 @@ fun <T> LockedPagedGridStage(
     }
 }
 
-/**
- * Locked 6-row vertical-snap List stage.
- * Every row slot occupies an equal 1/6 slice of the viewport so 6 compact rows fit cleanly on each
- * page with zero clipped bottom rows, smoothly snapping to the next set of 6 rows.
- */
 @Composable
 fun <T> LockedPagedListStage(
     items: List<T>,
     selectedIndex: Int,
     stageTestTag: String,
     rowsPerPage: Int = LOCKED_LIST_ROWS,
-    contentPadding: PaddingValues = PaddingValues(start = 14.dp, end = 8.dp, top = 6.dp, bottom = 10.dp),
+    contentPadding: PaddingValues = PaddingValues(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 8.dp),
     rowSpacing: Dp = 6.dp,
     accent: Color = LocalAccentColor.current,
     secondaryAccent: Color = LocalSecondaryAccentColor.current,
+    isControllerMode: Boolean = true,
+    itemLabel: ((T) -> String)? = null,
     onSelectIndex: (Int) -> Unit,
     onNearEndPage: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
@@ -387,6 +536,8 @@ fun <T> LockedPagedListStage(
         contentPadding = contentPadding,
         accent = accent,
         secondaryAccent = secondaryAccent,
+        isControllerMode = isControllerMode,
+        itemLabel = itemLabel,
         onSelectIndex = onSelectIndex,
         onNearEndPage = onNearEndPage,
         modifier = modifier
@@ -412,13 +563,6 @@ fun <T> LockedPagedListStage(
     }
 }
 
-/**
- * Slim right-edge vertical page indicator:
- * - 2..7 pages: discrete translucent vertical dots where the active page morphs into a glowing
- *   Cyan-to-Violet vertical pill (tappable to jump smoothly).
- * - 8+ pages: compact proportional vertical scrubber track + glowing pill thumb + crisp tabular
- *   mono page counter (`current/total`) so large libraries stay clean and never overflow.
- */
 @Composable
 fun VerticalPageIndicatorRail(
     currentPage: Int,
@@ -429,6 +573,7 @@ fun VerticalPageIndicatorRail(
     modifier: Modifier = Modifier
 ) {
     if (pageCount <= 1) return
+    val pillColor = Color(0xFFF8FAFC)
 
     if (pageCount <= MAX_DISCRETE_PAGE_DOTS) {
         Column(
@@ -445,7 +590,7 @@ fun VerticalPageIndicatorRail(
                 )
                 val dotWidth = 5.dp
                 val inactiveColor by animateColorAsState(
-                    targetValue = if (active) accent else InfinityColors.TextMuted.copy(alpha = 0.42f),
+                    targetValue = if (active) pillColor else InfinityColors.TextMuted.copy(alpha = 0.36f),
                     animationSpec = ConsoleMotion.MicroColorSpec,
                     label = "pageDotColor_$page"
                 )
@@ -463,15 +608,7 @@ fun VerticalPageIndicatorRail(
                             .width(dotWidth)
                             .height(dotHeight)
                             .clip(CircleShape)
-                            .then(
-                                if (active) {
-                                    Modifier.background(
-                                        Brush.verticalGradient(listOf(accent, secondaryAccent))
-                                    )
-                                } else {
-                                    Modifier.background(inactiveColor)
-                                }
-                            )
+                            .background(if (active) pillColor else inactiveColor)
                     )
                 }
             }
@@ -504,7 +641,7 @@ fun VerticalPageIndicatorRail(
                         .height(thumbHeightDp)
                         .offset { IntOffset(0, (maxTravelPx * progress).roundToInt()) }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Brush.verticalGradient(listOf(accent, secondaryAccent)))
+                        .background(Brush.verticalGradient(listOf(pillColor, pillColor.copy(alpha = 0.82f))))
                 )
             }
             Text(

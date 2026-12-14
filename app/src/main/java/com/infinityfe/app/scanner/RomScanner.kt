@@ -32,6 +32,7 @@ data class ScanProgress(
     val skippedUnchangedGames: Int = 0,
     val prunedGames: Int = 0,
     val isIncremental: Boolean = true,
+    val directoryFingerprint: String? = null,
     val lastMessage: String? = null
 )
 
@@ -61,6 +62,41 @@ class RomScanner(
         }
     }
 
+    private fun computeShallowDirectoryStamp(dir: File, mediaRootDir: File?, platform: PlatformEntity): Long {
+        var stamp = dir.lastModified()
+        dir.listFiles()?.forEach { child ->
+            if (child.isDirectory && !RomFileParser.isIgnoredDirectory(child.name)) {
+                stamp = (stamp * 31L) xor child.lastModified()
+            }
+        }
+        if (mediaRootDir != null) {
+            for (alias in (platform.folderAliases() + platform.id.lowercase()).distinct()) {
+                val mediaPlatDir = File(mediaRootDir, alias)
+                if (mediaPlatDir.isDirectory) {
+                    stamp = (stamp * 31L) xor mediaPlatDir.lastModified()
+                    File(mediaPlatDir, "covers").takeIf { it.isDirectory }?.let {
+                        stamp = (stamp * 31L) xor it.lastModified()
+                    }
+                }
+            }
+        }
+        return stamp
+    }
+
+    private fun isExistingRomStillPresent(game: GameEntity): Boolean {
+        val path = game.romPath?.takeIf { it.isNotBlank() }
+        if (path != null) {
+            return runCatching { File(path).isFile }.getOrDefault(false)
+        }
+        val uriStr = game.romUri?.takeIf { it.isNotBlank() }
+        if (uriStr != null) {
+            return runCatching {
+                DocumentFile.fromSingleUri(context, Uri.parse(uriStr))?.exists() == true
+            }.getOrDefault(false)
+        }
+        return false
+    }
+
     suspend fun scanLibrary(
         romRootPath: String?,
         romRootTreeUri: String?,
@@ -70,7 +106,8 @@ class RomScanner(
         forceFullRescan: Boolean = false,
         targetPlatformId: String? = null,
         secondaryRomRootPath: String? = null,
-        secondaryRomRootTreeUri: String? = null
+        secondaryRomRootTreeUri: String? = null,
+        previousDirectoryFingerprint: String? = null
     ): ScanProgress = withContext(Dispatchers.IO) {
         if (_progress.value.isScanning) {
             return@withContext _progress.value
@@ -102,9 +139,11 @@ class RomScanner(
         var totalFiles = 0
         var totalUpserted = 0
         var skippedUnchanged = 0
+        var movedMigrated = 0
         var scannedPlatformCount = 0
         val scannedPlatformIds = HashSet<String>()
         val activeKeysByPlatform = HashMap<String, MutableList<String>>()
+        val migratedExistingIds = HashSet<Long>()
         val primaryFileNamesByPlatform = HashMap<String, HashSet<String>>()
         val existingCache = HashMap<String, Pair<List<GameEntity>, Map<String, GameEntity>>>()
 
@@ -149,9 +188,13 @@ class RomScanner(
                     ?.takeIf { it.isDirectory }
             } else null
 
+            val unavailablePosixPrefixes = LinkedHashSet<String>()
+            val unavailableUriPrefixes = LinkedHashSet<String>()
+
             val customPosixDirs = LinkedHashMap<String, File>()
             val customSafDocs = LinkedHashMap<String, DocumentFile>()
             for (platform in targetPlatforms) {
+                val hasConfiguredCustom = !platform.customFolderPath.isNullOrBlank() || !platform.customTreeUri.isNullOrBlank()
                 val customPath = platform.customFolderPath?.takeIf { it.isNotBlank() }
                     ?: platform.customTreeUri?.let { resolveTreeUriToPosixPath(Uri.parse(it)) }
                 val customDir = customPath?.let { File(it) }
@@ -164,7 +207,12 @@ class RomScanner(
                         ?.takeIf { it.isDirectory && it.canRead() }
                     if (customDoc != null) {
                         customSafDocs[platform.id] = customDoc
+                    } else if (hasConfiguredCustom) {
+                        customPath?.let { unavailablePosixPrefixes += it }
+                        platform.customTreeUri.takeIf { it.isNotBlank() }?.let { unavailableUriPrefixes += it }
                     }
+                } else if (hasConfiguredCustom) {
+                    customPath?.let { unavailablePosixPrefixes += it }
                 }
             }
 
@@ -172,6 +220,15 @@ class RomScanner(
             val secondaryConfigured = !secondaryRomRootPath.isNullOrBlank() || !secondaryRomRootTreeUri.isNullOrBlank()
             val primaryUnavailable = rootConfigured && rootFile == null && rootDoc == null
             val secondaryUnavailable = secondaryConfigured && secondaryRootFile == null && secondaryRootDoc == null
+
+            if (primaryUnavailable) {
+                resolvedRootPath?.let { unavailablePosixPrefixes += it }
+                romRootTreeUri?.takeIf { it.isNotBlank() }?.let { unavailableUriPrefixes += it }
+            }
+            if (secondaryUnavailable) {
+                resolvedSecondaryRootPath?.let { unavailablePosixPrefixes += it }
+                secondaryRomRootTreeUri?.takeIf { it.isNotBlank() }?.let { unavailableUriPrefixes += it }
+            }
 
             if ((rootConfigured || secondaryConfigured) &&
                 targetPlatformId == null &&
@@ -188,6 +245,7 @@ class RomScanner(
                     isScanning = false,
                     currentPlatform = "",
                     isIncremental = !forceFullRescan,
+                    directoryFingerprint = previousDirectoryFingerprint,
                     lastMessage = warnMsg
                 )
                 _progress.value = aborted
@@ -230,6 +288,70 @@ class RomScanner(
                 }
                 .orEmpty()
 
+            // Timestamp-gated startup delta fingerprint across console folders
+            val previousFingerprintMap = if (!forceFullRescan && targetPlatformId == null) {
+                IncrementalScanPlanner.parseDirectoryFingerprintMap(previousDirectoryFingerprint)
+            } else {
+                emptyMap()
+            }
+            val currentFingerprintMap = LinkedHashMap<String, Long>()
+            val sourcesPerPlatform = HashMap<String, Int>()
+            rootPosixMatched.forEach { (platform, subDir) ->
+                currentFingerprintMap["p1:${platform.id}:${subDir.absolutePath}"] =
+                    computeShallowDirectoryStamp(subDir, mediaRootFile, platform)
+                sourcesPerPlatform[platform.id] = (sourcesPerPlatform[platform.id] ?: 0) + 1
+            }
+            secondaryPosixMatched.forEach { (platform, subDir) ->
+                currentFingerprintMap["p2:${platform.id}:${subDir.absolutePath}"] =
+                    computeShallowDirectoryStamp(subDir, mediaRootFile, platform)
+                sourcesPerPlatform[platform.id] = (sourcesPerPlatform[platform.id] ?: 0) + 1
+            }
+            customPosixDirs.forEach { (platformId, customDir) ->
+                val plat = targetPlatforms.firstOrNull { it.id == platformId }
+                if (plat != null) {
+                    currentFingerprintMap["pc:$platformId:${customDir.absolutePath}"] =
+                        computeShallowDirectoryStamp(customDir, mediaRootFile, plat)
+                    sourcesPerPlatform[platformId] = (sourcesPerPlatform[platformId] ?: 0) + 1
+                }
+            }
+            rootSafMatched.forEach { (platform, _) ->
+                sourcesPerPlatform[platform.id] = (sourcesPerPlatform[platform.id] ?: 0) + 1
+            }
+            secondarySafMatched.forEach { (platform, _) ->
+                sourcesPerPlatform[platform.id] = (sourcesPerPlatform[platform.id] ?: 0) + 1
+            }
+            customSafDocs.keys.forEach { pid ->
+                sourcesPerPlatform[pid] = (sourcesPerPlatform[pid] ?: 0) + 1
+            }
+            val encodedCurrentFingerprint = if (currentFingerprintMap.isNotEmpty() && !primaryUnavailable && !secondaryUnavailable) {
+                IncrementalScanPlanner.encodeDirectoryFingerprintMap(currentFingerprintMap)
+            } else {
+                previousDirectoryFingerprint
+            }
+
+            if (!forceFullRescan &&
+                targetPlatformId == null &&
+                !primaryUnavailable &&
+                !secondaryUnavailable &&
+                rootSafMatched.isEmpty() &&
+                secondarySafMatched.isEmpty() &&
+                customSafDocs.isEmpty() &&
+                previousFingerprintMap.isNotEmpty() &&
+                previousFingerprintMap == currentFingerprintMap
+            ) {
+                val fastState = ScanProgress(
+                    isScanning = false,
+                    currentPlatform = "",
+                    scannedPlatforms = currentFingerprintMap.size,
+                    totalPlatforms = currentFingerprintMap.size,
+                    isIncremental = true,
+                    directoryFingerprint = encodedCurrentFingerprint,
+                    lastMessage = "Library up to date"
+                )
+                _progress.value = fastState
+                return@withContext fastState
+            }
+
             val estimatedTotalPlatforms = (
                 rootPosixMatched.size +
                     rootSafMatched.size +
@@ -239,32 +361,89 @@ class RomScanner(
                     customSafDocs.size
                 ).coerceAtLeast(1)
 
+            suspend fun trySkipUnchangedSingleSourcePosixPlatform(
+                platform: PlatformEntity,
+                fingerprintKey: String
+            ): Boolean {
+                if (forceFullRescan || previousFingerprintMap.isEmpty()) return false
+                if ((sourcesPerPlatform[platform.id] ?: 0) != 1) return false
+                val prevStamp = previousFingerprintMap[fingerprintKey] ?: return false
+                val currStamp = currentFingerprintMap[fingerprintKey] ?: return false
+                if (prevStamp != currStamp) return false
+                val (existingList, _) = existingFor(platform.id)
+                if (existingList.isEmpty()) return false
+                scannedPlatformIds += platform.id
+                scannedPlatformCount++
+                existingList.forEach { recordKey(platform.id, it.uniqueKey) }
+                skippedUnchanged += existingList.size
+                totalFiles += existingList.size
+                return true
+            }
+
             suspend fun processPlatformEntries(
                 platform: PlatformEntity,
                 playable: List<ScannedFileEntry>,
-                romDir: File?,
-                romRootDir: File?,
                 posixMediaIndex: LocalMediaImporter.PosixMediaIndex?,
                 safMediaIndex: SafMediaIndex?,
                 gamelist: Map<String, GamelistEntry>
             ) {
-                val (_, existingByKey) = existingFor(platform.id)
+                val (existingList, existingByKey) = existingFor(platform.id)
                 val pendingUpserts = ArrayList<GameEntity>(100)
                 val seenKeysInBatch = HashSet<String>()
 
+                val entryUniqueKeys = ArrayList<Pair<ScannedFileEntry, String>>(playable.size)
+                val claimedExistingKeys = HashSet<String>(playable.size)
                 for (entry in playable) {
-                    currentCoroutineContext().ensureActive()
                     val canonicalPath = entry.fullPath?.let { path ->
                         runCatching { File(path).canonicalPath }.getOrNull() ?: path
                     } ?: entry.uriString ?: entry.name
                     val uniqueKey = "${platform.id}:$canonicalPath"
+                    entryUniqueKeys += entry to uniqueKey
+                    if (existingByKey.containsKey(uniqueKey)) {
+                        claimedExistingKeys += uniqueKey
+                    }
+                }
+
+                for ((entry, uniqueKey) in entryUniqueKeys) {
+                    currentCoroutineContext().ensureActive()
                     if (!seenKeysInBatch.add(uniqueKey)) {
                         continue
                     }
                     totalFiles++
                     recordKey(platform.id, uniqueKey)
 
-                    val existing = existingByKey[uniqueKey]
+                    var existing = existingByKey[uniqueKey]
+                    if (existing == null) {
+                        val movedCandidate = IncrementalScanPlanner.findMovedRomCandidate(
+                            entry = entry,
+                            existingPlatformGames = existingList,
+                            claimedUniqueKeys = claimedExistingKeys,
+                            isExistingRomPresentOnDisk = ::isExistingRomStillPresent
+                        )
+                        if (movedCandidate != null) {
+                            claimedExistingKeys += movedCandidate.uniqueKey
+                            migratedExistingIds += movedCandidate.id
+                            gameDao.updateMovedRomLocation(
+                                gameId = movedCandidate.id,
+                                uniqueKey = uniqueKey,
+                                romPath = entry.fullPath,
+                                romUri = entry.uriString,
+                                fileName = entry.name,
+                                fileSizeBytes = entry.sizeBytes,
+                                fileLastModifiedMs = entry.lastModifiedMs
+                            )
+                            movedMigrated++
+                            existing = movedCandidate.copy(
+                                uniqueKey = uniqueKey,
+                                romPath = entry.fullPath,
+                                romUri = entry.uriString,
+                                fileName = entry.name,
+                                fileSizeBytes = entry.sizeBytes,
+                                fileLastModifiedMs = entry.lastModifiedMs
+                            )
+                        }
+                    }
+
                     val existingCoverPresent = existing?.coverArtPath?.let { path ->
                         path.startsWith("content://") || File(path).isFile
                     } ?: false
@@ -317,6 +496,9 @@ class RomScanner(
             // 1. Scan POSIX ROM root platform subfolders
             for ((platform, subDir) in rootPosixMatched) {
                 currentCoroutineContext().ensureActive()
+                if (trySkipUnchangedSingleSourcePosixPlatform(platform, "p1:${platform.id}:${subDir.absolutePath}")) {
+                    continue
+                }
                 UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 val entries = collectFilesRecursivelyIfReadable(subDir) ?: continue
                 scannedPlatformIds += platform.id
@@ -348,8 +530,6 @@ class RomScanner(
                 processPlatformEntries(
                     platform = platform,
                     playable = playable,
-                    romDir = subDir,
-                    romRootDir = rootFile,
                     posixMediaIndex = posixMediaIndex,
                     safMediaIndex = safMediaIndex,
                     gamelist = gamelist
@@ -391,8 +571,6 @@ class RomScanner(
                 processPlatformEntries(
                     platform = platform,
                     playable = playable,
-                    romDir = null,
-                    romRootDir = null,
                     posixMediaIndex = posixMediaIndex,
                     safMediaIndex = safMediaIndex,
                     gamelist = gamelist
@@ -402,6 +580,9 @@ class RomScanner(
             // 2b. Scan optional Secondary POSIX ROM root (Primary Folder 1 copy wins on duplicate filenames)
             for ((platform, subDir) in secondaryPosixMatched) {
                 currentCoroutineContext().ensureActive()
+                if (trySkipUnchangedSingleSourcePosixPlatform(platform, "p2:${platform.id}:${subDir.absolutePath}")) {
+                    continue
+                }
                 UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                 val entries = collectFilesRecursivelyIfReadable(subDir) ?: continue
                 scannedPlatformIds += platform.id
@@ -435,8 +616,6 @@ class RomScanner(
                 processPlatformEntries(
                     platform = platform,
                     playable = playable,
-                    romDir = subDir,
-                    romRootDir = secondaryRootFile,
                     posixMediaIndex = posixMediaIndex,
                     safMediaIndex = safMediaIndex,
                     gamelist = gamelist
@@ -480,8 +659,6 @@ class RomScanner(
                 processPlatformEntries(
                     platform = platform,
                     playable = playable,
-                    romDir = null,
-                    romRootDir = null,
                     posixMediaIndex = posixMediaIndex,
                     safMediaIndex = safMediaIndex,
                     gamelist = gamelist
@@ -495,6 +672,9 @@ class RomScanner(
                 val customDir = customPosixDirs[platform.id]
                 val customDoc = customSafDocs[platform.id]
                 if (customDir != null) {
+                    if (trySkipUnchangedSingleSourcePosixPlatform(platform, "pc:${platform.id}:${customDir.absolutePath}")) {
+                        continue
+                    }
                     val entries = collectFilesRecursivelyIfReadable(customDir) ?: continue
                     scannedPlatformIds += platform.id
                     scannedPlatformCount++
@@ -520,8 +700,6 @@ class RomScanner(
                     processPlatformEntries(
                         platform = platform,
                         playable = playable,
-                        romDir = customDir,
-                        romRootDir = rootFile,
                         posixMediaIndex = posixMediaIndex,
                         safMediaIndex = safMediaIndex,
                         gamelist = gamelist
@@ -547,8 +725,6 @@ class RomScanner(
                     processPlatformEntries(
                         platform = platform,
                         playable = playable,
-                        romDir = null,
-                        romRootDir = null,
                         posixMediaIndex = posixMediaIndex,
                         safMediaIndex = safMediaIndex,
                         gamelist = emptyMap()
@@ -558,34 +734,41 @@ class RomScanner(
 
             currentCoroutineContext().ensureActive()
 
-            // Safe chunked pruning ONLY when all configured roots were readable (protects detached SD card libraries)
+            // Per-root safe chunked pruning: prunes deleted ROMs on readable roots while protecting
+            // any game residing on an unmounted MicroSD card or temporarily unavailable root.
             var totalPruned = 0
-            val canSafelyPrune = !primaryUnavailable && !secondaryUnavailable
-            if (canSafelyPrune) {
-                for (platformId in scannedPlatformIds) {
-                    currentCoroutineContext().ensureActive()
-                    val (existingList, _) = existingFor(platformId)
-                    val staleIds = IncrementalScanPlanner.computeStaleGameIds(
-                        existingGames = existingList,
-                        activeUniqueKeys = activeKeysByPlatform[platformId].orEmpty().toSet()
-                    )
-                    IncrementalScanPlanner.chunkIdsForDeletion(staleIds).forEach { chunk ->
-                        gameDao.deleteByIds(chunk)
-                        totalPruned += chunk.size
-                    }
+            for (platformId in scannedPlatformIds) {
+                currentCoroutineContext().ensureActive()
+                val (existingList, _) = existingFor(platformId)
+                val pruneCandidates = if (migratedExistingIds.isEmpty()) {
+                    existingList
+                } else {
+                    existingList.filterNot { it.id in migratedExistingIds }
                 }
-            } else {
+                val staleIds = IncrementalScanPlanner.computeStaleGameIds(
+                    existingGames = pruneCandidates,
+                    activeUniqueKeys = activeKeysByPlatform[platformId].orEmpty().toSet(),
+                    unavailablePosixPrefixes = unavailablePosixPrefixes,
+                    unavailableUriPrefixes = unavailableUriPrefixes
+                )
+                IncrementalScanPlanner.chunkIdsForDeletion(staleIds).forEach { chunk ->
+                    gameDao.deleteByIds(chunk)
+                    totalPruned += chunk.size
+                }
+            }
+            if (primaryUnavailable || secondaryUnavailable || unavailablePosixPrefixes.isNotEmpty() || unavailableUriPrefixes.isNotEmpty()) {
                 diagnostics?.warn(
                     LogCategory.SCAN,
                     "RomScan",
-                    "Skipped stale game pruning because one configured ROM root is temporarily unavailable"
+                    "Protected games on unmounted/unavailable storage roots during pruning"
                 )
             }
 
+            val movedSuffix = if (movedMigrated > 0) ", $movedMigrated moved preserved" else ""
             val summaryMsg = if (forceFullRescan) {
-                "Full scan complete: $totalUpserted updated, $totalPruned removed across ${scannedPlatformIds.size} platforms"
+                "Full scan complete: $totalUpserted updated$movedSuffix, $totalPruned removed across ${scannedPlatformIds.size} platforms"
             } else {
-                "Scan complete: $totalUpserted updated, $skippedUnchanged unchanged, $totalPruned removed across ${scannedPlatformIds.size} platforms"
+                "Scan complete: $totalUpserted updated, $skippedUnchanged unchanged$movedSuffix, $totalPruned removed across ${scannedPlatformIds.size} platforms"
             }
             diagnostics?.info(LogCategory.SCAN, "RomScan", summaryMsg)
             val finalState = ScanProgress(
@@ -598,6 +781,7 @@ class RomScanner(
                 skippedUnchangedGames = skippedUnchanged,
                 prunedGames = totalPruned,
                 isIncremental = !forceFullRescan,
+                directoryFingerprint = encodedCurrentFingerprint,
                 lastMessage = summaryMsg
             )
             _progress.value = finalState

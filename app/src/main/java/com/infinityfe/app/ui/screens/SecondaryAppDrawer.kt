@@ -979,11 +979,8 @@ fun AppDrawerSheetContent(
     }
 
     val isFullScreenOverlay = coord.appDrawerOnPrimaryTop
-    val drawerShape = if (isFullScreenOverlay) {
-        androidx.compose.ui.graphics.RectangleShape
-    } else {
-        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
-    }
+    val drawerShape = androidx.compose.ui.graphics.RectangleShape
+    var headerSwipeDownAccumPx by remember { mutableFloatStateOf(0f) }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -991,36 +988,40 @@ fun AppDrawerSheetContent(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        InfinityColors.SmokedGlassTop.copy(alpha = 0.88f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.93f)
+                        InfinityColors.SmokedGlassTop.copy(alpha = 0.94f),
+                        InfinityColors.ObsidianBase.copy(alpha = 0.97f)
                     )
                 )
-            )
-            .border(
-                width = if (isFullScreenOverlay) 0.dp else 0.85.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        InfinityColors.TopLitGlassEdge,
-                        InfinityColors.TopLitGlassEdgeBottom
-                    )
-                ),
-                shape = drawerShape
             )
             .testTag("app_drawer_sheet")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Slim Smoked-Glass Header (clears top-right floating HUD when rendered full-screen on Top)
+            // Slim Smoked-Glass Header (supports top swipe-down close + top-right X button)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.SmokedGlassTop.copy(alpha = 0.72f),
+                                InfinityColors.SmokedGlassTop.copy(alpha = 0.76f),
                                 Color.Transparent
                             )
                         )
                     )
+                    .pointerInput(onCloseDrawer) {
+                        val closeThresholdPx = 36.dp.toPx()
+                        detectVerticalDragGestures(
+                            onDragStart = { headerSwipeDownAccumPx = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                headerSwipeDownAccumPx += dragAmount
+                                if (headerSwipeDownAccumPx > closeThresholdPx) {
+                                    headerSwipeDownAccumPx = 0f
+                                    onTouchInput()
+                                    onCloseDrawer()
+                                }
+                            }
+                        )
+                    }
                     .padding(
                         start = 16.dp,
                         end = if (isFullScreenOverlay) 156.dp else 14.dp,
@@ -1348,7 +1349,6 @@ fun AppDrawerSheetContent(
                         ) { app ->
                             val isSelected = isControllerFocused && app.packageName == effectiveSelectedPkg
                             val dockSlotIdx = dockSlots.indexOf(app.packageName).takeIf { it >= 0 }
-                            val onBottom = resolveAppLaunchOnBottomScreen(app)
 
                             ConsoleFocusItem(
                                 focusKey = app.packageName,
@@ -1459,41 +1459,19 @@ fun AppDrawerSheetContent(
                                             textAlign = TextAlign.Center
                                         )
 
-                                        if (uiState.isDualScreenActive || dockSlotIdx != null) {
-                                            Row(
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                verticalAlignment = Alignment.CenterVertically
+                                        if (dockSlotIdx != null) {
+                                            Surface(
+                                                shape = RoundedCornerShape(4.dp),
+                                                color = InfinityColors.Warning.copy(alpha = 0.16f)
                                             ) {
-                                                if (uiState.isDualScreenActive) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = (if (onBottom) accent else InfinityColors.Success).copy(alpha = 0.16f)
-                                                    ) {
-                                                        Text(
-                                                            text = if (onBottom) "BTM" else "TOP",
-                                                            fontSize = 8.5.sp,
-                                                            fontFamily = InfinityMonoFont,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = if (onBottom) accent else InfinityColors.Success,
-                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                        )
-                                                    }
-                                                }
-                                                if (dockSlotIdx != null) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(4.dp),
-                                                        color = InfinityColors.Warning.copy(alpha = 0.16f)
-                                                    ) {
-                                                        Text(
-                                                            text = "D${dockSlotIdx + 1}",
-                                                            fontSize = 8.5.sp,
-                                                            fontFamily = InfinityMonoFont,
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = InfinityColors.Warning,
-                                                            modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                                                        )
-                                                    }
-                                                }
+                                                Text(
+                                                    text = "D${dockSlotIdx + 1}",
+                                                    fontSize = 8.5.sp,
+                                                    fontFamily = InfinityMonoFont,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = InfinityColors.Warning,
+                                                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                                                )
                                             }
                                         }
                                     }

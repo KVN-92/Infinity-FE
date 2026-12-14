@@ -21,6 +21,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -128,11 +132,11 @@ fun RaTrophyGoldHeroBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 12.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Avatar with luminous Trophy Gold ring
+            // Clean profile avatar
             Box(
                 modifier = Modifier
                     .size(44.dp)
@@ -368,8 +372,7 @@ fun RaMasteryRing(
 }
 
 /**
- * Poster card for the revamped RetroAchievements "My Games" grid with circular mastery ring
- * and Trophy-Gold progress bar.
+ * Poster card for the RetroAchievements "My Games" grid with a clean thin SteamOS bottom progress bar.
  */
 @Composable
 fun RaPosterGameCard(
@@ -380,7 +383,8 @@ fun RaPosterGameCard(
 ) {
     val context = LocalContext.current
     val isMastered = game.highestAwardKind?.equals("mastered", ignoreCase = true) == true
-    val cardAccent = if (isMastered) RaTrophyGold else RaWarmAmber
+    val cardAccent = if (isMastered) RaTrophyGold else InfinityColors.SteamCoolBlue
+    val pct = (game.completionFraction.coerceIn(0f, 1f) * 100f).roundToInt()
     val iconReq = remember(game.imageIconUrl) {
         artworkImageRequest(context, game.imageIconUrl, 256, 256)
     }
@@ -389,119 +393,120 @@ fun RaPosterGameCard(
         isFocused = isSelected,
         isHighlighted = isMastered,
         accent = cardAccent,
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(10.dp),
         focusedScale = 1.04f,
         onClick = onClick,
         modifier = modifier
             .fillMaxWidth()
             .testTag("ra_poster_card_${game.gameId}")
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                // Top Visual Band: Poster Thumbnail + Console Pill + Title (room on right for tucked gold ring)
-                Row(
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 38.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        .size(54.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(InfinityColors.ObsidianElevated),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(InfinityColors.ObsidianElevated),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (iconReq != null) {
-                            AsyncImage(
-                                model = iconReq,
-                                contentDescription = game.title,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        } else {
-                            Icon(
-                                Icons.Rounded.EmojiEvents,
-                                contentDescription = null,
-                                tint = RaTrophyGold,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                    }
-
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        InfinityPillBadge(
-                            text = game.consoleName,
-                            accent = cardAccent,
-                            filled = false,
-                            compact = true
+                    if (iconReq != null) {
+                        AsyncImage(
+                            model = iconReq,
+                            contentDescription = game.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                         )
-                        Text(
-                            text = game.title,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontSize = 12.5.sp,
-                                lineHeight = 15.sp
-                            ),
-                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary,
-                            maxLines = 2,
-                            minLines = 2,
-                            overflow = TextOverflow.Ellipsis
+                    } else {
+                        Icon(
+                            Icons.Rounded.EmojiEvents,
+                            contentDescription = null,
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                // Bottom metadata strip: Trophy count + award badge
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Text(
-                        text = "${game.bestEarnedCount} / ${game.maxPossible} trophies",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        fontFamily = InfinityMonoFont,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1
+                    InfinityPillBadge(
+                        text = game.consoleName,
+                        accent = InfinityColors.TextSecondary,
+                        filled = false,
+                        compact = true
                     )
-                    val awardText = when (game.highestAwardKind?.lowercase()) {
-                        "mastered" -> "MASTERED"
-                        "completed" -> "COMPLETE"
-                        "beaten-hardcore" -> "BEATEN HC"
-                        "beaten-softcore" -> "BEATEN"
-                        else -> null
-                    }
-                    if (awardText != null) {
-                        InfinityPillBadge(
-                            text = awardText,
-                            accent = if (isMastered) RaTrophyGold else InfinityColors.Success,
-                            filled = isMastered,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
+                    Text(
+                        text = game.title,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = 12.5.sp,
+                            lineHeight = 15.sp
+                        ),
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 2,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
 
-            // Thin glowing gold completion ring tucked cleanly in the top-right corner
-            RaMasteryRing(
-                progress = game.completionFraction,
-                ringColor = RaTrophyGold,
-                size = 36.dp,
-                strokeWidth = 2.4.dp,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "${game.bestEarnedCount}/${game.maxPossible} • $pct%",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    fontFamily = InfinityMonoFont,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1
+                )
+                val awardText = when (game.highestAwardKind?.lowercase()) {
+                    "mastered" -> "Mastered"
+                    "completed" -> "Completed"
+                    "beaten-hardcore" -> "Beaten HC"
+                    "beaten-softcore" -> "Beaten"
+                    else -> null
+                }
+                if (awardText != null) {
+                    InfinityPillBadge(
+                        text = awardText,
+                        accent = if (isMastered) RaTrophyGold else InfinityColors.Success,
+                        filled = isMastered,
+                        compact = true
+                    )
+                }
+            }
+
+            // Thin SteamOS bottom progress bar
+            Box(
                 modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 8.dp, end = 8.dp)
-            )
+                    .fillMaxWidth()
+                    .height(3.5.dp)
+                    .clip(CircleShape)
+                    .background(InfinityColors.TrackGraphite)
+            ) {
+                if (game.completionFraction > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(game.completionFraction.coerceIn(0f, 1f))
+                            .fillMaxHeight()
+                            .clip(CircleShape)
+                            .background(if (isMastered) RaTrophyGold else InfinityColors.SteamCoolBlue)
+                    )
+                }
+            }
         }
     }
 }
@@ -647,12 +652,12 @@ fun RaSplitGameDetailView(
     }
     val deduplicatedAchievements = remember(filteredAchievements) { filteredAchievements.distinctBy { it.id } }
     val effectiveSelectedId = selectedAchId ?: deduplicatedAchievements.firstOrNull()?.id
-    val trophyListState = rememberLazyListState()
+    val trophyGridState = rememberLazyGridState()
 
     LaunchedEffect(effectiveSelectedId, deduplicatedAchievements.size) {
         val idx = deduplicatedAchievements.indexOfFirst { it.id == effectiveSelectedId }
         if (idx >= 0) {
-            trophyListState.smartCenterScrollToItem(idx)
+            trophyGridState.animateScrollToItem(idx)
         }
     }
 
@@ -674,37 +679,44 @@ fun RaSplitGameDetailView(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 4.dp)
             .testTag("ra_split_detail_view")
     ) {
-        val useSplit = maxWidth >= 560.dp
+        val useTwoColumnTrophies = maxWidth >= 540.dp
+        val achFilters = RaAchievementFilter.entries
+        val selectedFilterIdx = achFilters.indexOf(ra.achievementFilter).coerceAtLeast(0)
+        val achFilterListState = rememberLazyListState()
+        LaunchedEffect(selectedFilterIdx) {
+            achFilterListState.smartCenterScrollToItem(selectedFilterIdx)
+        }
 
-        @Composable
-        fun LeftHeroSummary(paneModifier: Modifier) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            // Wide Game-Art Mastery Banner across the top
             InfinityCard(
                 isHighlighted = true,
                 accent = RaTrophyGold,
                 shape = RoundedCornerShape(14.dp),
-                modifier = paneModifier
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    // Cover + Title + Console + Mastery Ring
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         val artUrl = detail.imageBoxArtUrl ?: detail.imageIconUrl
                         Box(
                             modifier = Modifier
-                                .size(62.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                                .size(if (useTwoColumnTrophies) 66.dp else 56.dp)
+                                .clip(RoundedCornerShape(11.dp))
                                 .background(InfinityColors.ObsidianElevated),
                             contentAlignment = Alignment.Center
                         ) {
@@ -716,25 +728,47 @@ fun RaSplitGameDetailView(
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
-                                Icon(Icons.Rounded.EmojiEvents, contentDescription = null, tint = RaTrophyGold, modifier = Modifier.size(28.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.EmojiEvents,
+                                    contentDescription = null,
+                                    tint = InfinityColors.TextSecondary,
+                                    modifier = Modifier.size(26.dp)
+                                )
                             }
                         }
+
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
-                            InfinityPillBadge(
-                                text = detail.consoleName,
-                                accent = RaTrophyGold,
-                                filled = false,
-                                compact = true
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                InfinityPillBadge(
+                                    text = detail.consoleName,
+                                    accent = InfinityColors.TextSecondary,
+                                    filled = false,
+                                    compact = true
+                                )
+                                Text(
+                                    text = "${detail.earnedCount}/${detail.numAchievements} achievements • ${detail.earnedPoints}/${detail.totalPoints} pts",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    fontFamily = InfinityMonoFont,
+                                    fontWeight = FontWeight.Bold,
+                                    color = RaTrophyGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                             Text(
                                 text = detail.title,
-                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
-                                fontWeight = FontWeight.ExtraBold,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = if (useTwoColumnTrophies) 16.sp else 14.5.sp
+                                ),
+                                fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
-                                maxLines = 2,
+                                maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             val meta = listOfNotNull(detail.developer, detail.released).joinToString(" • ")
@@ -748,39 +782,18 @@ fun RaSplitGameDetailView(
                                 )
                             }
                         }
-                    }
 
-                    // Mastery Ring + Hardcore vs Standard Dual Bars
-                    Surface(
-                        shape = RoundedCornerShape(11.dp),
-                        color = InfinityColors.ObsidianBase.copy(alpha = 0.66f),
-                        border = BorderStroke(1.dp, RaTrophyGold.copy(alpha = 0.28f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = InfinityColors.ObsidianBase.copy(alpha = 0.72f),
+                            border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
                         ) {
-                            RaMasteryRing(
-                                progress = primaryFrac,
-                                ringColor = RaTrophyGold,
-                                size = 56.dp,
-                                strokeWidth = 4.5.dp
-                            )
                             Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                modifier = Modifier
+                                    .width(if (useTwoColumnTrophies) 186.dp else 132.dp)
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                                Text(
-                                    text = "${detail.earnedCount}/${detail.numAchievements} Trophies • ${detail.earnedPoints}/${detail.totalPoints} pts",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
-                                    fontFamily = InfinityMonoFont,
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary
-                                )
                                 RaMiniDualProgressBar(
                                     label = "Hardcore",
                                     percentText = detail.userCompletionHardcoreText,
@@ -791,30 +804,21 @@ fun RaSplitGameDetailView(
                                     label = "Standard",
                                     percentText = detail.userCompletionText,
                                     fraction = scFrac,
-                                    barColor = InfinityColors.Success
+                                    barColor = InfinityColors.SteamCoolBlue
                                 )
                             }
                         }
                     }
 
-                    // Filter Pills (LB / RB)
-                    val achFilters = RaAchievementFilter.entries
-                    val selectedFilterIdx = achFilters.indexOf(ra.achievementFilter).coerceAtLeast(0)
-                    val achFilterListState = rememberLazyListState()
-                    LaunchedEffect(selectedFilterIdx) {
-                        achFilterListState.smartCenterScrollToItem(selectedFilterIdx)
-                    }
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                        Text(
-                            text = "FILTER TROPHIES",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = RaTrophyGold
-                        )
+                    // Filter ([LB]/[RB]) & Sort ([L3]) Strip inside the Wide Game-Art Banner
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            modifier = Modifier.weight(1f, fill = false),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ShoulderBumperStepCap(
@@ -833,7 +837,7 @@ fun RaSplitGameDetailView(
                                 modifier = Modifier
                                     .weight(1f, fill = false)
                                     .focusProperties { canFocus = false },
-                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 items(
@@ -861,34 +865,20 @@ fun RaSplitGameDetailView(
                                 testTag = "ra_ach_filter_rb"
                             )
                         }
-                    }
 
-                    // Sort Pills ([L3] cycles sort)
-                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
+                            modifier = Modifier
+                                .padding(start = 8.dp)
+                                .horizontalScroll(rememberScrollState()),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text(
-                                text = "SORT ORDER",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, letterSpacing = 0.6.sp),
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = RaWarmAmber
-                            )
                             ButtonGlyphCap(
                                 key = "L3",
                                 accent = RaWarmAmber,
                                 highlighted = true,
                                 compact = true
                             )
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
                             RaAchievementSort.entries.forEach { s ->
                                 ConsoleOsPill(
                                     label = s.label,
@@ -901,225 +891,156 @@ fun RaSplitGameDetailView(
                     }
                 }
             }
-        }
 
-        @Composable
-        fun RightTrophyPane(paneModifier: Modifier) {
-            Column(
-                modifier = paneModifier,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Top Quick-Callout Strip surfacing Missables & Easiest Next unlocks
-                if (calloutItems.isNotEmpty()) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.ObsidianBase.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, RaTrophyGold.copy(alpha = 0.30f)),
+            // Slim Missables & Easiest Next Callout Strip
+            if (calloutItems.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(11.dp),
+                    color = InfinityColors.ObsidianBase.copy(alpha = 0.72f),
+                    border = BorderStroke(1.dp, RaTrophyGold.copy(alpha = 0.28f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ra_missables_easiest_strip")
+                ) {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("ra_missables_easiest_strip")
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.MilitaryTech,
-                                    contentDescription = null,
-                                    tint = RaTrophyGold,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "MISSABLES & EASIEST NEXT",
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.sp,
-                                        letterSpacing = 0.6.sp
+                            Icon(
+                                imageVector = Icons.Rounded.MilitaryTech,
+                                contentDescription = null,
+                                tint = RaTrophyGold,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = "NEXT UP",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 9.5.sp,
+                                    letterSpacing = 0.6.sp
+                                ),
+                                fontFamily = InfinityMonoFont,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = RaTrophyGold
+                            )
+                        }
+                        LazyRow(
+                            modifier = Modifier.weight(1f),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            items(
+                                items = calloutItems,
+                                key = { (tag, ach) -> LazyLayoutKeys.raCalloutAchievement(tag, ach.id) }
+                            ) { (tag, ach) ->
+                                val isPlanned = ach.id in ra.plannedIds
+                                val tagColor = when (tag) {
+                                    "MISSABLE" -> InfinityColors.Danger
+                                    "EASIEST" -> InfinityColors.Success
+                                    else -> RaTrophyGold
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(9.dp),
+                                    color = tagColor.copy(alpha = if (isPlanned) 0.16f else 0.08f),
+                                    border = BorderStroke(
+                                        width = if (isPlanned) 1.25.dp else 0.9.dp,
+                                        color = tagColor.copy(alpha = if (isPlanned) 0.76f else 0.36f)
                                     ),
-                                    fontFamily = InfinityMonoFont,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    color = RaTrophyGold
-                                )
-                            }
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(
-                                    items = calloutItems,
-                                    key = { (tag, ach) -> com.infinityfe.app.ui.components.LazyLayoutKeys.raCalloutAchievement(tag, ach.id) }
-                                ) { (tag, ach) ->
-                                    val isPlanned = ach.id in ra.plannedIds
-                                    val tagColor = when (tag) {
-                                        "MISSABLE" -> InfinityColors.Danger
-                                        "EASIEST" -> InfinityColors.Success
-                                        else -> RaTrophyGold
-                                    }
-                                    val pct = ach.unlockRatePercent(detail.numDistinctPlayers)
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = tagColor.copy(alpha = if (isPlanned) 0.16f else 0.08f),
-                                        border = BorderStroke(
-                                            width = if (isPlanned) 1.3.dp else 1.dp,
-                                            color = tagColor.copy(alpha = if (isPlanned) 0.76f else 0.36f)
-                                        ),
-                                        onClick = { onTogglePlan(detail, ach) },
-                                        modifier = Modifier.width(214.dp)
+                                    onClick = { onTogglePlan(detail, ach) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
-                                        Column(
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    if (tag == "MISSABLE") {
-                                                        Icon(
-                                                            Icons.Rounded.WarningAmber,
-                                                            contentDescription = null,
-                                                            tint = tagColor,
-                                                            modifier = Modifier.size(12.dp)
-                                                        )
-                                                    }
-                                                    InfinityPillBadge(
-                                                        text = tag,
-                                                        accent = tagColor,
-                                                        filled = true,
-                                                        compact = true,
-                                                        monospace = true
-                                                    )
-                                                }
-                                                Text(
-                                                    text = "${ach.points} pts",
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontFamily = InfinityMonoFont,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = RaTrophyGold
-                                                )
-                                            }
-                                            Text(
-                                                text = ach.title,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = InfinityColors.TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                        if (tag == "MISSABLE") {
+                                            Icon(
+                                                Icons.Rounded.WarningAmber,
+                                                contentDescription = null,
+                                                tint = tagColor,
+                                                modifier = Modifier.size(12.dp)
                                             )
-                                            Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Text(
-                                                    text = if (detail.numDistinctPlayers > 0) {
-                                                        String.format(Locale.US, "%.0f%% earned", pct)
-                                                    } else "${ach.numAwarded} unlocks",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                    color = InfinityColors.TextSecondary
-                                                )
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
-                                                        contentDescription = if (isPlanned) "Planned" else "Pin to Plan",
-                                                        tint = if (isPlanned) RaTrophyGold else InfinityColors.TextSecondary,
-                                                        modifier = Modifier.size(13.dp)
-                                                    )
-                                                    Text(
-                                                        text = if (isPlanned) "Planned" else "Plan",
-                                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (isPlanned) RaTrophyGold else InfinityColors.TextSecondary
-                                                    )
-                                                }
-                                            }
                                         }
+                                        InfinityPillBadge(
+                                            text = tag,
+                                            accent = tagColor,
+                                            filled = true,
+                                            compact = true,
+                                            monospace = true
+                                        )
+                                        Text(
+                                            text = ach.title,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = InfinityColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.width(120.dp)
+                                        )
+                                        Text(
+                                            text = "${ach.points}p",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontFamily = InfinityMonoFont,
+                                            fontWeight = FontWeight.Bold,
+                                            color = RaTrophyGold
+                                        )
+                                        Icon(
+                                            imageVector = if (isPlanned) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkAdd,
+                                            contentDescription = if (isPlanned) "Planned" else "Pin to Plan",
+                                            tint = if (isPlanned) RaTrophyGold else InfinityColors.TextSecondary,
+                                            modifier = Modifier.size(13.dp)
+                                        )
                                     }
                                 }
                             }
                         }
                     }
                 }
+            }
 
-                // Filterable Trophy Badge List
-                if (deduplicatedAchievements.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No achievements match this filter",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextMuted
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        state = trophyListState,
-                        contentPadding = PaddingValues(bottom = 20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                    ) {
-                        items(
-                            items = deduplicatedAchievements,
-                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.raTrophyRow(it.id) },
-                            contentType = { "ra_ach_row" }
-                        ) { ach ->
-                            val isPlanned = ach.id in ra.plannedIds
-                            renderAchievementRow(
-                                ach,
-                                isPlanned,
-                                ach.id == effectiveSelectedId
-                            ) { onTogglePlan(detail, ach) }
-                        }
-                    }
+            // Full-Width Two-Column Trophy Cards Grid under Wide Game-Art Banner
+            if (deduplicatedAchievements.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "No achievements match this filter",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = InfinityColors.TextMuted
+                    )
                 }
-            }
-        }
-
-        if (useSplit) {
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                LeftHeroSummary(
-                    Modifier
-                        .weight(0.36f)
-                        .fillMaxHeight()
-                )
-                RightTrophyPane(
-                    Modifier
-                        .weight(0.64f)
-                        .fillMaxHeight()
-                )
-            }
-        } else {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LeftHeroSummary(
-                    Modifier
-                        .fillMaxWidth()
-                        .height(190.dp)
-                )
-                RightTrophyPane(
-                    Modifier
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(if (useTwoColumnTrophies) 2 else 1),
+                    state = trophyGridState,
+                    contentPadding = PaddingValues(bottom = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
-                )
+                ) {
+                    items(
+                        items = deduplicatedAchievements,
+                        key = { LazyLayoutKeys.raTrophyRow(it.id) },
+                        contentType = { "ra_ach_row" }
+                    ) { ach ->
+                        val isPlanned = ach.id in ra.plannedIds
+                        renderAchievementRow(
+                            ach,
+                            isPlanned,
+                            ach.id == effectiveSelectedId
+                        ) { onTogglePlan(detail, ach) }
+                    }
+                }
             }
         }
     }

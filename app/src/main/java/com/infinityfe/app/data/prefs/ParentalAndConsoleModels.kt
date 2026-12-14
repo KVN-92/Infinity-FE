@@ -454,9 +454,81 @@ fun normalizeChildProfiles(input: List<ChildProfileConfig>): List<ChildProfileCo
     }
 }
 
+enum class UiSoundProfile(
+    val displayLabel: String,
+    val shortLabel: String,
+    val description: String
+) {
+    STEAM_MATTE(
+        displayLabel = "SteamOS Matte Ticks",
+        shortLabel = "SteamOS Matte",
+        description = "Crisp, damped low-resonance console micro-ticks"
+    ),
+    PLAYFUL_MARIMBA(
+        displayLabel = "Warm Glassy Marimba",
+        shortLabel = "Warm Marimba",
+        description = "Melodic C/G glassy console plucks"
+    );
+
+    fun next(): UiSoundProfile {
+        val all = entries
+        return all[(ordinal + 1) % all.size]
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): UiSoundProfile {
+            if (raw.isNullOrBlank()) return STEAM_MATTE
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: STEAM_MATTE
+        }
+    }
+}
+
+const val DEFAULT_PREFERRED_REGION_ORDER = "USA,WORLD,EUR,JPN"
+
+val REGION_PRIORITY_PRESETS: List<Pair<String, String>> = listOf(
+    "USA,WORLD,EUR,JPN" to "USA → World → Europe → Japan",
+    "EUR,WORLD,USA,JPN" to "Europe → World → USA → Japan",
+    "JPN,WORLD,USA,EUR" to "Japan → World → USA → Europe",
+    "WORLD,USA,EUR,JPN" to "World → USA → Europe → Japan"
+)
+
+fun formatRegionOrderLabel(orderCsv: String): String {
+    val clean = orderCsv.trim().uppercase()
+    return REGION_PRIORITY_PRESETS.firstOrNull { it.first == clean }?.second
+        ?: clean.split(',').map { it.trim() }.filter { it.isNotEmpty() }.joinToString(" → ")
+            .ifBlank { "USA → World → Europe → Japan" }
+}
+
+fun cycleRegionOrderPreset(currentCsv: String, delta: Int = 1): String {
+    val clean = currentCsv.trim().uppercase()
+    val idx = REGION_PRIORITY_PRESETS.indexOfFirst { it.first == clean }
+    val size = REGION_PRIORITY_PRESETS.size
+    val step = if (delta < 0) -1 else 1
+    val nextIdx = if (idx < 0) 0 else ((idx + step) % size + size) % size
+    return REGION_PRIORITY_PRESETS[nextIdx].first
+}
+
+fun parsePreferredRegionOrder(orderCsv: String?): List<String> {
+    val raw = orderCsv?.trim()?.ifBlank { DEFAULT_PREFERRED_REGION_ORDER } ?: DEFAULT_PREFERRED_REGION_ORDER
+    return raw.split(',')
+        .mapNotNull { token ->
+            when (token.trim().uppercase()) {
+                "USA", "US", "U", "NTSC-U" -> "USA"
+                "WORLD", "W" -> "WORLD"
+                "EUR", "EUROPE", "E", "PAL", "UK" -> "EUROPE"
+                "JPN", "JAPAN", "J", "NTSC-J" -> "JAPAN"
+                "" -> null
+                else -> token.trim().uppercase()
+            }
+        }
+        .distinct()
+        .ifEmpty { listOf("USA", "WORLD", "EUROPE", "JAPAN") }
+}
+
 data class ConsoleBrowseMemory(
     val layoutModeName: String? = null,
-    val sortOrderName: String? = null
+    val sortOrderName: String? = null,
+    val lastGameId: Long? = null
 )
 
 fun encodeConsoleBrowseMemoryMap(map: Map<String, ConsoleBrowseMemory>): String {
@@ -468,7 +540,14 @@ fun encodeConsoleBrowseMemoryMap(map: Map<String, ConsoleBrowseMemory>): String 
             if (safeId.isEmpty()) return@mapNotNull null
             val layout = mem.layoutModeName.orEmpty().trim()
             val sort = mem.sortOrderName.orEmpty().trim()
-            if (layout.isEmpty() && sort.isEmpty()) null else "$safeId=$layout,$sort"
+            val gameIdStr = mem.lastGameId?.takeIf { it > 0L }?.toString().orEmpty()
+            if (layout.isEmpty() && sort.isEmpty() && gameIdStr.isEmpty()) {
+                null
+            } else if (gameIdStr.isEmpty()) {
+                "$safeId=$layout,$sort"
+            } else {
+                "$safeId=$layout,$sort,$gameIdStr"
+            }
         }
         .joinToString(";")
 }
@@ -486,9 +565,47 @@ fun parseConsoleBrowseMemoryMap(encoded: String?): Map<String, ConsoleBrowseMemo
         val parts = payload.split(',')
         val layout = parts.getOrNull(0)?.trim()?.takeIf { it.isNotEmpty() }
         val sort = parts.getOrNull(1)?.trim()?.takeIf { it.isNotEmpty() }
-        if (consoleId.isNotEmpty() && (layout != null || sort != null)) {
-            out[consoleId] = ConsoleBrowseMemory(layoutModeName = layout, sortOrderName = sort)
+        val lastGameId = parts.getOrNull(2)?.trim()?.toLongOrNull()?.takeIf { it > 0L }
+        if (consoleId.isNotEmpty() && (layout != null || sort != null || lastGameId != null)) {
+            out[consoleId] = ConsoleBrowseMemory(
+                layoutModeName = layout,
+                sortOrderName = sort,
+                lastGameId = lastGameId
+            )
         }
+    }
+    return out
+}
+
+data class WalkthroughGuideEntry(
+    val uri: String,
+    val scrollOffset: Int = 0
+)
+
+fun encodeWalkthroughGuideMap(map: Map<Long, WalkthroughGuideEntry>): String {
+    if (map.isEmpty()) return ""
+    return map.entries
+        .filter { it.key > 0L && it.value.uri.isNotBlank() }
+        .sortedBy { it.key }
+        .joinToString("\n") { (gameId, entry) ->
+            val safeUri = entry.uri.trim().replace("\n", "").replace("\t", "")
+            val safeScroll = entry.scrollOffset.coerceAtLeast(0)
+            "$gameId\t$safeScroll\t$safeUri"
+        }
+}
+
+fun parseWalkthroughGuideMap(encoded: String?): Map<Long, WalkthroughGuideEntry> {
+    if (encoded.isNullOrBlank()) return emptyMap()
+    val out = LinkedHashMap<Long, WalkthroughGuideEntry>()
+    for (line in encoded.lineSequence()) {
+        val trimmed = line.trim()
+        if (trimmed.isEmpty()) continue
+        val parts = trimmed.split('\t', limit = 3)
+        if (parts.size < 3) continue
+        val gameId = parts[0].toLongOrNull()?.takeIf { it > 0L } ?: continue
+        val scroll = parts[1].toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val uri = parts[2].trim().takeIf { it.isNotEmpty() } ?: continue
+        out[gameId] = WalkthroughGuideEntry(uri = uri, scrollOffset = scroll)
     }
     return out
 }

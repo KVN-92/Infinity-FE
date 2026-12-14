@@ -2,9 +2,9 @@ package com.infinityfe.app.audio
 
 import com.infinityfe.app.data.backup.toBackupSnapshot
 import com.infinityfe.app.data.prefs.AppSettings
-import com.infinityfe.app.data.prefs.DEFAULT_HOME_MUSIC_ENABLED
 import com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
+import com.infinityfe.app.data.prefs.UiSoundProfile
 import com.infinityfe.app.display.DualScreenUiState
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.SettingsCategory
@@ -26,7 +26,7 @@ class InfinityAudioTest {
         assertTrue("Expected relaxed 87 BPM tempo, got $bpm", bpm in 86.8..87.2)
         assertEquals(0.45f, DEFAULT_MUSIC_VOLUME, 0.0001f)
         assertEquals(0.55f, DEFAULT_UI_SOUND_VOLUME, 0.0001f)
-        assertTrue(DEFAULT_HOME_MUSIC_ENABLED)
+        assertEquals(UiSoundProfile.STEAM_MATTE, AppSettings().uiSoundProfile)
 
         fun renderWindow(scene: AmbientMusicScene, beats: Int = 2): Pair<ShortArray, Double> {
             val dsp = WiiAmbientTrackDsp()
@@ -285,14 +285,42 @@ class InfinityAudioTest {
             assertTrue("Expected audible yet gentler peak ($peak)", peak in 1_800..22_000)
         }
 
-        // Settings search & Backup round-trip
-        assertTrue(SettingsSubcategory.CONTROLLER_MAPPING in SettingsSubcategory.search("music volume"))
-        assertEquals(SettingsCategory.CONTROLS, SettingsCategory.parentOf(SettingsSubcategory.CONTROLLER_MAPPING))
+        // Verify SteamOS Matte profile WAV payloads are crisp, deterministic, and distinct from Warm Marimba
+        val matteWavs = listOf(
+            PlayfulUiSoundSynthesizer.buildSteamMatteDirectionalTickWav(MoveDirectionTone.DOWN),
+            PlayfulUiSoundSynthesizer.buildSteamMatteDirectionalTickWav(MoveDirectionTone.LEFT),
+            PlayfulUiSoundSynthesizer.buildSteamMatteDirectionalTickWav(MoveDirectionTone.RIGHT),
+            PlayfulUiSoundSynthesizer.buildSteamMatteDirectionalTickWav(MoveDirectionTone.UP),
+            PlayfulUiSoundSynthesizer.buildSteamMatteConfirmWav(),
+            PlayfulUiSoundSynthesizer.buildSteamMatteBackWav(),
+            PlayfulUiSoundSynthesizer.buildSteamMatteTabSwitchWav(brightForward = true)
+        )
+        for (wav in matteWavs) {
+            assertEquals("RIFF", String(wav, 0, 4, Charsets.US_ASCII))
+            var peak = 0
+            var i = 44
+            while (i + 1 < wav.size) {
+                val lo = wav[i].toInt() and 0xFF
+                val hi = wav[i + 1].toInt()
+                val sample = (hi shl 8) or lo
+                peak = maxOf(peak, abs(sample))
+                i += 2
+            }
+            assertTrue("Expected audible yet restrained SteamOS matte tick ($peak)", peak in 1_200..22_000)
+        }
+        assertNotEquals(
+            PlayfulUiSoundSynthesizer.buildSteamMatteConfirmWav().toList(),
+            PlayfulUiSoundSynthesizer.buildConfirmDyadWav().toList()
+        )
+
+        // Settings search & Backup round-trip (slider-only where 0% is Off)
+        assertTrue(SettingsSubcategory.AUDIO_TAB in SettingsSubcategory.search("music volume"))
+        assertEquals(SettingsCategory.AUDIO, SettingsCategory.parentOf(SettingsSubcategory.AUDIO_TAB))
 
         val snap = AppSettings().toBackupSnapshot()
         assertEquals(0.55f, snap.uiSoundVolume, 0.0001f)
         assertEquals(0.45f, snap.musicVolume, 0.0001f)
-        assertTrue(snap.homeMusicEnabled)
+        assertEquals(UiSoundProfile.STEAM_MATTE.name, snap.uiSoundProfile)
     }
 
     @Test

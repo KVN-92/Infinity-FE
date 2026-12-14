@@ -26,8 +26,25 @@ import kotlinx.coroutines.launch
 internal fun InfinityViewModel.executePageOptionImpl(kind: PageOptionsMenuKind, optionId: String) {
     val state = uiState.value
     coordinator.closePageOptionsMenu()
+    if (optionId == "shortcut_map") {
+        openThorShortcutMap()
+        return
+    }
+    if (optionId == "library_stats") {
+        openLibraryStatsModal()
+        return
+    }
+    if (optionId == "scan_library") {
+        triggerLibraryScan(forceFullRescan = false)
+        return
+    }
     when (kind) {
         PageOptionsMenuKind.LOCAL_LIBRARY -> when (optionId) {
+            "cycle_view" -> {
+                val onConsoleLevel1 = state.coordinator.localLibraryViewMode == com.infinityfe.app.display.LocalLibraryViewMode.CONSOLES &&
+                    state.coordinator.openedConsoleId == null
+                if (onConsoleLevel1) cycleConsoleBrowseLayoutMode(1) else cycleGameBrowseLayoutMode(1)
+            }
             "cycle_sort" -> cycleSortOrder()
             "toggle_favorites" -> toggleFilterFavorites()
             "cycle_completion_status" -> cycleFilterCompletionStatus()
@@ -44,9 +61,14 @@ internal fun InfinityViewModel.executePageOptionImpl(kind: PageOptionsMenuKind, 
                 setFilterRegion(null)
                 coordinator.setFilterCompletionStatus(null)
             }
+            "toggle_hide_clones" -> setHideRegionClones(!state.settings.hideRegionClones)
             "toggle_selected_favorite" -> state.selectedGame?.let { toggleFavorite(it.id) }
+            "quick_collections" -> state.selectedGame?.let { coordinator.setQuickCollectionPickerGameId(it.id) }
+            "hide_selected_game" -> state.selectedGame?.let { game ->
+                toggleHidden(game.id)
+                coordinator.postStatus("Hidden \"${game.title}\" (unhide in Settings → Library)")
+            }
             "az_quick_jump" -> coordinator.setActiveOverlayModal("az_jump_modal")
-            "surprise_me" -> openSurpriseMeRoulette()
             "search" -> {
                 coordinator.setPageSearchBarFocused(true)
                 coordinator.beginTextEdit("library_search")
@@ -61,10 +83,6 @@ internal fun InfinityViewModel.executePageOptionImpl(kind: PageOptionsMenuKind, 
                 }
                 coordinator.setAndroidAppTab(nextTab)
                 coordinator.selectAndroidAppPackage(null)
-            }
-            "search" -> {
-                coordinator.setPageSearchBarFocused(true)
-                coordinator.beginTextEdit("android_apps_search")
             }
             "refresh_apps" -> refreshAndroidApps()
         }
@@ -87,25 +105,11 @@ internal fun InfinityViewModel.executePageOptionImpl(kind: PageOptionsMenuKind, 
             "toggle_selected_batch" -> state.rommState.selectedRom?.let { coordinator.toggleRommBatchSelection(it.id) }
             "az_quick_jump" -> coordinator.setActiveOverlayModal("az_jump_modal")
             "import_romm_favorites_collections" -> importRommFavoritesAndCollections()
-            "search" -> {
-                coordinator.setPageSearchBarFocused(true)
-                coordinator.beginTextEdit("romm_search")
-            }
             "refresh" -> refreshRommPlatforms()
             "load_more" -> loadMoreRommRoms()
             "disconnect" -> disconnectRomm()
         }
         PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> when (optionId) {
-            "search" -> {
-                coordinator.setPageSearchBarFocused(true)
-                coordinator.beginTextEdit("ra_search")
-            }
-            "edit_plan_note" -> {
-                val plans = state.raState.plannedAchievements
-                val selectedPlan = plans.firstOrNull { it.achievementId == state.coordinator.selectedPlannedAchievementId }
-                    ?: plans.firstOrNull()
-                selectedPlan?.let { coordinator.beginTextEdit("ra_plan_note_${it.achievementId}") }
-            }
             "cycle_filter" -> {
                 val filters = RaGameFilter.entries
                 val curIdx = filters.indexOf(state.raState.gameFilter).let { if (it >= 0) it else 0 }
@@ -123,6 +127,17 @@ internal fun InfinityViewModel.executePageOptionImpl(kind: PageOptionsMenuKind, 
                 clearScrapeHistory()
             }
         }
+        PageOptionsMenuKind.SETTINGS -> when (optionId) {
+            "settings_search" -> coordinator.openSettingsSearch()
+            "open_all_apps" -> {
+                val isDual = state.isDualSimulatedOrActive
+                openAppDrawer(
+                    controllerFocused = !isDual,
+                    assignDockSlot = null,
+                    showOnPrimaryTop = !isDual
+                )
+            }
+        }
     }
 }
 
@@ -134,8 +149,6 @@ internal fun InfinityViewModel.canHoldXToToggleFavoriteImpl(state: InfinityUiSta
         coord.gameSwitchPrompt != null ||
         coord.launchFallback != null ||
         coord.preLaunchPrompt != null ||
-        coord.launchCommandInspection != null ||
-        coord.rouletteModalState != null ||
         coord.pinModalRequest != null ||
         coord.activePageOptionsMenu != null ||
         coord.emulatorPickerTarget != null ||
@@ -286,16 +299,26 @@ internal fun InfinityViewModel.activatePageDrawerSelectionImpl(index: Int) {
         return
     }
     val sections = FrontendSection.entries
-    if (index in sections.indices) {
-        selectSection(sections[index])
-    } else {
-        coordinator.closePageDrawer()
-        val isDual = state.isDualSimulatedOrActive
-        openAppDrawer(
-            controllerFocused = !isDual,
-            assignDockSlot = null,
-            showOnPrimaryTop = !isDual
-        )
+    when {
+        index == -1 && state.continuePlayingGame != null -> {
+            val continueGame = state.continuePlayingGame
+            coordinator.closePageDrawer()
+            launchGame(continueGame)
+        }
+        index in sections.indices -> selectSection(sections[index])
+        index == com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX -> {
+            coordinator.closePageDrawer()
+            openThorShortcutMap()
+        }
+        else -> {
+            coordinator.closePageDrawer()
+            val isDual = state.isDualSimulatedOrActive
+            openAppDrawer(
+                controllerFocused = !isDual,
+                assignDockSlot = null,
+                showOnPrimaryTop = !isDual
+            )
+        }
     }
 }
 
@@ -419,9 +442,6 @@ internal fun InfinityViewModel.setScreenModeImpl(mode: ScreenMode) {
             coordinator.endTextEdit()
             coordinator.closeAppDrawer()
             coordinator.setBottomDockEditMode(false)
-            if (coordinator.state.value.selectedSettingsSubcategory == SettingsSubcategory.SECONDARY_BOTTOM_DOCK) {
-                coordinator.selectSettingsSubcategory(null)
-            }
             coordinator.setInputMode(InputMode.CONTROLLER)
             settingsRepo.setScreenMode(mode)
             delay(280L)

@@ -455,6 +455,18 @@ internal fun InfinityViewModel.clearPlatformCustomFolderImpl(platformId: String)
     }
 }
 
+private fun isWifiOrUnmeteredConnected(context: android.content.Context): Boolean {
+    return runCatching {
+        val cm = context.getSystemService(android.content.Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
+            ?: return@runCatching false
+        val network = cm.activeNetwork ?: return@runCatching false
+        val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
+        caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) ||
+            caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+    }.getOrDefault(false)
+}
+
 internal fun InfinityViewModel.triggerLibraryScanImpl(forceFullRescan: Boolean) {
     viewModelScope.launch {
         val s = uiState.value.settings
@@ -466,8 +478,22 @@ internal fun InfinityViewModel.triggerLibraryScanImpl(forceFullRescan: Boolean) 
             mediaRootTreeUri = s.mediaRootTreeUri,
             forceFullRescan = forceFullRescan,
             secondaryRomRootPath = s.secondaryRomRootPath,
-            secondaryRomRootTreeUri = s.secondaryRomRootTreeUri
+            secondaryRomRootTreeUri = s.secondaryRomRootTreeUri,
+            previousDirectoryFingerprint = if (forceFullRescan) "" else s.lastFolderDeltaFingerprint
         )
+        val fp = container.romScanner.progress.value.directoryFingerprint.orEmpty()
+        if (fp.isNotBlank() && fp != s.lastFolderDeltaFingerprint) {
+            settingsRepo.setLastFolderDeltaFingerprint(fp)
+        }
+        val latest = uiState.value
+        if (latest.settings.autoScrapeAfterScan &&
+            !latest.settings.isChildModeActive &&
+            !latest.scrapeProgress.isScraping &&
+            isWifiOrUnmeteredConnected(container.appContext) &&
+            latest.allGames.any { it.coverArtPath.isNullOrBlank() }
+        ) {
+            container.metadataScraperManager.enqueueBatchScrape(onlyMissingCover = true)
+        }
     }
 }
 

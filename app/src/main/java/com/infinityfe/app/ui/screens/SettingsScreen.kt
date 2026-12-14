@@ -14,11 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -43,8 +41,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.HomeMusicSource
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.data.prefs.UiSoundProfile
 import com.infinityfe.app.data.repository.AndroidAppInfo
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
@@ -54,20 +54,12 @@ import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.ConsoleOptionItem
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.HeaderShortcutIconButton
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
-import com.infinityfe.app.ui.input.buttonGlyphsFor
-import com.infinityfe.app.ui.theme.CYBERPUNK_THEME_SWATCHES
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
-import com.infinityfe.app.ui.theme.UiTokens
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.AppFolderInfo
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
-
-internal val NEON_THEME_SWATCHES: List<Pair<String, String>> = CYBERPUNK_THEME_SWATCHES
 
 data class SettingsActions(
     val onSelectCategory: (SettingsCategory?) -> Unit,
@@ -85,10 +77,12 @@ data class SettingsActions(
     val onClearMediaRoot: () -> Unit,
     val onPickPlatformFolder: (platformId: String) -> Unit,
     val onClearPlatformFolder: (platformId: String) -> Unit = {},
-    val onSetUseSortedConsolesFolder: (Boolean) -> Unit = {},
+    val onSetHideRegionClones: (Boolean) -> Unit = {},
+    val onSetPreferredRegionOrder: (String) -> Unit = {},
+    val onSetAutoScrapeAfterScan: (Boolean) -> Unit = {},
+    val onOpenHiddenGamesModal: () -> Unit = {},
     val onRequestDefaultHomeRole: () -> Unit = {},
     val onRequestAllFilesAccess: () -> Unit,
-    val onRequestOverlayPermission: () -> Unit = {},
     val onRequestUsageStatsPermission: () -> Unit = {},
     val onRequestNotificationPermission: () -> Unit = {},
     val onRequestUnrestrictedBattery: () -> Unit = {},
@@ -103,52 +97,56 @@ data class SettingsActions(
     val onSetBottomDockEnabled: (Boolean) -> Unit = {},
     val onSetAutoHideBottomDock: (Boolean) -> Unit = {},
     val onSetBottomDockSlotCount: (Int) -> Unit = {},
-    val onSetPreferredSecondaryDisplayId: (Int?) -> Unit,
-    val onReopenSecondaryScreen: () -> Unit,
+    val onSetPreferredSecondaryDisplayId: (Int?) -> Unit = {},
+    val onReopenSecondaryScreen: () -> Unit = {},
+    val onResetSecondaryDisplayDetection: () -> Unit = {},
     val onSetCompanionEnabled: (Boolean) -> Unit,
     val onSetAutoYieldDualScreenEmulators: (Boolean) -> Unit,
     val onSetConfirmGameSwitch: (Boolean) -> Unit = {},
-    val onSetCompanionDimOled: (Boolean) -> Unit,
     val onSetCompanionTelemetryBarEnabled: (Boolean) -> Unit = {},
-    val onSetCompanionTelemetryMetricEnabled: (com.infinityfe.app.data.prefs.CompanionTelemetryMetric, Boolean) -> Unit = { _, _ -> },
     val onSetAutoImportLocalMedia: (Boolean) -> Unit,
-    val onSaveScraperCredentials: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit,
+    val onSaveScraperCredentials: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
     val onTestAndSaveSteamGridDb: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
     val onTestAndSaveScreenScraper: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
-    val onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit,
-    val onCancelBatchScrape: () -> Unit,
+    val onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit = {},
+    val onCancelBatchScrape: () -> Unit = {},
     val onSetPlatformDefaultEmulator: (platformId: String, emulatorId: String?) -> Unit,
     val onOpenPlatformEmulatorPicker: (platformId: String) -> Unit = {},
     val onAutoDetectEmulators: () -> Unit = {},
     val onAssignManualAppToPlatform: (platformId: String, app: AndroidAppInfo) -> Unit = { _, _ -> },
     val onAssignManualCoreToPlatform: (platformId: String, corePath: String, coreLabel: String?) -> Unit = { _, _, _ -> },
     val onResetAllPlatformEmulatorOverrides: () -> Unit = {},
-    val onRefreshInstalledApps: () -> Unit,
-    val onSetAppPinnedGame: (packageName: String, pinned: Boolean) -> Unit,
-    val onToggleAppHidden: (packageName: String) -> Unit,
-    val onCreateAppFolder: (name: String, accentHex: String) -> Unit,
-    val onRenameAppFolder: (folderId: Long, name: String, accentHex: String) -> Unit,
-    val onDeleteAppFolder: (folderId: Long) -> Unit,
-    val onSetAppInFolder: (folderId: Long, packageName: String, member: Boolean) -> Unit,
+    val onRefreshInstalledApps: () -> Unit = {},
+    val onSetAppPinnedGame: (packageName: String, pinned: Boolean) -> Unit = { _, _ -> },
+    val onToggleAppHidden: (packageName: String) -> Unit = {},
+    val onCreateAppFolder: (name: String, accentHex: String) -> Unit = { _, _ -> },
+    val onRenameAppFolder: (folderId: Long, name: String, accentHex: String) -> Unit = { _, _, _ -> },
+    val onDeleteAppFolder: (folderId: Long) -> Unit = {},
+    val onSetAppInFolder: (folderId: Long, packageName: String, member: Boolean) -> Unit = { _, _, _ -> },
     val onSetButtonGlyphStyle: (ButtonGlyphStyle) -> Unit,
     val onSetButtonGlyphGeneration: (ButtonGlyphGeneration) -> Unit = {},
     val onSetSwapConfirmBackButtons: (Boolean) -> Unit = {},
     val onSetHapticFeedbackEnabled: (Boolean) -> Unit = {},
     val onSetHapticVibrationStrength: (Float) -> Unit = {},
+    val onSetUiSoundProfile: (UiSoundProfile) -> Unit = {},
     val onSetUiSoundVolume: (Float) -> Unit = {},
     val onSetMusicVolume: (Float) -> Unit = {},
     val onSetHomeMusicEnabled: (Boolean) -> Unit = {},
     val onSetAnalogDeadzone: (Float) -> Unit = {},
-    val onSetDynamicAccentEnabled: (Boolean) -> Unit,
-    val onSetFixedAccentHex: (String) -> Unit,
+    val onSetDynamicAccentEnabled: (Boolean) -> Unit = {},
+    val onSetFixedAccentHex: (String) -> Unit = {},
     val onSetShowHiddenGames: (Boolean) -> Unit,
-    val onOpenSystemHomeSettings: () -> Unit,
+    val onOpenSystemHomeSettings: () -> Unit = {},
     val onConnectRomm: (String, RommAuthMode, String, String, String) -> Unit,
     val onDisconnectRomm: () -> Unit,
     val onSetRommAutoScrapeAfterDownload: (Boolean) -> Unit,
+    val onSetGlobalSearchIncludeRomm: (Boolean) -> Unit = {},
+    val onSetPauseDownloadsDuringGameplay: (Boolean) -> Unit = {},
+    val onOpenRommPage: () -> Unit = {},
     val onLoginRa: (String, String) -> Unit,
     val onLogoutRa: () -> Unit,
     val onRefreshRa: () -> Unit = {},
+    val onOpenRaPage: () -> Unit = {},
     val onRetryDownload: (Long) -> Unit = {},
     val onClearFinishedDownloads: () -> Unit = {},
     val onClearScrapeHistory: () -> Unit = {},
@@ -177,6 +175,8 @@ data class SettingsActions(
     val onExportSaveVaultZip: () -> Unit = {},
     val onRestoreSaveVaultZip: () -> Unit = {},
     val onSetSaveVaultFoldersCsv: (String) -> Unit = {},
+    val onPickSaveVaultFolder: () -> Unit = {},
+    val onRemoveSaveVaultFolder: (String) -> Unit = {},
     val onRefreshBiosReadiness: () -> Unit = {},
     val onOpenChildModeHandoff: () -> Unit = {},
     val onOpenChangeParentPin: () -> Unit = {},
@@ -198,15 +198,14 @@ data class SettingsActions(
     val onSetKidMusicVolume: (Float) -> Unit = {},
     val onAutoFillChildGamesByRating: (Int) -> Unit = {},
     val onSetGuestModeLocked: (Boolean) -> Unit = {},
-    val onSetHomeMusicSource: (com.infinityfe.app.data.prefs.HomeMusicSource) -> Unit = {},
+    val onSetHomeMusicSource: (HomeMusicSource) -> Unit = {},
     val onPickCustomMusicFolder: () -> Unit = {},
     val onClearCustomMusicFolder: () -> Unit = {},
     val onSetLaunchZoomAnimationEnabled: (Boolean) -> Unit = {},
     val onSetAmoledSaverTimeoutMinutes: (Int) -> Unit = {},
-    val onSetNightModeDimEnabled: (Boolean) -> Unit = {},
-    val onSetSessionBreakTimerMinutes: (Int) -> Unit = {},
     val onOpenThorShortcutMap: () -> Unit = {},
-    val onOpenLibraryStatsModal: () -> Unit = {}
+    val onOpenLibraryStatsModal: () -> Unit = {},
+    val onOpenPageActions: () -> Unit = {}
 )
 
 internal data class RowOptionsState(
@@ -274,7 +273,6 @@ internal class SettingsDetailFocusRegistry {
     }
 
     fun indexOf(key: String): Int {
-        // Read Compose state `version` so callers recomposing on registry changes stay in sync.
         return if (version >= 0) sortedKeys.indexOf(key) else -1
     }
 
@@ -452,16 +450,12 @@ internal fun BindSettingsFocusEffects(
 private sealed interface SettingsDrillTarget {
     val depth: Int
 
-    data object Categories : SettingsDrillTarget {
-        override val depth: Int = 0
-    }
-
-    data class Subcategories(val category: SettingsCategory) : SettingsDrillTarget {
-        override val depth: Int = 1
-    }
-
     data class Options(val subcategory: SettingsSubcategory) : SettingsDrillTarget {
-        override val depth: Int = 2
+        override val depth: Int
+            get() {
+                val parent = SettingsCategory.parentOf(subcategory)
+                return if (subcategory == parent.primarySubcategory) 1 else 2
+            }
     }
 
     data object KidsStats : SettingsDrillTarget {
@@ -475,14 +469,11 @@ fun SettingsHostScreen(
     actions: SettingsActions,
     modifier: Modifier = Modifier
 ) {
-    val accent = InfinityColors.SettingsAccent
     val coord = uiState.coordinator
     val selectedCategory = coord.selectedSettingsCategory
     val selectedSubcategory = coord.selectedSettingsSubcategory
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
 
-    // Unified modal host across all 3 Settings levels
     var showCreateFolder by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
@@ -502,186 +493,160 @@ fun SettingsHostScreen(
         selectedCategory != null -> selectedCategory
         else -> coord.focusedSettingsCategory
     }
-    val isRailFocused = !coord.settingsDetailFocused && selectedSubcategory == null && !coord.isKidsStatsPageOpen && !modalOverlayActive
+    val displayedSubcategory = selectedSubcategory ?: activeRailCategory.primarySubcategory
+    val isRailFocused = !coord.settingsDetailFocused && !coord.isKidsStatsPageOpen && !modalOverlayActive
 
     val drillTarget: SettingsDrillTarget = when {
         coord.isKidsStatsPageOpen -> SettingsDrillTarget.KidsStats
-        selectedSubcategory != null -> SettingsDrillTarget.Options(selectedSubcategory)
-        else -> SettingsDrillTarget.Subcategories(activeRailCategory)
+        else -> SettingsDrillTarget.Options(displayedSubcategory)
     }
 
     CompositionLocalProvider(LocalSettingsAdjustingControl provides coord.isAdjustingSettingsControl) {
-    Box(
-        modifier = modifier.fillMaxSize()
-    ) {
-        Row(modifier = Modifier.fillMaxSize()) {
-            // Persistent slim smoked-glass Left Category Rail
-            SettingsLeftCategoryRail(
-                uiState = uiState,
-                activeCategory = activeRailCategory,
-                isRailFocused = isRailFocused,
-                actions = actions
-            )
+        Box(modifier = modifier.fillMaxSize()) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                // Direct 7-Tab SteamOS Left Category Rail
+                SettingsLeftCategoryRail(
+                    uiState = uiState,
+                    activeCategory = activeRailCategory,
+                    isRailFocused = isRailFocused,
+                    actions = actions
+                )
 
-            // Whisper-thin vertical hairline divider separating rail from detail pane
-            Box(
-                modifier = Modifier
-                    .width(0.8.dp)
-                    .fillMaxHeight()
-                    .background(InfinityColors.TopLitRimWhite.copy(alpha = 0.16f))
-            )
+                // Hairline divider separating rail from detail pane
+                Box(
+                    modifier = Modifier
+                        .width(0.8.dp)
+                        .fillMaxHeight()
+                        .background(InfinityColors.TopLitRimWhite.copy(alpha = 0.16f))
+                )
 
-            // Full-height Right Detail Pane
-            AnimatedContent(
-                targetState = drillTarget,
-                transitionSpec = {
-                    when {
-                        targetState.depth > initialState.depth -> ConsoleMotion.drillTransition(forward = true)
-                        targetState.depth < initialState.depth -> ConsoleMotion.drillTransition(forward = false)
-                        else -> ConsoleMotion.crossfadeTransition()
-                    }
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight(),
-                label = "settingsRailDetailTransition"
-            ) { target ->
-                when (target) {
-                    SettingsDrillTarget.Categories -> {
-                        SettingsCategorySubmenuPane(
-                            category = activeRailCategory,
-                            uiState = uiState,
-                            actions = actions,
-                            isActivePane = !modalOverlayActive,
-                            modalOverlayActive = modalOverlayActive,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
+                // Full-height Right Detail Pane (always renders live controls for the active tab or sub-hub)
+                AnimatedContent(
+                    targetState = drillTarget,
+                    transitionSpec = {
+                        when {
+                            targetState.depth > initialState.depth -> ConsoleMotion.drillTransition(forward = true)
+                            targetState.depth < initialState.depth -> ConsoleMotion.drillTransition(forward = false)
+                            else -> ConsoleMotion.crossfadeTransition()
+                        }
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    label = "settingsRailDetailTransition"
+                ) { target ->
+                    when (target) {
+                        is SettingsDrillTarget.Options -> {
+                            val parentCat = SettingsCategory.parentOf(target.subcategory)
+                            val isSubHub = target.subcategory != parentCat.primarySubcategory
+                            val isChildModeSubpage = target.subcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE
+                            val statusText = remember(target.subcategory, uiState) {
+                                subcategoryStatusBadge(target.subcategory, uiState)
+                            }
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                SettingsDetailTopHeader(
+                                    parentCategory = parentCat,
+                                    subcategory = target.subcategory,
+                                    isSubHub = isSubHub,
+                                    statusBadge = statusText,
+                                    titleOverride = if (isChildModeSubpage) "Child Mode" else null,
+                                    backLabelOverride = if (isSubHub) parentCat.label else null,
+                                    compactTitle = isChildModeSubpage,
+                                    centerContent = if (isChildModeSubpage) {
+                                        {
+                                            ChildProfileHeaderTabStrip(
+                                                uiState = uiState,
+                                                actions = actions
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                                    isControllerMode = isControllerMode,
+                                    isEditingText = coord.activeTextEditId != null,
+                                    onBack = {
+                                        actions.onTouchInput()
+                                        actions.onNavigateBack()
+                                    }
+                                )
+                                SettingsSubcategoryContent(
+                                    subcategory = target.subcategory,
+                                    uiState = uiState,
+                                    actions = actions,
+                                    isActivePane = (drillTarget == target),
+                                    modalOverlayActive = modalOverlayActive,
+                                    onShowCreateFolder = { showCreateFolder = true },
+                                    onEditFolder = { editingFolder = it },
+                                    onPickFolderApps = { pickingAppsForFolderId = it },
+                                    onShowRowOptions = { rowOptions = it },
+                                    onRequestConfirm = { pendingConfirm = it },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    showInlineChildTabs = false
+                                )
+                            }
+                        }
 
-                    is SettingsDrillTarget.Subcategories -> {
-                        SettingsCategorySubmenuPane(
-                            category = target.category,
-                            uiState = uiState,
-                            actions = actions,
-                            isActivePane = (drillTarget == target),
-                            modalOverlayActive = modalOverlayActive,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    is SettingsDrillTarget.Options -> {
-                        val parentCat = SettingsCategory.parentOf(target.subcategory)
-                        val isChildModeSubpage = target.subcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            SettingsDetailTopHeader(
-                                parentCategory = parentCat,
-                                subcategory = target.subcategory,
-                                titleOverride = if (isChildModeSubpage) "Child Mode" else null,
-                                backLabelOverride = if (isChildModeSubpage) "Back" else null,
-                                compactTitle = isChildModeSubpage,
-                                centerContent = if (isChildModeSubpage) {
-                                    {
-                                        ChildProfileHeaderTabStrip(
+                        SettingsDrillTarget.KidsStats -> {
+                            val parentCat = SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                SettingsDetailTopHeader(
+                                    parentCategory = parentCat,
+                                    subcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE,
+                                    isSubHub = true,
+                                    statusBadge = "3 Kid Profiles",
+                                    titleOverride = "Kids Stats",
+                                    backLabelOverride = "Back",
+                                    compactTitle = true,
+                                    centerContent = {
+                                        KidsStatsHeaderTabStrip(
                                             uiState = uiState,
                                             actions = actions
                                         )
+                                    },
+                                    isControllerMode = isControllerMode,
+                                    isEditingText = coord.activeTextEditId != null,
+                                    onBack = {
+                                        actions.onTouchInput()
+                                        actions.onCloseKidsStatsPage()
                                     }
-                                } else {
-                                    null
-                                },
-                                isControllerMode = isControllerMode,
-                                isEditingText = coord.activeTextEditId != null,
-                                searchGlyph = glyphs.search,
-                                onOpenSearch = {
-                                    actions.onTouchInput()
-                                    actions.onOpenSettingsSearch()
-                                },
-                                onBackToSubcategories = {
-                                    actions.onTouchInput()
-                                    actions.onNavigateBack()
-                                }
-                            )
-                            SettingsSubcategoryContent(
-                                subcategory = target.subcategory,
-                                uiState = uiState,
-                                actions = actions,
-                                isActivePane = (drillTarget == target),
-                                modalOverlayActive = modalOverlayActive,
-                                onShowCreateFolder = { showCreateFolder = true },
-                                onEditFolder = { editingFolder = it },
-                                onPickFolderApps = { pickingAppsForFolderId = it },
-                                onShowRowOptions = { rowOptions = it },
-                                onRequestConfirm = { pendingConfirm = it },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                showInlineChildTabs = false
-                            )
-                        }
-                    }
-
-                    SettingsDrillTarget.KidsStats -> {
-                        val parentCat = SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            SettingsDetailTopHeader(
-                                parentCategory = parentCat,
-                                subcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE,
-                                titleOverride = "Kids Stats",
-                                backLabelOverride = "Back",
-                                compactTitle = true,
-                                centerContent = {
-                                    KidsStatsHeaderTabStrip(
-                                        uiState = uiState,
-                                        actions = actions
-                                    )
-                                },
-                                isControllerMode = isControllerMode,
-                                isEditingText = coord.activeTextEditId != null,
-                                searchGlyph = glyphs.search,
-                                onOpenSearch = {
-                                    actions.onTouchInput()
-                                    actions.onOpenSettingsSearch()
-                                },
-                                onBackToSubcategories = {
-                                    actions.onTouchInput()
-                                    actions.onCloseKidsStatsPage()
-                                }
-                            )
-                            KidsStatsScreen(
-                                uiState = uiState,
-                                actions = actions,
-                                isActivePane = (drillTarget == SettingsDrillTarget.KidsStats),
-                                modalOverlayActive = modalOverlayActive,
-                                onRequestConfirm = { pendingConfirm = it },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                showInlineTabBar = false
-                            )
+                                )
+                                KidsStatsScreen(
+                                    uiState = uiState,
+                                    actions = actions,
+                                    isActivePane = (drillTarget == SettingsDrillTarget.KidsStats),
+                                    modalOverlayActive = modalOverlayActive,
+                                    onRequestConfirm = { pendingConfirm = it },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth(),
+                                    showInlineTabBar = false
+                                )
+                            }
                         }
                     }
                 }
             }
-        }
 
-        SettingsModalsOverlay(
-            uiState = uiState,
-            actions = actions,
-            showCreateFolder = showCreateFolder,
-            editingFolder = editingFolder,
-            pickingAppsForFolderId = pickingAppsForFolderId,
-            rowOptions = rowOptions,
-            pendingConfirm = pendingConfirm,
-            includeGlobalSearch = true,
-            onDismissFolderEditor = {
-                showCreateFolder = false
-                editingFolder = null
-            },
-            onDismissFolderPicker = { pickingAppsForFolderId = null },
-            onDismissRowOptions = { rowOptions = null },
-            onDismissConfirm = { pendingConfirm = null }
-        )
-    }
+            SettingsModalsOverlay(
+                uiState = uiState,
+                actions = actions,
+                showCreateFolder = showCreateFolder,
+                editingFolder = editingFolder,
+                pickingAppsForFolderId = pickingAppsForFolderId,
+                rowOptions = rowOptions,
+                pendingConfirm = pendingConfirm,
+                includeGlobalSearch = true,
+                onDismissFolderEditor = {
+                    showCreateFolder = false
+                    editingFolder = null
+                },
+                onDismissFolderPicker = { pickingAppsForFolderId = null },
+                onDismissRowOptions = { rowOptions = null },
+                onDismissConfirm = { pendingConfirm = null }
+            )
+        }
     }
 }
 
@@ -702,7 +667,9 @@ fun SettingsSubcategoryDetailPane(
     subcategoryOverride: SettingsSubcategory? = null,
     isActivePane: Boolean = true
 ) {
-    val targetSub = subcategoryOverride ?: uiState.coordinator.selectedSettingsSubcategory ?: return
+    val targetSub = subcategoryOverride
+        ?: uiState.coordinator.selectedSettingsSubcategory
+        ?: uiState.coordinator.focusedSettingsCategory.primarySubcategory
     var showCreateFolder by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
     var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
@@ -717,39 +684,39 @@ fun SettingsSubcategoryDetailPane(
         uiState.coordinator.isSettingsSearchOpen
 
     CompositionLocalProvider(LocalSettingsAdjustingControl provides uiState.coordinator.isAdjustingSettingsControl) {
-    Box(modifier = modifier.fillMaxSize()) {
-        SettingsSubcategoryContent(
-            subcategory = targetSub,
-            uiState = uiState,
-            actions = actions,
-            isActivePane = isActivePane,
-            modalOverlayActive = modalOverlayActive,
-            onShowCreateFolder = { showCreateFolder = true },
-            onEditFolder = { editingFolder = it },
-            onPickFolderApps = { pickingAppsForFolderId = it },
-            onShowRowOptions = { rowOptions = it },
-            onRequestConfirm = { pendingConfirm = it },
-            modifier = Modifier.fillMaxSize(),
-            showInlineChildTabs = true
-        )
-        SettingsModalsOverlay(
-            uiState = uiState,
-            actions = actions,
-            showCreateFolder = showCreateFolder,
-            editingFolder = editingFolder,
-            pickingAppsForFolderId = pickingAppsForFolderId,
-            rowOptions = rowOptions,
-            pendingConfirm = pendingConfirm,
-            includeGlobalSearch = false,
-            onDismissFolderEditor = {
-                showCreateFolder = false
-                editingFolder = null
-            },
-            onDismissFolderPicker = { pickingAppsForFolderId = null },
-            onDismissRowOptions = { rowOptions = null },
-            onDismissConfirm = { pendingConfirm = null }
-        )
-    }
+        Box(modifier = modifier.fillMaxSize()) {
+            SettingsSubcategoryContent(
+                subcategory = targetSub,
+                uiState = uiState,
+                actions = actions,
+                isActivePane = isActivePane,
+                modalOverlayActive = modalOverlayActive,
+                onShowCreateFolder = { showCreateFolder = true },
+                onEditFolder = { editingFolder = it },
+                onPickFolderApps = { pickingAppsForFolderId = it },
+                onShowRowOptions = { rowOptions = it },
+                onRequestConfirm = { pendingConfirm = it },
+                modifier = Modifier.fillMaxSize(),
+                showInlineChildTabs = true
+            )
+            SettingsModalsOverlay(
+                uiState = uiState,
+                actions = actions,
+                showCreateFolder = showCreateFolder,
+                editingFolder = editingFolder,
+                pickingAppsForFolderId = pickingAppsForFolderId,
+                rowOptions = rowOptions,
+                pendingConfirm = pendingConfirm,
+                includeGlobalSearch = false,
+                onDismissFolderEditor = {
+                    showCreateFolder = false
+                    editingFolder = null
+                },
+                onDismissFolderPicker = { pickingAppsForFolderId = null },
+                onDismissRowOptions = { rowOptions = null },
+                onDismissConfirm = { pendingConfirm = null }
+            )
+        }
     }
 }
 
@@ -793,18 +760,18 @@ private fun SettingsSubcategoryContent(
             }
         }
 
-        SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
+        SettingsSubcategory.EMULATORS_TAB -> {
             ManageAllEmulatorsSubpage(
                 uiState = uiState,
                 actions = actions,
                 isActivePane = isActivePane,
                 modalOverlayActive = modalOverlayActive,
+                onShowRowOptions = onShowRowOptions,
+                onRequestConfirm = onRequestConfirm,
                 modifier = modifier
             )
         }
 
-        SettingsSubcategory.PLATFORM_FOLDERS,
-        SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS,
         SettingsSubcategory.ABOUT_OVERVIEW -> {
             SettingsLazyDetailSubcategory(
                 subcategory = subcategory,
@@ -821,10 +788,7 @@ private fun SettingsSubcategoryContent(
             )
         }
 
-        SettingsSubcategory.SECONDARY_BOTTOM_DOCK,
-        SettingsSubcategory.ROMM_ACCOUNT,
-        SettingsSubcategory.RETRO_ACHIEVEMENTS_ACCOUNT,
-        SettingsSubcategory.ARTWORK_SCRAPERS -> {
+        SettingsSubcategory.ONLINE_TAB -> {
             SettingsStandardDetailSubcategory(
                 subcategory = subcategory,
                 uiState = uiState,
@@ -836,18 +800,12 @@ private fun SettingsSubcategoryContent(
             )
         }
 
-        SettingsSubcategory.STORAGE_AND_FOLDERS,
-        SettingsSubcategory.LIBRARY_SCANNING,
-        SettingsSubcategory.BACKUP_AND_RESTORE,
-        SettingsSubcategory.DISPLAY_MODE,
-        SettingsSubcategory.IN_GAME_COMPANION,
-        SettingsSubcategory.ARTWORK_AND_SCRAPING,
-        SettingsSubcategory.EMULATOR_AUTO_SETUP,
-        SettingsSubcategory.SYSTEM_PERMISSIONS,
-        SettingsSubcategory.CONTROLLER_MAPPING,
-        SettingsSubcategory.ANALOG_SENSITIVITY,
-        SettingsSubcategory.APPEARANCE_AND_THEME,
-        SettingsSubcategory.SETUP_WIZARD_RESET -> {
+        SettingsSubcategory.LIBRARY_TAB,
+        SettingsSubcategory.DISPLAY_TAB,
+        SettingsSubcategory.CONTROLS_TAB,
+        SettingsSubcategory.AUDIO_TAB,
+        SettingsSubcategory.SYSTEM_TAB,
+        SettingsSubcategory.SYSTEM_PERMISSIONS -> {
             SettingsOptionMenuPane(
                 subcategory = subcategory,
                 uiState = uiState,
@@ -883,7 +841,7 @@ private fun SettingsModalsOverlay(
         FolderEditorDialog(
             title = if (editingFolder == null) "Create Console Menu Folder" else "Edit Folder",
             initialName = editingFolder?.entity?.name.orEmpty(),
-            initialAccentHex = editingFolder?.entity?.accentHex ?: "#38BDF8",
+            initialAccentHex = editingFolder?.entity?.accentHex ?: "#94A3B8",
             isControllerMode = isControllerMode,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
             activeTextEditId = coord.activeTextEditId,
@@ -993,11 +951,11 @@ private fun SettingsModalsOverlay(
 private fun SettingsDetailTopHeader(
     parentCategory: SettingsCategory,
     subcategory: SettingsSubcategory,
+    isSubHub: Boolean,
+    statusBadge: String,
     isControllerMode: Boolean,
     isEditingText: Boolean,
-    searchGlyph: String,
-    onOpenSearch: () -> Unit,
-    onBackToSubcategories: () -> Unit,
+    onBack: () -> Unit,
     titleOverride: String? = null,
     backLabelOverride: String? = null,
     compactTitle: Boolean = false,
@@ -1005,6 +963,7 @@ private fun SettingsDetailTopHeader(
 ) {
     val accent = InfinityColors.SettingsAccent
     val secondary = InfinityColors.SettingsSecondary
+    val headerIcon = if (isSubHub) settingsSubcategoryIcon(subcategory) else settingsCategoryIcon(parentCategory)
     Surface(
         color = InfinityColors.SmokedGlassTop.copy(alpha = 0.72f),
         modifier = Modifier.fillMaxWidth()
@@ -1015,44 +974,46 @@ private fun SettingsDetailTopHeader(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            start = UiTokens.SettingsListHorizontalPadding,
-                            end = 152.dp,
+                            start = 14.dp,
+                            end = 144.dp,
                             top = 8.dp,
-                            bottom = 6.dp
+                            bottom = 7.dp
                         ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (!isControllerMode) {
+                    if (!isControllerMode && isSubHub) {
                         ConsoleOsActionButton(
-                            label = backLabelOverride ?: if (parentCategory.subcategories.size <= 1) "Settings" else parentCategory.label,
+                            label = backLabelOverride ?: parentCategory.label,
                             leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
                             accent = accent,
                             primary = false,
                             compact = true,
-                            onClick = onBackToSubcategories,
+                            onClick = onBack,
                             modifier = Modifier.testTag("settings_inline_back_button")
                         )
                     }
                     InfinityIconBadge(
-                        icon = settingsCategoryIcon(parentCategory),
+                        icon = headerIcon,
                         accent = accent,
                         size = 24.dp,
                         iconSize = 14.dp,
                         cornerRadius = 7.dp
                     )
-                    Text(
-                        text = parentCategory.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = accent.copy(alpha = 0.90f),
-                        maxLines = 1
-                    )
-                    Icon(
-                        Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = secondary.copy(alpha = 0.72f),
-                        modifier = Modifier.size(16.dp)
-                    )
+                    if (isSubHub) {
+                        Text(
+                            text = parentCategory.label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = InfinityColors.TextSecondary,
+                            maxLines = 1
+                        )
+                        Icon(
+                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = secondary.copy(alpha = 0.72f),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                     Text(
                         text = titleOverride ?: subcategory.label,
                         style = MaterialTheme.typography.titleMedium,
@@ -1063,27 +1024,20 @@ private fun SettingsDetailTopHeader(
                         modifier = Modifier.weight(1f)
                     )
                     if (isEditingText) {
-                        InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
-                    } else {
-                        HeaderShortcutIconButton(
-                            icon = Icons.Rounded.Search,
-                            contentDescription = "Search Settings",
-                            shortcutGlyph = searchGlyph,
-                            glyphGeneration = LocalButtonGlyphGeneration.current,
-                            accentColor = accent,
-                            onClick = onOpenSearch
-                        )
+                        InfinityPillBadge(text = "Editing", accent = secondary, filled = true, compact = true)
+                    } else if (statusBadge.isNotBlank()) {
+                        InfinityPillBadge(text = statusBadge, accent = accent, compact = true)
                     }
                 }
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val useSingleLine = maxWidth >= 620.dp
                     if (useSingleLine) {
-                        val sideReserve = if (!isControllerMode) 152.dp else 124.dp
+                        val sideReserve = if (!isControllerMode && isSubHub) 152.dp else 128.dp
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 5.dp)
+                                .padding(start = 12.dp, end = 144.dp, top = 6.dp, bottom = 6.dp)
                         ) {
                             Row(
                                 modifier = Modifier
@@ -1092,30 +1046,30 @@ private fun SettingsDetailTopHeader(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
-                                if (!isControllerMode) {
+                                if (!isControllerMode && isSubHub) {
                                     ConsoleOsActionButton(
                                         label = backLabelOverride ?: "Back",
                                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
                                         accent = accent,
                                         primary = false,
                                         compact = true,
-                                        onClick = onBackToSubcategories,
+                                        onClick = onBack,
                                         modifier = Modifier.testTag("settings_inline_back_button")
                                     )
                                 } else {
                                     InfinityIconBadge(
-                                        icon = settingsCategoryIcon(parentCategory),
+                                        icon = headerIcon,
                                         accent = accent,
                                         size = 24.dp,
                                         iconSize = 14.dp,
                                         cornerRadius = 7.dp
                                     )
                                 }
-                                if (!compactTitle) {
+                                if (!compactTitle && isSubHub) {
                                     Text(
                                         text = parentCategory.label,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = accent.copy(alpha = 0.90f),
+                                        color = InfinityColors.TextSecondary,
                                         maxLines = 1
                                     )
                                     Icon(
@@ -1146,16 +1100,9 @@ private fun SettingsDetailTopHeader(
 
                             Box(modifier = Modifier.align(Alignment.CenterEnd)) {
                                 if (isEditingText) {
-                                    InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
-                                } else {
-                                    HeaderShortcutIconButton(
-                                        icon = Icons.Rounded.Search,
-                                        contentDescription = "Search Settings",
-                                        shortcutGlyph = searchGlyph,
-                                        glyphGeneration = LocalButtonGlyphGeneration.current,
-                                        accentColor = accent,
-                                        onClick = onOpenSearch
-                                    )
+                                    InfinityPillBadge(text = "Editing", accent = secondary, filled = true, compact = true)
+                                } else if (statusBadge.isNotBlank()) {
+                                    InfinityPillBadge(text = statusBadge, accent = accent, compact = true)
                                 }
                             }
                         }
@@ -1163,7 +1110,7 @@ private fun SettingsDetailTopHeader(
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = UiTokens.SettingsListHorizontalPadding, vertical = 6.dp),
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
@@ -1171,19 +1118,19 @@ private fun SettingsDetailTopHeader(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                if (!isControllerMode) {
+                                if (!isControllerMode && isSubHub) {
                                     ConsoleOsActionButton(
                                         label = backLabelOverride ?: "Back",
                                         leadingIcon = Icons.AutoMirrored.Rounded.ArrowBack,
                                         accent = accent,
                                         primary = false,
                                         compact = true,
-                                        onClick = onBackToSubcategories,
+                                        onClick = onBack,
                                         modifier = Modifier.testTag("settings_inline_back_button")
                                     )
                                 }
                                 InfinityIconBadge(
-                                    icon = settingsCategoryIcon(parentCategory),
+                                    icon = headerIcon,
                                     accent = accent,
                                     size = 24.dp,
                                     iconSize = 14.dp,
@@ -1199,16 +1146,9 @@ private fun SettingsDetailTopHeader(
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (isEditingText) {
-                                    InfinityPillBadge(text = "EDITING", accent = secondary, filled = true)
-                                } else {
-                                    HeaderShortcutIconButton(
-                                        icon = Icons.Rounded.Search,
-                                        contentDescription = "Search Settings",
-                                        shortcutGlyph = searchGlyph,
-                                        glyphGeneration = LocalButtonGlyphGeneration.current,
-                                        accentColor = accent,
-                                        onClick = onOpenSearch
-                                    )
+                                    InfinityPillBadge(text = "Editing", accent = secondary, filled = true, compact = true)
+                                } else if (statusBadge.isNotBlank()) {
+                                    InfinityPillBadge(text = statusBadge, accent = accent, compact = true)
                                 }
                             }
                             Box(

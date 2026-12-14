@@ -31,8 +31,6 @@ import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.ParentalPinModalRequest
 import com.infinityfe.app.display.ParentalPinPurpose
 import com.infinityfe.app.display.PreLaunchPromptState
-import com.infinityfe.app.display.RouletteModalState
-import com.infinityfe.app.display.RouletteScope
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.display.resolveTargetSecondaryDisplay
 import com.infinityfe.app.domain.AlphabetQuickJumpIndex
@@ -223,28 +221,16 @@ internal fun InfinityViewModel.initializePowerFeatureWatchers() {
             }
     }
 
-    // 4. Optional Session Break Timer Watcher
-    viewModelScope.launch {
-        combine(
-            coordinator.state.map { it.activeSession?.startedAtMs }.distinctUntilChanged(),
-            settingsRepo.settingsFlow.map { it.sessionBreakTimerMinutes }.distinctUntilChanged()
-        ) { startedAtMs, breakMinutes ->
-            startedAtMs to breakMinutes
-        }.collectLatest { (startedAtMs, breakMinutes) ->
-            coordinator.setSessionBreakReminderVisible(false)
-            if (startedAtMs == null || breakMinutes <= 0) return@collectLatest
-            val targetSeconds = breakMinutes * 60L
-            while (true) {
-                val active = coordinator.state.value.activeSession ?: break
-                val nowWall = System.currentTimeMillis()
-                val nowElapsed = runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(nowWall)
-                val activeSecs = active.currentActiveSeconds(nowElapsedMs = nowElapsed, nowWallMs = nowWall)
-                if (activeSecs >= targetSeconds) {
-                    coordinator.setSessionBreakReminderVisible(true)
-                    break
-                }
-                delay(5000L)
-            }
+    // 4. Silent Startup Sync for Connected RetroAchievements & RomM
+    viewModelScope.launch(Dispatchers.IO) {
+        val initialSettings = settingsRepo.settingsFlow.first { it.onboardingComplete }
+        delay(1600L)
+        runCatching { rommRepo.restoreSessionIfConfigured(initialSettings) }
+        if (rommRepo.state.value.isConnected) {
+            runCatching { rommRepo.refreshPlatforms() }
+        }
+        if (raRepo.state.value.isLoggedIn) {
+            runCatching { raRepo.refreshAll() }
         }
     }
 
@@ -324,7 +310,20 @@ internal fun InfinityViewModel.rememberCurrentConsoleBrowsePrefs() {
         settingsRepo.updateConsoleBrowseMemory(
             consoleId = consoleId,
             layoutModeName = layoutName,
-            sortOrderName = sortName
+            sortOrderName = sortName,
+            lastGameId = coord.selectedGameId
+        )
+    }
+}
+
+internal fun InfinityViewModel.rememberCurrentConsoleLastGame(gameId: Long) {
+    val coord = coordinator.state.value
+    val consoleId = coord.openedConsoleId ?: return
+    if (consoleId == ANDROID_APPS_PLATFORM_ID || parseCustomFolderId(consoleId) != null) return
+    viewModelScope.launch {
+        settingsRepo.updateConsoleBrowseMemory(
+            consoleId = consoleId,
+            lastGameId = gameId
         )
     }
 }
@@ -340,6 +339,11 @@ internal fun InfinityViewModel.restoreConsoleBrowsePrefsFor(consoleId: String) {
     mem.sortOrderName?.let { rawSort ->
         runCatching { GameSortOrder.valueOf(rawSort) }.getOrNull()?.let { order ->
             coordinator.setSortOrder(order)
+        }
+    }
+    mem.lastGameId?.let { savedGameId ->
+        if (uiState.value.allGames.any { it.id == savedGameId }) {
+            coordinator.selectGame(savedGameId)
         }
     }
 }
@@ -420,103 +424,37 @@ internal fun InfinityViewModel.fastSkipGameListPage(forward: Boolean): com.infin
     }
 }
 
-// --- "Surprise Me" Random Game Roulette & Quick Resume ---
-
-fun InfinityViewModel.openSurpriseMeRoulette(initialScope: RouletteScope = RouletteScope.CURRENT_VIEW) {
-    val candidates = resolveRouletteCandidates(initialScope)
-    val effectiveScope = if (candidates.isNotEmpty()) initialScope else RouletteScope.ALL_GAMES
-    val finalCandidates = if (candidates.isNotEmpty()) candidates else resolveRouletteCandidates(RouletteScope.ALL_GAMES)
-    if (finalCandidates.isEmpty()) {
-        coordinator.postStatus("No games available to spin yet")
-        return
-    }
-    val picked = finalCandidates[Random.nextInt(finalCandidates.size)]
-    coordinator.setRouletteModalState(
-        RouletteModalState(
-            scope = effectiveScope,
-            candidateIds = finalCandidates.map { it.id },
-            pickedGameId = picked.id,
-            spinNonce = 1
-        )
-    )
-}
-
-fun InfinityViewModel.spinSurpriseMeRoulette(explicitScope: RouletteScope? = null) {
-    val current = uiState.value.coordinator.rouletteModalState
-    val scope = explicitScope ?: current?.scope ?: RouletteScope.CURRENT_VIEW
-    val candidates = resolveRouletteCandidates(scope)
-    if (candidates.isEmpty()) {
-        coordinator.setRouletteModalState(
-            RouletteModalState(
-                scope = scope,
-                candidateIds = emptyList(),
-                pickedGameId = null,
-                spinNonce = (current?.spinNonce ?: 0) + 1
-            )
-        )
-        return
-    }
-    val prevPicked = current?.pickedGameId
-    val pool = if (candidates.size > 1 && prevPicked != null) {
-        candidates.filter { it.id != prevPicked }.ifEmpty { candidates }
-    } else {
-        candidates
-    }
-    val picked = pool[Random.nextInt(pool.size)]
-    coordinator.setRouletteModalState(
-        RouletteModalState(
-            scope = scope,
-            candidateIds = candidates.map { it.id },
-            pickedGameId = picked.id,
-            spinNonce = (current?.spinNonce ?: 0) + 1
-        )
-    )
-}
-
-fun InfinityViewModel.closeSurpriseMeRoulette() {
-    coordinator.setRouletteModalState(null)
-}
-
-private fun InfinityViewModel.resolveRouletteCandidates(scope: RouletteScope): List<GameEntity> {
-    val state = uiState.value
-    return when (scope) {
-        RouletteScope.CURRENT_VIEW -> state.displayedGames.ifEmpty { state.allGames }
-        RouletteScope.UNPLAYED -> state.allGames.filter {
-            it.launchCount == 0 &&
-                it.playtimeSeconds == 0L &&
-                GameCompletionStatus.fromRaw(it.completionStatus) == GameCompletionStatus.UNPLAYED
-        }
-        RouletteScope.FAVORITES -> state.allGames.filter { it.isFavorite }
-        RouletteScope.ALL_GAMES -> state.allGames
-    }
-}
+// --- Quick Resume & Pre-Launch Smart Prompts ---
 
 fun InfinityViewModel.resumeLastPlayedGame() {
     val state = uiState.value
-    val recent = state.allGames
-        .filter { it.lastPlayedAt > 0L }
-        .maxByOrNull { it.lastPlayedAt }
+    val recent = state.continuePlayingGame
+        ?: state.allGames
+            .filter { it.lastPlayedAt > 0L }
+            .maxByOrNull { it.lastPlayedAt }
     if (recent == null) {
         coordinator.postStatus("No recently played game yet")
         return
     }
     coordinator.setActiveOverlayModal(null)
+    coordinator.closePageDrawer()
     launchGame(recent)
 }
 
-// --- Pre-Launch Prompt & Launch Command Inspector ---
-
 fun InfinityViewModel.dismissPreLaunchPrompt() {
+    if (_isBusyStorageOperation.value && coordinator.state.value.standaloneZipExtractProgressPercent != null) {
+        return
+    }
     coordinator.setPreLaunchPrompt(null)
 }
 
 fun InfinityViewModel.confirmPreLaunchPrompt(optionIndex: Int) {
     val state = uiState.value
     val prompt = state.coordinator.preLaunchPrompt ?: return
-    coordinator.setPreLaunchPrompt(null)
 
     when (prompt) {
         is PreLaunchPromptState.LowBatteryWarning -> {
+            coordinator.setPreLaunchPrompt(null)
             if (optionIndex == 0) {
                 val game = state.rawUnfilteredGames.firstOrNull { it.id == prompt.gameId }
                     ?: state.allGames.firstOrNull { it.id == prompt.gameId }
@@ -532,6 +470,7 @@ fun InfinityViewModel.confirmPreLaunchPrompt(optionIndex: Int) {
             }
         }
         is PreLaunchPromptState.MultiDiscPicker -> {
+            coordinator.setPreLaunchPrompt(null)
             val override = prompt.explicitProfileOverrideId?.let {
                 EmulatorCatalog.findById(it, state.customEmulators)
             }
@@ -546,9 +485,6 @@ fun InfinityViewModel.confirmPreLaunchPrompt(optionIndex: Int) {
                         bypassMultiDiscPicker = true
                     )
                 }
-            } else if (optionIndex == prompt.discs.size) {
-                // Option after Disc 1..N: Generate & Launch .M3U Playlist
-                generateMultiDiscM3u(prompt.primaryGameId, launchAfterCreate = true, overrideProfileId = prompt.explicitProfileOverrideId)
             }
         }
         is PreLaunchPromptState.StandaloneZipExtract -> {
@@ -565,17 +501,22 @@ fun InfinityViewModel.confirmPreLaunchPrompt(optionIndex: Int) {
                 0 -> {
                     if (_isBusyStorageOperation.value) return
                     _isBusyStorageOperation.value = true
-                    coordinator.postStatus("Extracting ${prompt.fileName} into folder...")
+                    coordinator.setStandaloneZipExtractProgress(1)
                     viewModelScope.launch {
                         try {
                             val result = RomStorageAndArchiveManager.extractZipArchiveInFolder(
+                                context = container.appContext,
                                 game = game,
                                 platform = platform,
-                                libraryRepository = libraryRepo
+                                libraryRepository = libraryRepo,
+                                onProgressPercent = { pct ->
+                                    coordinator.setStandaloneZipExtractProgress(pct)
+                                }
                             )
+                            coordinator.setStandaloneZipExtractProgress(null)
+                            coordinator.setPreLaunchPrompt(null)
                             result.fold(
                                 onSuccess = { extractedGame ->
-                                    coordinator.postStatus("Extracted ${extractedGame.fileName} — launching...")
                                     launchGameImpl(
                                         game = extractedGame,
                                         explicitProfileOverride = override,
@@ -585,15 +526,17 @@ fun InfinityViewModel.confirmPreLaunchPrompt(optionIndex: Int) {
                                     )
                                 },
                                 onFailure = { err ->
-                                    coordinator.postStatus("ZIP extract failed: ${err.localizedMessage ?: "error"}")
+                                    coordinator.postStatus("Archive extract failed: ${err.localizedMessage ?: "error"}")
                                 }
                             )
                         } finally {
+                            coordinator.setStandaloneZipExtractProgress(null)
                             _isBusyStorageOperation.value = false
                         }
                     }
                 }
                 1 -> {
+                    coordinator.setPreLaunchPrompt(null)
                     launchGameImpl(
                         game = game,
                         explicitProfileOverride = override,
@@ -605,52 +548,6 @@ fun InfinityViewModel.confirmPreLaunchPrompt(optionIndex: Int) {
             }
         }
     }
-}
-
-fun InfinityViewModel.openLaunchCommandInspector(gameId: Long) {
-    val state = uiState.value
-    val game = state.rawUnfilteredGames.firstOrNull { it.id == gameId }
-        ?: state.allGames.firstOrNull { it.id == gameId }
-        ?: return
-    val platform = state.rawUnfilteredPlatforms.firstOrNull { it.platform.id == game.platformId }?.platform
-        ?: state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
-        ?: return
-    val primaryDisplayId = state.topology.primaryDisplay?.id
-    val hostId = primaryDisplayId ?: 0
-    val secondaryDisplayId = resolveTargetSecondaryDisplay(state.topology, hostId)?.id
-        ?: state.topology.secondaryDisplay?.id
-    val displayTarget = GameDisplayTarget.fromRaw(game.preferredDisplayTarget)
-    val launchOnBottom = state.isDualScreenActive &&
-        displayTarget == GameDisplayTarget.BOTTOM &&
-        secondaryDisplayId != null
-    val targetDisplayId = when {
-        !state.isDualScreenActive -> null
-        launchOnBottom -> secondaryDisplayId
-        else -> primaryDisplayId
-    }
-
-    viewModelScope.launch {
-        val inspection = withContext(Dispatchers.IO) {
-            container.emulatorLauncher.inspectLaunchCommand(
-                context = container.appContext,
-                game = game,
-                platform = platform,
-                customEmulators = state.customEmulators,
-                targetDisplayId = targetDisplayId,
-                hostDisplayId = hostId,
-                detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds
-            )
-        }
-        if (inspection != null) {
-            coordinator.setLaunchCommandInspection(inspection)
-        } else {
-            coordinator.postStatus("No emulator profile assigned for ${platform.displayName}")
-        }
-    }
-}
-
-fun InfinityViewModel.closeLaunchCommandInspector() {
-    coordinator.setLaunchCommandInspection(null)
 }
 
 // --- Backlog Completion Status, Inline Metadata, Display Target, RetroArch Config, Reference Maps & File Ops ---
@@ -707,14 +604,6 @@ fun InfinityViewModel.setGamePreferredDisplayTarget(gameId: Long, target: GameDi
     viewModelScope.launch {
         libraryRepo.setGamePreferredDisplayTarget(gameId, target.name)
         coordinator.postStatus("Launch screen: ${target.displayLabel}")
-    }
-}
-
-fun InfinityViewModel.setGameRetroArchConfigPath(gameId: Long, configPath: String?) {
-    viewModelScope.launch {
-        libraryRepo.setGameRetroArchConfigPath(gameId, configPath)
-        val label = configPath?.trim()?.takeIf { it.isNotEmpty() } ?: "RetroArch default"
-        coordinator.postStatus("RetroArch config: $label")
     }
 }
 
@@ -829,50 +718,6 @@ fun InfinityViewModel.deleteGameRomAndRecord(gameId: Long) {
                 },
                 onFailure = { err ->
                     coordinator.postStatus("Delete failed: ${err.localizedMessage ?: "error"}")
-                }
-            )
-        } finally {
-            _isBusyStorageOperation.value = false
-        }
-    }
-}
-
-fun InfinityViewModel.generateMultiDiscM3u(
-    gameId: Long,
-    launchAfterCreate: Boolean = false,
-    overrideProfileId: String? = null
-) {
-    if (_isBusyStorageOperation.value) return
-    _isBusyStorageOperation.value = true
-    viewModelScope.launch {
-        try {
-            val game = libraryRepo.getGameById(gameId) ?: return@launch
-            val rawGames = libraryRepo.getRawGamesByPlatform(game.platformId)
-            val siblings = findMultiDiscSiblings(game, rawGames)
-            val result = RomStorageAndArchiveManager.generateM3uPlaylist(
-                primaryGame = game,
-                siblings = siblings,
-                libraryRepository = libraryRepo
-            )
-            result.fold(
-                onSuccess = { m3uGame ->
-                    val rawAll = libraryRepo.getRawGamesByPlatform(game.platformId)
-                    _detailMultiDiscSiblings.value = findMultiDiscSiblings(game, rawAll)
-                    coordinator.postStatus("Created playlist ${m3uGame.fileName}")
-                    if (launchAfterCreate) {
-                        val override = overrideProfileId?.let {
-                            EmulatorCatalog.findById(it, uiState.value.customEmulators)
-                        }
-                        launchGameImpl(
-                            game = m3uGame,
-                            explicitProfileOverride = override,
-                            bypassBatteryWarning = true,
-                            bypassMultiDiscPicker = true
-                        )
-                    }
-                },
-                onFailure = { err ->
-                    coordinator.postStatus("M3U failed: ${err.localizedMessage ?: "error"}")
                 }
             )
         } finally {
@@ -1032,10 +877,77 @@ fun InfinityViewModel.restoreSaveVaultZipFromUri(uri: Uri) {
     }
 }
 
+fun InfinityViewModel.addSaveVaultFolderFromTreeUri(uri: Uri) {
+    runCatching {
+        container.appContext.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+    }
+    viewModelScope.launch {
+        val resolved = container.romScanner.resolveTreeUriToPosixPath(uri) ?: uri.toString()
+        val existing = parseCsvPaths(uiState.value.settings.saveVaultFoldersCsv)
+        if (existing.none { it.equals(resolved, ignoreCase = true) }) {
+            settingsRepo.setSaveVaultFoldersCsv(encodeCsvPaths(existing + resolved))
+            coordinator.postStatus("Added save folder: $resolved")
+        }
+    }
+}
+
 fun InfinityViewModel.setSaveVaultFoldersCsv(pathsCsv: String) {
     viewModelScope.launch {
         settingsRepo.setSaveVaultFoldersCsv(pathsCsv)
-        coordinator.postStatus("Updated Save Vault folder list")
+    }
+}
+
+fun InfinityViewModel.removeSaveVaultFolder(pathToRemove: String) {
+    viewModelScope.launch {
+        val updated = parseCsvPaths(uiState.value.settings.saveVaultFoldersCsv)
+            .filterNot { it.equals(pathToRemove, ignoreCase = true) }
+        settingsRepo.setSaveVaultFoldersCsv(encodeCsvPaths(updated))
+        coordinator.postStatus("Removed custom save folder")
+    }
+}
+
+fun InfinityViewModel.setWalkthroughGuideFromUri(gameId: Long, uri: Uri) {
+    runCatching {
+        container.appContext.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION
+        )
+    }
+    viewModelScope.launch(Dispatchers.IO) {
+        val savedPathOrUri = runCatching {
+            val guidesDir = File(container.appContext.filesDir, "walkthrough_guides")
+            if (!guidesDir.exists()) guidesDir.mkdirs()
+            val outFile = File(guidesDir, "guide_${gameId}.txt")
+            container.appContext.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(outFile).use { output -> input.copyTo(output) }
+            }
+            if (outFile.isFile && outFile.length() > 0L) outFile.absolutePath else uri.toString()
+        }.getOrDefault(uri.toString())
+        settingsRepo.setWalkthroughGuide(gameId, savedPathOrUri, scrollOffset = 0)
+        coordinator.postStatus("Attached text walkthrough guide")
+    }
+}
+
+fun InfinityViewModel.clearWalkthroughGuide(gameId: Long) {
+    viewModelScope.launch(Dispatchers.IO) {
+        val current = uiState.value.settings.walkthroughGuides[gameId]?.uri
+        if (!current.isNullOrBlank() && current.startsWith("/")) {
+            runCatching {
+                val f = File(current)
+                val root = File(container.appContext.filesDir, "walkthrough_guides").canonicalPath
+                if (f.isFile && f.canonicalPath.startsWith(root)) f.delete()
+            }
+        }
+        settingsRepo.setWalkthroughGuide(gameId, null)
+    }
+}
+
+fun InfinityViewModel.updateWalkthroughGuideScroll(gameId: Long, scrollOffset: Int) {
+    viewModelScope.launch {
+        settingsRepo.updateWalkthroughGuideScroll(gameId, scrollOffset)
     }
 }
 
@@ -1135,7 +1047,9 @@ fun InfinityViewModel.setCustomMusicFolderFromTreeUri(uri: Uri) {
     viewModelScope.launch {
         settingsRepo.setCustomMusicFolderPath(uri.toString())
         settingsRepo.setHomeMusicSource(HomeMusicSource.CUSTOM_FOLDER)
-        settingsRepo.setHomeMusicEnabled(true)
+        if (uiState.value.settings.musicVolume <= 0.005f) {
+            settingsRepo.setMusicVolume(0.30f)
+        }
         coordinator.postStatus("Selected custom background music folder")
     }
 }
@@ -1163,18 +1077,6 @@ fun InfinityViewModel.setAmoledSaverTimeoutMinutes(minutes: Int) {
     viewModelScope.launch { settingsRepo.setAmoledSaverTimeoutMinutes(minutes) }
 }
 
-fun InfinityViewModel.setNightModeDimEnabled(enabled: Boolean) {
-    viewModelScope.launch { settingsRepo.setNightModeDimEnabled(enabled) }
-}
-
-fun InfinityViewModel.setSessionBreakTimerMinutes(minutes: Int) {
-    viewModelScope.launch { settingsRepo.setSessionBreakTimerMinutes(minutes) }
-}
-
-fun InfinityViewModel.dismissSessionBreakReminder() {
-    coordinator.setSessionBreakReminderVisible(false)
-}
-
 fun InfinityViewModel.setCompanionOverviewShowStats(showStats: Boolean) {
     coordinator.setCompanionOverviewShowStats(showStats)
 }
@@ -1187,22 +1089,16 @@ fun InfinityViewModel.setAmoledBlackoutActive(active: Boolean) {
     coordinator.setAmoledBlackoutActive(active)
 }
 
-// --- Guest Mode Lock & Multi-Profile Parental Child Mode ---
+// --- Guest Edit Lock & Multi-Profile Parental Child Mode ---
 
 fun InfinityViewModel.setGuestModeLocked(locked: Boolean) {
     viewModelScope.launch {
         settingsRepo.setGuestModeLocked(locked)
         coordinator.postStatus(
-            if (locked) "Guest Mode Lock ON — destructive edits hidden (unlock with L1+R1+Select+Start)"
-            else "Guest Mode Lock OFF"
+            if (locked) "Guest Edit Lock ON — destructive edits hidden"
+            else "Guest Edit Lock OFF"
         )
     }
-}
-
-fun InfinityViewModel.toggleGuestModeViaChord() {
-    if (uiState.value.settings.isChildModeActive) return
-    val next = !uiState.value.settings.guestModeLocked
-    setGuestModeLocked(next)
 }
 
 fun InfinityViewModel.requestParentalPinModal(

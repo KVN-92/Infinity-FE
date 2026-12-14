@@ -1,5 +1,7 @@
 package com.infinityfe.app.ui.screens
 
+import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -15,14 +17,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryFull
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Timer
@@ -40,25 +42,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import android.os.SystemClock
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.infinityfe.app.InfinityApplication
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.WalkthroughGuideEntry
 import com.infinityfe.app.display.ActiveGameSession
 import com.infinityfe.app.display.DeviceTelemetry
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.ui.components.ButtonPrompt
 import com.infinityfe.app.ui.components.ButtonPromptBar
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -66,10 +68,6 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.sp
-import com.infinityfe.app.InfinityApplication
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -96,9 +94,11 @@ fun InGameCompanionScreen(
     plannedAchievementIds: Set<Int> = emptySet(),
     referenceImagePathsRaw: String? = null,
     matchedScreenshots: List<String> = emptyList(),
-    onAttachReferenceImage: ((android.net.Uri) -> Unit)? = null,
-    sessionBreakReminderVisible: Boolean = false,
-    onDismissBreakReminder: () -> Unit = {},
+    onAttachReferenceImage: ((Uri) -> Unit)? = null,
+    walkthroughGuide: WalkthroughGuideEntry? = null,
+    onPickWalkthroughGuide: ((Uri) -> Unit)? = null,
+    onClearWalkthroughGuide: (() -> Unit)? = null,
+    onUpdateWalkthroughScroll: ((Int) -> Unit)? = null,
     activeChildProfile: com.infinityfe.app.data.prefs.ChildProfileConfig? = null,
     childPlaytimeStatus: com.infinityfe.app.domain.ChildPlaytimeStatus? = null
 ) {
@@ -111,8 +111,8 @@ fun InGameCompanionScreen(
         (context.applicationContext as? InfinityApplication)?.container?.deviceTelemetryMonitor
     }
     var sampledTelemetry by remember(hardwareMonitor) { mutableStateOf<DeviceTelemetry?>(null) }
-    LaunchedEffect(hardwareMonitor) {
-        if (hardwareMonitor != null) {
+    LaunchedEffect(hardwareMonitor, isBlackout) {
+        if (hardwareMonitor != null && !isBlackout) {
             hardwareMonitor.observeLiveHardwareTelemetry(intervalMs = 5_000L).collect { sample ->
                 sampledTelemetry = sample
             }
@@ -167,30 +167,12 @@ fun InGameCompanionScreen(
                 .fillMaxSize()
                 .background(InfinityColors.OledBlack)
                 .pointerInput(Unit) {
-                    detectTapGestures(onDoubleTap = { onToggleBlackout() })
-                },
+                    detectTapGestures(onTap = { onToggleBlackout() })
+                }
+                .testTag("in_game_companion_blackout"),
             contentAlignment = Alignment.Center
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = telemetry.clockText.ifBlank { formatDurationTimer(elapsedSec) },
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontFamily = InfinityMonoFont,
-                        fontFeatureSettings = "tnum"
-                    ),
-                    color = InfinityColors.TextMuted.copy(alpha = 0.45f)
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    text = if (isControllerMode) {
-                        "Pure Black Mode • Press Start or double-tap to wake"
-                    } else {
-                        "Pure Black Mode • Double-tap to wake screen"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = InfinityColors.TextMuted.copy(alpha = 0.35f)
-                )
-            }
+            // Pure #000000 OLED Blackout — single tap anywhere (or press Start) to wake
         }
         return
     }
@@ -200,7 +182,7 @@ fun InGameCompanionScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent)
+            .background(InfinityColors.ObsidianBase)
             .padding(if (isCompact) 8.dp else 12.dp),
         verticalArrangement = Arrangement.spacedBy(if (isCompact) 6.dp else 8.dp)
     ) {
@@ -214,13 +196,13 @@ fun InGameCompanionScreen(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = InfinityColors.ObsidianCapsule,
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.55f))
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
+                        Icon(Icons.Rounded.Timer, contentDescription = null, tint = InfinityColors.TextSecondary, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(5.dp))
                         Text(
                             text = formatDurationTimer(elapsedSec),
@@ -241,70 +223,49 @@ fun InGameCompanionScreen(
                         border = BorderStroke(1.dp, InfinityColors.Warning.copy(alpha = 0.55f))
                     ) {
                         Text(
-                            text = "PAUSED",
-                            style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.8.sp),
+                            text = "Paused",
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.Warning,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                         )
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "COMPANION HUD • IN-GAME",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = InfinityMonoFont,
-                        letterSpacing = 1.2.sp
-                    ),
-                    fontWeight = FontWeight.ExtraBold,
-                    color = accent
-                )
             }
 
-            if (!isControllerMode) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ConsoleOsActionButton(
-                        label = if (session.isPaused) "Resume" else "Pause",
-                        leadingIcon = if (session.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                        accent = accent,
-                        primary = false,
-                        compact = true,
-                        onClick = onTogglePause
-                    )
-                    ConsoleOsActionButton(
-                        label = "Dim Screen",
-                        leadingIcon = Icons.Rounded.DarkMode,
-                        accent = accent,
-                        primary = false,
-                        compact = true,
-                        onClick = onToggleBlackout
-                    )
-                    ConsoleOsActionButton(
-                        label = "End",
-                        leadingIcon = Icons.Rounded.StopCircle,
-                        accent = InfinityColors.Danger,
-                        primary = false,
-                        compact = true,
-                        onClick = onEndSession
-                    )
-                }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ConsoleOsActionButton(
+                    label = if (session.isPaused) "Resume" else "Pause",
+                    leadingIcon = if (session.isPaused) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
+                    accent = accent,
+                    primary = false,
+                    compact = true,
+                    onClick = onTogglePause
+                )
+                ConsoleOsActionButton(
+                    label = "OLED Off",
+                    leadingIcon = Icons.Rounded.DarkMode,
+                    accent = InfinityColors.SteamSteel,
+                    primary = false,
+                    compact = true,
+                    onClick = onToggleBlackout
+                )
+                ConsoleOsActionButton(
+                    label = "End",
+                    leadingIcon = Icons.Rounded.StopCircle,
+                    accent = InfinityColors.Danger,
+                    primary = false,
+                    compact = true,
+                    onClick = onEndSession
+                )
             }
         }
 
         // Active Game Card
-        val activeCardShape = RoundedCornerShape(12.dp)
         Surface(
-            shape = activeCardShape,
+            shape = RoundedCornerShape(12.dp),
             color = InfinityColors.GlassSurfaceTop,
-            border = BorderStroke(
-                width = 1.2.dp,
-                brush = Brush.linearGradient(
-                    listOf(
-                        accent.copy(alpha = 0.72f),
-                        InfinityColors.HolographicViolet.copy(alpha = 0.56f)
-                    )
-                )
-            ),
+            border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -319,8 +280,8 @@ fun InGameCompanionScreen(
                         contentDescription = session.title,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
-                            .width(if (isCompact) 50.dp else 64.dp)
-                            .aspectRatio(0.72f)
+                            .width(if (isCompact) 46.dp else 58.dp)
+                            .aspectRatio(0.75f)
                             .clip(RoundedCornerShape(7.dp))
                     )
                 }
@@ -328,8 +289,8 @@ fun InGameCompanionScreen(
                     Text(
                         text = session.platformName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = accent,
-                        fontWeight = FontWeight.Bold
+                        color = InfinityColors.TextSecondary,
+                        fontWeight = FontWeight.SemiBold
                     )
                     Text(
                         text = session.title,
@@ -366,12 +327,13 @@ fun InGameCompanionScreen(
                 icon = Icons.Rounded.Thermostat,
                 label = "Temp",
                 value = if (liveTelemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", liveTelemetry.batteryTempCelsius) else "—",
+                isHot = liveTelemetry.batteryTempCelsius >= 70f,
                 compact = isCompact,
                 modifier = Modifier.weight(1f)
             )
             TelemetryTile(
                 icon = Icons.Rounded.Memory,
-                label = "Memory Used",
+                label = "Memory",
                 value = if (liveTelemetry.ramTotalMb > 0L) "${liveTelemetry.ramUsedMb / 1024} / ${liveTelemetry.ramTotalMb / 1024} GB" else "—",
                 compact = isCompact,
                 modifier = Modifier.weight(1f)
@@ -392,8 +354,10 @@ fun InGameCompanionScreen(
             onNotesDraftChange = { notesDraft = it },
             onSaveNotes = { onSaveNotes(session.gameId, notesDraft) },
             onAttachReferenceImage = onAttachReferenceImage,
-            sessionBreakReminderVisible = sessionBreakReminderVisible,
-            onDismissBreakReminder = onDismissBreakReminder,
+            walkthroughGuide = walkthroughGuide,
+            onPickWalkthroughGuide = onPickWalkthroughGuide,
+            onClearWalkthroughGuide = onClearWalkthroughGuide,
+            onUpdateWalkthroughScroll = onUpdateWalkthroughScroll,
             activeChildProfile = activeChildProfile,
             childPlaytimeStatus = childPlaytimeStatus,
             onEndSession = onEndSession,
@@ -418,7 +382,7 @@ fun InGameCompanionScreen(
             ButtonPromptBar(
                 prompts = listOf(
                     ButtonPrompt(glyphs.favorite, if (session.isPaused) "Resume" else "Pause"),
-                    ButtonPrompt("Start", "Dim Screen"),
+                    ButtonPrompt("Start", "OLED Off"),
                     ButtonPrompt(glyphs.back, "End Session")
                 )
             )
@@ -432,20 +396,15 @@ private fun TelemetryTile(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    isHot: Boolean = false,
     compact: Boolean = false
 ) {
-    val accent = LocalAccentColor.current
     Surface(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(10.dp),
         color = InfinityColors.GlassSurfaceTop,
         border = BorderStroke(
             width = 1.dp,
-            brush = Brush.linearGradient(
-                listOf(
-                    accent.copy(alpha = 0.44f),
-                    InfinityColors.HolographicViolet.copy(alpha = 0.28f)
-                )
-            )
+            color = if (isHot) InfinityColors.Danger else InfinityColors.HairlineBorder
         ),
         modifier = modifier
     ) {
@@ -457,7 +416,12 @@ private fun TelemetryTile(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(16.dp))
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (isHot) InfinityColors.Danger else InfinityColors.TextSecondary,
+                modifier = Modifier.size(15.dp)
+            )
             Column {
                 Text(label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
                 Text(
@@ -467,7 +431,7 @@ private fun TelemetryTile(
                         fontFeatureSettings = "tnum"
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary
+                    color = if (isHot) InfinityColors.Danger else InfinityColors.TextPrimary
                 )
             }
         }

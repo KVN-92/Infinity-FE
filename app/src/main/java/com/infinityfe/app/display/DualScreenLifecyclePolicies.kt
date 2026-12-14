@@ -100,57 +100,46 @@ fun shouldThrottleSecondaryAutoLaunch(
 }
 
 fun shouldSecondaryOwnTextEdit(
-    isScreenSwapped: Boolean,
     activeTextEditId: String?,
     appDrawerOnPrimaryTop: Boolean
 ): Boolean {
     if (activeTextEditId == null) return false
-    if (isScreenSwapped) return true
     if (activeTextEditId.startsWith("companion_notes_")) return true
+    if (activeTextEditId.startsWith("companion_guide_")) return true
     if (activeTextEditId == "app_drawer_search" && !appDrawerOnPrimaryTop) return true
     return false
 }
 
 fun shouldSecondaryConsumeControllerKey(
-    isScreenSwapped: Boolean,
     isAlwaysConsumedControllerKey: Boolean,
-    isConfirmAction: Boolean,
     handled: Boolean
 ): Boolean {
     if (handled) return true
-    if (!isAlwaysConsumedControllerKey) return false
-    return !isScreenSwapped || !isConfirmAction
+    return isAlwaysConsumedControllerKey
 }
 
 fun resolveActiveUiDisplayId(
-    isDualScreenActive: Boolean,
-    isScreenSwapped: Boolean,
-    primaryDisplayId: Int?,
-    secondaryDisplayId: Int?
+    primaryDisplayId: Int?
 ): Int {
-    val primary = primaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: Display.DEFAULT_DISPLAY
-    if (!isDualScreenActive || !isScreenSwapped) return primary
-    return secondaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: primary
+    return primaryDisplayId?.takeIf { it != Display.INVALID_DISPLAY } ?: Display.DEFAULT_DISPLAY
 }
 
 fun shouldClearSecondaryExternalOpenOnMainResume(
-    wasMainLaunchingExternalIntent: Boolean,
-    secondaryActivityAlive: Boolean,
-    isScreenSwapped: Boolean
+    @Suppress("UNUSED_PARAMETER") wasMainLaunchingExternalIntent: Boolean,
+    @Suppress("UNUSED_PARAMETER") secondaryActivityAlive: Boolean
 ): Boolean {
-    return wasMainLaunchingExternalIntent || secondaryActivityAlive || !isScreenSwapped
+    return true
 }
 
 fun shouldSkipSecondaryRestoreOnMainResume(
     returningFromInternalExternalIntent: Boolean,
     secondaryExternalActivityOpen: Boolean,
     secondaryActivityAlive: Boolean,
-    isScreenSwapped: Boolean,
     suppressRestore: Boolean
 ): Boolean {
     if (suppressRestore) return true
     if (!secondaryActivityAlive) return false
-    return returningFromInternalExternalIntent || (!isScreenSwapped && secondaryExternalActivityOpen)
+    return returningFromInternalExternalIntent || secondaryExternalActivityOpen
 }
 
 enum class SuspendedLaunchDecision {

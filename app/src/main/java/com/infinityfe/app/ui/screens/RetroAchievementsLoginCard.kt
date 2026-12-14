@@ -21,7 +21,6 @@ import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,22 +35,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.components.ConnectionTestPhase
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
+import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.InlineServiceConnectBar
 import com.infinityfe.app.ui.components.ServiceConnectionStatus
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 
 @Composable
 internal fun RaLoginCard(
@@ -96,7 +91,6 @@ internal fun RaLoginCard(
         }
     }
 
-    val secondaryAccent = LocalSecondaryAccentColor.current
     val liveStatus = when {
         isLoading -> ServiceConnectionStatus(
             phase = ConnectionTestPhase.CONNECTING,
@@ -116,7 +110,7 @@ internal fun RaLoginCard(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 20.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         val isSplitLayout = maxWidth >= 560.dp
@@ -124,77 +118,36 @@ internal fun RaLoginCard(
         @Composable
         fun RaTrophyShowcasePanel(panelModifier: Modifier) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SmokedGlassBottom,
-                border = BorderStroke(
-                    0.85.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            InfinityColors.TopLitRimWhite,
-                            accent.copy(alpha = 0.28f),
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
+                shape = RoundedCornerShape(12.dp),
+                color = InfinityColors.ObsidianContainer,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = panelModifier
             ) {
                 Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.semanticGlassTop(accent, 0.18f),
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
+                    modifier = Modifier.padding(if (isSplitLayout) 18.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isSplitLayout) 54.dp else 44.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.36f),
-                                            secondaryAccent.copy(alpha = 0.14f),
-                                            InfinityColors.ObsidianBase
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Transparent,
-                                border = BorderStroke(1.4.dp, accent.copy(alpha = 0.72f)),
-                                modifier = Modifier.fillMaxSize()
-                            ) {}
-                            Icon(
-                                imageVector = Icons.Rounded.EmojiEvents,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(if (isSplitLayout) 28.dp else 22.dp)
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            InfinityPillBadge(
-                                text = "TROPHY TRACKER",
-                                accent = accent,
-                                filled = false,
-                                compact = true,
-                                monospace = true
+                        InfinityIconBadge(
+                            icon = Icons.Rounded.EmojiEvents,
+                            accent = InfinityColors.TextPrimary,
+                            size = if (isSplitLayout) 48.dp else 42.dp,
+                            iconSize = if (isSplitLayout) 24.dp else 20.dp,
+                            cornerRadius = 10.dp
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Achievement tracker",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = InfinityColors.TextSecondary
                             )
                             Text(
                                 text = "RetroAchievements",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary
                             )
                         }
@@ -204,10 +157,10 @@ internal fun RaLoginCard(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf("Hardcore Mastery", "Missables", "Trophy Planner").forEach { tag ->
+                        listOf("Hardcore Mastery", "Missables", "Want to Play").forEach { tag ->
                             InfinityPillBadge(
                                 text = tag,
-                                accent = secondaryAccent,
+                                accent = InfinityColors.TextSecondary,
                                 filled = false,
                                 compact = true
                             )
@@ -215,9 +168,9 @@ internal fun RaLoginCard(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.ObsidianBase.copy(alpha = 0.68f),
-                        border = BorderStroke(1.dp, accent.copy(alpha = 0.24f)),
+                        shape = RoundedCornerShape(10.dp),
+                        color = InfinityColors.ObsidianBase,
+                        border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -225,11 +178,10 @@ internal fun RaLoginCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "HOW TO GET YOUR WEB API KEY",
+                                text = "How to get your Web API key",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextSecondary
                             )
                             Text(
                                 text = "1. Sign in at RetroAchievements.org → Settings",
@@ -254,7 +206,7 @@ internal fun RaLoginCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(statusTint.copy(alpha = 0.10f))
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
@@ -274,8 +226,8 @@ internal fun RaLoginCard(
                         }
                         Text(
                             text = when {
-                                isLoading -> "Verifying key and loading trophies..."
-                                !errorMessage.isNullOrBlank() -> "Sign-in failed — check username & Web API Key"
+                                isLoading -> "Verifying key and loading achievements..."
+                                !errorMessage.isNullOrBlank() -> "Sign-in failed — check username and Web API Key"
                                 else -> "Encrypted locally on device via Android Keystore"
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -291,30 +243,13 @@ internal fun RaLoginCard(
         @Composable
         fun RaGoldGlassForm(formModifier: Modifier) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SmokedGlassBottom,
-                border = BorderStroke(
-                    0.85.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            InfinityColors.TopLitRimWhite,
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
+                shape = RoundedCornerShape(12.dp),
+                color = InfinityColors.ObsidianContainer,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = formModifier
             ) {
                 Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.SmokedGlassTop,
-                                    InfinityColors.SmokedGlassBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
+                    modifier = Modifier.padding(if (isSplitLayout) 18.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
@@ -323,18 +258,16 @@ internal fun RaLoginCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "PLAYER SIGN-IN",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = InfinityMonoFont,
+                            text = "Player sign-in",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = accent
+                            color = InfinityColors.TextPrimary
                         )
                         InfinityPillBadge(
-                            text = "WEB API KEY",
-                            accent = accent,
+                            text = "Web API Key",
+                            accent = InfinityColors.TextSecondary,
                             filled = false,
-                            compact = true,
-                            monospace = true
+                            compact = true
                         )
                     }
 
@@ -387,8 +320,8 @@ internal fun RaLoginCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 940.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    .widthIn(max = 1040.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RaTrophyShowcasePanel(Modifier.weight(0.42f))

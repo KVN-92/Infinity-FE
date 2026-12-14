@@ -43,7 +43,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +58,7 @@ import com.infinityfe.app.ui.components.ConnectionTestPhase
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
 import com.infinityfe.app.ui.components.DEFAULT_MAX_ARTWORK_DECODE_PX
+import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.InlineServiceConnectBar
 import com.infinityfe.app.ui.components.ServiceConnectionStatus
@@ -66,9 +66,7 @@ import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.UiTokens
-import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 
 fun rommImageRequest(
     context: Context,
@@ -179,7 +177,6 @@ internal fun RommLoginCard(
         }
     }
 
-    val secondaryAccent = LocalSecondaryAccentColor.current
     val connectIdx = itemCount - 1
     val liveStatus = when {
         isConnecting -> ServiceConnectionStatus(
@@ -200,7 +197,7 @@ internal fun RommLoginCard(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(start = 20.dp, end = 20.dp, top = 34.dp, bottom = 20.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 26.dp, bottom = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         val isSplitLayout = maxWidth >= 560.dp
@@ -208,91 +205,50 @@ internal fun RommLoginCard(
         @Composable
         fun RommHeroPanel(panelModifier: Modifier) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SmokedGlassBottom,
-                border = BorderStroke(
-                    0.85.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            InfinityColors.TopLitRimWhite,
-                            accent.copy(alpha = 0.24f),
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
+                shape = RoundedCornerShape(12.dp),
+                color = InfinityColors.ObsidianContainer,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = panelModifier
             ) {
                 Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.semanticGlassTop(accent, 0.20f),
-                                    InfinityColors.GlassSurfaceBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
+                    modifier = Modifier.padding(if (isSplitLayout) 18.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(if (isSplitLayout) 50.dp else 42.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.radialGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.34f),
-                                            secondaryAccent.copy(alpha = 0.14f),
-                                            InfinityColors.ObsidianBase
-                                        )
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color.Transparent,
-                                border = BorderStroke(1.2.dp, accent.copy(alpha = 0.65f)),
-                                modifier = Modifier.fillMaxSize()
-                            ) {}
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDownload,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(if (isSplitLayout) 26.dp else 22.dp)
-                            )
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            InfinityPillBadge(
-                                text = "SELF-HOSTED LIBRARY",
-                                accent = accent,
-                                filled = false,
-                                compact = true,
-                                monospace = true
+                        InfinityIconBadge(
+                            icon = Icons.Rounded.CloudDownload,
+                            accent = InfinityColors.TextPrimary,
+                            size = if (isSplitLayout) 48.dp else 42.dp,
+                            iconSize = if (isSplitLayout) 24.dp else 20.dp,
+                            cornerRadius = 10.dp
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Self-hosted library",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = InfinityColors.TextSecondary
                             )
                             Text(
                                 text = "RomM Server",
                                 style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
+                                fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary
                             )
                         }
                     }
 
                     Text(
-                        text = "Browse your home collection, pull box art automatically, and download ROMs directly to your console folders.",
+                        text = "Browse your home collection, pull box art automatically, and download games directly into your console folders.",
                         style = MaterialTheme.typography.bodySmall,
                         color = InfinityColors.TextSecondary
                     )
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.ObsidianBase.copy(alpha = 0.68f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = InfinityColors.ObsidianBase,
                         border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
@@ -301,11 +257,10 @@ internal fun RommLoginCard(
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = "URL FORMAT HINTS",
+                                text = "Address examples",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = accent
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.TextSecondary
                             )
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -358,7 +313,7 @@ internal fun RommLoginCard(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(8.dp))
                             .background(statusTint.copy(alpha = 0.10f))
                             .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
@@ -379,8 +334,8 @@ internal fun RommLoginCard(
                         Text(
                             text = when {
                                 isConnecting -> "Connecting to server..."
-                                !errorMessage.isNullOrBlank() -> "Connection failed — check URL or sign-in"
-                                else -> "Ready to connect • Supports OAuth & rmm_ tokens"
+                                !errorMessage.isNullOrBlank() -> "Connection failed — check address or sign-in"
+                                else -> "Ready to connect • Supports password and rmm_ tokens"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (!errorMessage.isNullOrBlank()) InfinityColors.Danger else InfinityColors.TextSecondary,
@@ -395,30 +350,13 @@ internal fun RommLoginCard(
         @Composable
         fun RommGlassForm(formModifier: Modifier) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = InfinityColors.SmokedGlassBottom,
-                border = BorderStroke(
-                    0.85.dp,
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            InfinityColors.TopLitRimWhite,
-                            InfinityColors.HairlineBorder
-                        )
-                    )
-                ),
+                shape = RoundedCornerShape(12.dp),
+                color = InfinityColors.ObsidianContainer,
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = formModifier
             ) {
                 Column(
-                    modifier = Modifier
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.SmokedGlassTop,
-                                    InfinityColors.SmokedGlassBottom
-                                )
-                            )
-                        )
-                        .padding(if (isSplitLayout) 18.dp else 14.dp),
+                    modifier = Modifier.padding(if (isSplitLayout) 18.dp else 14.dp),
                     verticalArrangement = Arrangement.spacedBy(11.dp)
                 ) {
                     Row(
@@ -427,18 +365,16 @@ internal fun RommLoginCard(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = "SERVER SIGN-IN",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontFamily = InfinityMonoFont,
+                            text = "Server sign-in",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = accent
+                            color = InfinityColors.TextPrimary
                         )
                         InfinityPillBadge(
-                            text = if (authMode == RommAuthMode.CREDENTIALS) "PASSWORD" else "API TOKEN",
-                            accent = InfinityColors.ActiveSelectionPaleYellow,
+                            text = if (authMode == RommAuthMode.CREDENTIALS) "Password" else "API Token",
+                            accent = InfinityColors.TextSecondary,
                             filled = false,
-                            compact = true,
-                            monospace = true
+                            compact = true
                         )
                     }
 
@@ -466,10 +402,10 @@ internal fun RommLoginCard(
                         isSelected = isAuthSwitcherFocused,
                         isControllerMode = isControllerMode,
                         accent = accent,
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         focusedScale = 1.015f,
-                        containerColor = InfinityColors.ObsidianBase.copy(alpha = 0.72f),
-                        containerBottomColor = InfinityColors.ObsidianBase.copy(alpha = 0.84f),
+                        containerColor = InfinityColors.ObsidianBase,
+                        containerBottomColor = InfinityColors.ObsidianBase,
                         restingBorderColor = InfinityColors.HairlineBorder,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -497,21 +433,21 @@ internal fun RommLoginCard(
                                 val (pillLabel, pillIcon) = labelAndIcon
                                 val isModeActive = authMode == mode
                                 val pillBg by animateColorAsState(
-                                    targetValue = if (isModeActive) accent.copy(alpha = 0.22f) else Color.Transparent,
+                                    targetValue = if (isModeActive) InfinityColors.ObsidianElevated else Color.Transparent,
                                     label = "rommAuthPillBg"
                                 )
                                 val pillBorder by animateColorAsState(
-                                    targetValue = if (isModeActive) accent.copy(alpha = 0.75f) else Color.Transparent,
+                                    targetValue = if (isModeActive) InfinityColors.FocusRingWhite.copy(alpha = 0.55f) else Color.Transparent,
                                     label = "rommAuthPillBorder"
                                 )
                                 Surface(
-                                    shape = RoundedCornerShape(9.dp),
+                                    shape = RoundedCornerShape(8.dp),
                                     color = pillBg,
                                     border = BorderStroke(1.dp, pillBorder),
                                     modifier = Modifier
                                         .weight(1f)
                                         .heightIn(min = 38.dp)
-                                        .clip(RoundedCornerShape(9.dp))
+                                        .clip(RoundedCornerShape(8.dp))
                                         .focusProperties { canFocus = false }
                                         .clickable {
                                             onTouchInput()
@@ -529,7 +465,7 @@ internal fun RommLoginCard(
                                         Icon(
                                             imageVector = pillIcon,
                                             contentDescription = null,
-                                            tint = if (isModeActive) accent else InfinityColors.TextMuted,
+                                            tint = if (isModeActive) InfinityColors.TextPrimary else InfinityColors.TextMuted,
                                             modifier = Modifier.size(15.dp)
                                         )
                                         Text(
@@ -630,8 +566,8 @@ internal fun RommLoginCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 940.dp),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    .widthIn(max = 1040.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RommHeroPanel(Modifier.weight(0.41f))

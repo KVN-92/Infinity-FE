@@ -112,11 +112,11 @@ class DeviceTelemetryMonitorTest {
     }
 
     @Test
-    fun buildCompanionTelemetrySlotsUsesDedicated6ColorPaletteAndFlagsHotOnlyWhenHot() {
+    fun buildCompanionTelemetrySlotsUsesMonochromeSteamPaletteAndFlagsRedOnlyWhenHot() {
         val sample = CompanionHardwareTelemetry(
             tempCelsius = 74f,    // HOT
             fanPercent = 45,      // COOL/WARM
-            cpuClockGhz = 2.15f,  // WARM
+            cpuClockGhz = 2.15f,  // HOT because device temp >= 70°C
             gpuClockMhz = 700,    // HOT
             powerWatts = 7.4f,    // WARM
             ramUsedGb = 4.2f,     // COOL
@@ -126,12 +126,12 @@ class DeviceTelemetryMonitorTest {
         assertEquals(listOf("temp", "fan", "cpu", "gpu", "pwr", "ram"), slots.map { it.id })
         assertEquals(
             listOf(
-                com.infinityfe.app.ui.components.CompanionTelemetryPalette.TempCoral,
-                com.infinityfe.app.ui.components.CompanionTelemetryPalette.FanCyan,
-                com.infinityfe.app.ui.components.CompanionTelemetryPalette.CpuViolet,
-                com.infinityfe.app.ui.components.CompanionTelemetryPalette.GpuPink,
-                com.infinityfe.app.ui.components.CompanionTelemetryPalette.PowerAmber,
-                com.infinityfe.app.ui.components.CompanionTelemetryPalette.RamEmerald
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.HotAlert,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.NormalValue,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.HotAlert,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.HotAlert,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.NormalValue,
+                com.infinityfe.app.ui.components.CompanionTelemetryPalette.NormalValue
             ),
             slots.map { it.statColor }
         )
@@ -142,11 +142,13 @@ class DeviceTelemetryMonitorTest {
         assertFalse(slots[4].isHot)
         assertFalse(slots[5].isHot)
 
-        // When device is cool (52°C), even high CPU clock (2.70 GHz) must NOT flash HOT
+        // When device is cool (52°C), even high CPU clock (2.70 GHz) stays monochrome NormalValue
         val coolHighClock = com.infinityfe.app.ui.components.buildCompanionTelemetrySlots(
             CompanionHardwareTelemetry(tempCelsius = 52f, cpuClockGhz = 2.70f)
         )
-        assertFalse(coolHighClock.first { it.id == "cpu" }.isHot)
+        val cpuSlot = coolHighClock.first { it.id == "cpu" }
+        assertFalse(cpuSlot.isHot)
+        assertEquals(com.infinityfe.app.ui.components.CompanionTelemetryPalette.NormalValue, cpuSlot.statColor)
 
         // Null / disabled sensors are cleanly omitted without placeholders
         val partial = com.infinityfe.app.ui.components.buildCompanionTelemetrySlots(
@@ -180,11 +182,11 @@ class DeviceTelemetryMonitorTest {
     }
 
     @Test
-    fun resolveCompanionTelemetryIntervalAdaptsBetween1sActiveAnd3sIdle() {
-        assertEquals(1_000L, ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS)
-        assertEquals(3_000L, IDLE_COMPANION_TELEMETRY_INTERVAL_MS)
-        assertEquals(1_000L, resolveCompanionTelemetryIntervalMs(isUserActive = true))
-        assertEquals(3_000L, resolveCompanionTelemetryIntervalMs(isUserActive = false))
+    fun resolveCompanionTelemetryIntervalAdaptsBetween2500msActiveAnd4000msIdle() {
+        assertEquals(2_500L, ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS)
+        assertEquals(4_000L, IDLE_COMPANION_TELEMETRY_INTERVAL_MS)
+        assertEquals(2_500L, resolveCompanionTelemetryIntervalMs(isUserActive = true))
+        assertEquals(4_000L, resolveCompanionTelemetryIntervalMs(isUserActive = false))
     }
 }
 

@@ -1,5 +1,6 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
@@ -39,10 +40,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Gamepad
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -51,6 +54,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -93,6 +97,7 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.KidShelfTab
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.domain.ParentalChildSandboxEngine
+import com.infinityfe.app.emulator.BiosReadinessState
 import com.infinityfe.app.emulator.ResolvedEmulator
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.InfinityCard
@@ -100,6 +105,7 @@ import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
 import com.infinityfe.app.ui.components.KidWorldCanvasBackdrop
 import com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX
+import com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX
 import com.infinityfe.app.ui.components.LivingFullBleedArtworkBackdrop
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.artworkModel
@@ -141,6 +147,7 @@ fun SecondaryCompanionHost(
     onSetBottomDockEditMode: (Boolean) -> Unit = {},
     onSelectSection: (FrontendSection) -> Unit = {},
     onOpenConsole: (String) -> Unit = {},
+    onSelectGame: (Long) -> Unit = {},
     onLaunchGame: (GameEntity) -> Unit = {},
     onToggleFavorite: (Long) -> Unit = {},
     onOpenDetails: (Long) -> Unit = {},
@@ -155,7 +162,11 @@ fun SecondaryCompanionHost(
     onTouchInput: () -> Unit = {},
     onSelectCompanionTab: (Int) -> Unit = {},
     onAttachReferenceImage: (Long, android.net.Uri) -> Unit = { _, _ -> },
-    onDismissBreakReminder: () -> Unit = {},
+    onPickWalkthroughGuide: (Long, android.net.Uri) -> Unit = { _, _ -> },
+    onClearWalkthroughGuide: (Long) -> Unit = {},
+    onUpdateWalkthroughScroll: (Long, Int) -> Unit = { _, _ -> },
+    onToggleManualBlackout: () -> Unit = {},
+    onWakeManualBlackout: () -> Unit = {},
     onSetOverviewShowStats: (Boolean) -> Unit = {},
     onOpenLibraryStatsModal: () -> Unit = {},
     onResumeLastGame: () -> Unit = {},
@@ -170,49 +181,33 @@ fun SecondaryCompanionHost(
     val activeChildProfile = uiState.settings.activeChildProfile
     val isChildMode = activeChildProfile != null
     val inActiveCompanion = activeSession != null && !coord.secondarySuppressedForSession
-    val isCompanionBlackout = inActiveCompanion && coord.isCompanionBlackout
+    val isManualBlackout = coord.isManualCompanionBlackoutActive
+    val isCompanionBlackout = isManualBlackout || (inActiveCompanion && coord.isCompanionBlackout)
     val isBottomDrawerVisible = coord.isAppDrawerOpen && !coord.appDrawerOnPrimaryTop && !isCompanionBlackout && !isChildMode
     val isDualMode = uiState.settings.screenMode == com.infinityfe.app.data.prefs.ScreenMode.AUTO_DUAL
     val dockEnabled = isDualMode && uiState.settings.bottomDockEnabled && !isChildMode
     val autoHideDock = uiState.settings.autoHideBottomDock
-    val dockAlwaysOnReserved = dockEnabled && !autoHideDock && !isCompanionBlackout
-    val dockAutoHideOverlay = dockEnabled && autoHideDock && !isCompanionBlackout
+    val dockAlwaysOnReserved = dockEnabled && !autoHideDock && !isCompanionBlackout && !isBottomDrawerVisible
+    val dockAutoHideOverlay = dockEnabled && autoHideDock && !isCompanionBlackout && !isBottomDrawerVisible
     var isDockRevealed by remember(autoHideDock, dockEnabled) { mutableStateOf(!autoHideDock) }
     var dockInteractionNonce by remember { mutableIntStateOf(0) }
-    val keepDockOpen = !autoHideDock || coord.isBottomDockEditMode || isBottomDrawerVisible
+    val keepDockOpen = !autoHideDock || coord.isBottomDockEditMode
 
     // Reuse shared application DeviceTelemetryMonitor and gate polling strictly on Lifecycle.State.RESUMED
-    // + Dual-Screen + enabled settings: 1s while active, slows to 3s when idle > 20s, 0 wakeups when hidden/paused.
+    // + Dual-Screen + master toggle: 2.5s while active, slows to 4.0s when idle, 0 wakeups when blacked out or hidden.
     val sharedMonitor = com.infinityfe.app.display.LocalDeviceTelemetryMonitor.current
     val hardwareMonitor = remember(sharedMonitor, context) {
         sharedMonitor ?: com.infinityfe.app.display.DeviceTelemetryMonitor(context.applicationContext)
     }
     val lifecycleOwner = LocalLifecycleOwner.current
-    val telemetryMask = remember(
-        uiState.settings.companionTelemetryShowTemp,
-        uiState.settings.companionTelemetryShowFan,
-        uiState.settings.companionTelemetryShowCpu,
-        uiState.settings.companionTelemetryShowGpu,
-        uiState.settings.companionTelemetryShowPower,
-        uiState.settings.companionTelemetryShowRam
-    ) {
-        com.infinityfe.app.display.CompanionTelemetryMask(
-            showTemp = uiState.settings.companionTelemetryShowTemp,
-            showFan = uiState.settings.companionTelemetryShowFan,
-            showCpu = uiState.settings.companionTelemetryShowCpu,
-            showGpu = uiState.settings.companionTelemetryShowGpu,
-            showPower = uiState.settings.companionTelemetryShowPower,
-            showRam = uiState.settings.companionTelemetryShowRam
-        )
-    }
+    val telemetryMask = remember { com.infinityfe.app.display.CompanionTelemetryMask() }
     val shouldPollTelemetry = isDualMode &&
         !isCompanionBlackout &&
-        uiState.settings.companionTelemetryBarEnabled &&
-        telemetryMask.hasAnyEnabled
+        uiState.settings.companionTelemetryBarEnabled
     var hardwareTelemetry by remember {
         mutableStateOf(com.infinityfe.app.display.CompanionHardwareTelemetry())
     }
-    LaunchedEffect(shouldPollTelemetry, telemetryMask, lifecycleOwner) {
+    LaunchedEffect(shouldPollTelemetry, lifecycleOwner) {
         if (!shouldPollTelemetry) {
             hardwareTelemetry = com.infinityfe.app.display.CompanionHardwareTelemetry()
         } else {
@@ -264,7 +259,24 @@ fun SecondaryCompanionHost(
         )
     }
 
-    Column(
+    val actionMenuPkg = coord.appDrawerActionMenuPackage
+    val currentActionApp = if (!isCompanionBlackout && !coord.appDrawerOnPrimaryTop && actionMenuPkg != null) {
+        uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
+    } else null
+    var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
+    if (currentActionApp != null) {
+        lastActionApp = currentActionApp
+    }
+
+    BackHandler(enabled = isBottomDrawerVisible || currentActionApp != null) {
+        if (currentActionApp != null) {
+            onCloseAppActionMenu()
+        } else {
+            onCloseAppDrawer()
+        }
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .then(
@@ -275,8 +287,9 @@ fun SecondaryCompanionHost(
                 }
             )
     ) {
-        // 1. Dedicated enlarged Hardware Telemetry Bar at top of Display 1 (never overlaps cards)
-        if (shouldPollTelemetry && hardwareTelemetry.hasAnyReadableMetric) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // 1. Dedicated enlarged Hardware Telemetry Bar at top of Display 1 (covered when full-screen App Drawer opens)
+            if (shouldPollTelemetry && hardwareTelemetry.hasAnyReadableMetric) {
             com.infinityfe.app.ui.components.CompanionHardwareTelemetryBar(
                 telemetry = hardwareTelemetry,
                 accent = accent
@@ -303,6 +316,7 @@ fun SecondaryCompanionHost(
                         val plannedRaIds = remember(uiState.raState.plannedAchievements) {
                             uiState.raState.plannedAchievements.map { it.achievementId }.toSet()
                         }
+                        val sessionGuide = uiState.settings.walkthroughGuides[activeSession.gameId]
                         InGameCompanionScreen(
                             session = activeSession,
                             telemetry = uiState.telemetry,
@@ -325,8 +339,10 @@ fun SecondaryCompanionHost(
                             referenceImagePathsRaw = sessionGame?.referenceImagePathsCsv,
                             matchedScreenshots = if (uiState.detailGame?.id == activeSession.gameId) uiState.detailGameplayScreenshots else emptyList(),
                             onAttachReferenceImage = { uri -> onAttachReferenceImage(activeSession.gameId, uri) },
-                            sessionBreakReminderVisible = coord.sessionBreakReminderVisible,
-                            onDismissBreakReminder = onDismissBreakReminder,
+                            walkthroughGuide = sessionGuide,
+                            onPickWalkthroughGuide = { uri -> onPickWalkthroughGuide(activeSession.gameId, uri) },
+                            onClearWalkthroughGuide = { onClearWalkthroughGuide(activeSession.gameId) },
+                            onUpdateWalkthroughScroll = { idx -> onUpdateWalkthroughScroll(activeSession.gameId, idx) },
                             activeChildProfile = activeChildProfile,
                             childPlaytimeStatus = uiState.childPlaytimeStatus,
                             modifier = Modifier.fillMaxSize()
@@ -334,7 +350,9 @@ fun SecondaryCompanionHost(
                     } else {
                         SecondaryPageCompanionContent(
                             uiState = uiState,
+                            resolvedEmulator = resolvedEmulator,
                             onOpenConsole = onOpenConsole,
+                            onSelectGame = onSelectGame,
                             onLaunchGame = onLaunchGame,
                             onToggleFavorite = onToggleFavorite,
                             onOpenDetails = onOpenDetails,
@@ -366,33 +384,9 @@ fun SecondaryCompanionHost(
                 }
             }
 
-            androidx.compose.animation.AnimatedVisibility(
-                visible = isBottomDrawerVisible,
-                enter = ConsoleMotion.sheetSlideEnterTransition(),
-                exit = ConsoleMotion.sheetSlideExitTransition(),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(1.5f)
-            ) {
-                AppDrawerSheetContent(
-                    uiState = uiState,
-                    gridColumns = 4,
-                    onSearchQueryChange = onAppDrawerSearchChange,
-                    onSelectPackage = onSelectAppDrawerPackage,
-                    onLaunchAppSmart = onLaunchAppSmart,
-                    onAssignDockSlot = onSetBottomDockSlot,
-                    onOpenAppActionMenu = onOpenAppActionMenu,
-                    onCloseDrawer = onCloseAppDrawer,
-                    onBeginTextEdit = onBeginTextEdit,
-                    onEndTextEdit = onEndTextEdit,
-                    onTouchInput = onTouchInput,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
-
-            // Overlay Dock ONLY when Dual-Screen + Dock Enabled + Auto-Hide is ON
+            // Overlay Dock ONLY when Dual-Screen + Dock Enabled + Auto-Hide is ON (completely hidden while App Drawer is open)
             if (dockAutoHideOverlay) {
-                val showOverlayDock = isDockRevealed || coord.isBottomDockEditMode || isBottomDrawerVisible
+                val showOverlayDock = isDockRevealed || coord.isBottomDockEditMode
                 androidx.compose.animation.AnimatedVisibility(
                     visible = showOverlayDock,
                     enter = slideInVertically { it } + fadeIn(tween(150)),
@@ -497,43 +491,105 @@ fun SecondaryCompanionHost(
                 }
             }
 
-            val actionMenuPkg = coord.appDrawerActionMenuPackage
-            val currentActionApp = if (!isCompanionBlackout && !coord.appDrawerOnPrimaryTop && actionMenuPkg != null) {
-                uiState.androidApps.firstOrNull { it.packageName == actionMenuPkg }
-            } else null
-            var lastActionApp by remember { mutableStateOf<AndroidAppInfo?>(null) }
-            if (currentActionApp != null) {
-                lastActionApp = currentActionApp
-            }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = currentActionApp != null,
-                enter = ConsoleMotion.backdropEnterTransition(),
-                exit = ConsoleMotion.backdropExitTransition(),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(3f)
-            ) {
-                val app = lastActionApp
-                if (app != null) {
-                    AppQuickActionOverlay(
-                        app = app,
-                        dockSlots = uiState.settings.bottomDockPackages,
-                        dockSlotCount = uiState.settings.bottomDockSlotCount,
-                        isDualScreenActive = uiState.isDualScreenActive,
-                        isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
-                        focusedIndex = coord.appDrawerActionMenuFocusIndex,
-                        contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
-                        onExecuteAction = onExecuteAppQuickAction,
-                        onSetDockSlot = onSetBottomDockSlot,
-                        onDismiss = onCloseAppActionMenu
-                    )
+            // Discreet 1-tap OLED Blackout corner toggle (turns Display 1 pure #000000; tap anywhere to wake)
+            if (isDualMode && !inActiveCompanion && !isCompanionBlackout && !isBottomDrawerVisible && !isChildMode) {
+                Surface(
+                    shape = CircleShape,
+                    color = InfinityColors.ObsidianElevated.copy(alpha = 0.80f),
+                    border = BorderStroke(0.9.dp, InfinityColors.HairlineBorder),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = 8.dp, bottom = 8.dp)
+                        .size(30.dp)
+                        .zIndex(2f)
+                        .clip(CircleShape)
+                        .focusProperties { canFocus = false }
+                        .clickable { onToggleManualBlackout() }
+                        .testTag("companion_manual_blackout_button")
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.DarkMode,
+                            contentDescription = "OLED Blackout",
+                            tint = InfinityColors.TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
                 }
+            }
+
+        }
+
+        // 3. Dedicated Reserved Bottom Dock ONLY when Dual-Screen + Dock Enabled + Always On (hidden while App Drawer is open)
+        if (dockAlwaysOnReserved) {
+            renderBottomDock(Modifier.fillMaxWidth())
+        }
+        }
+
+        // 4. Full-screen Bottom App Drawer (covers 100% of Display 1 including top hardware telemetry strip)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = isBottomDrawerVisible,
+            enter = ConsoleMotion.sheetSlideEnterTransition(),
+            exit = ConsoleMotion.sheetSlideExitTransition(),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(4f)
+        ) {
+            AppDrawerSheetContent(
+                uiState = uiState,
+                gridColumns = 4,
+                onSearchQueryChange = onAppDrawerSearchChange,
+                onSelectPackage = onSelectAppDrawerPackage,
+                onLaunchAppSmart = onLaunchAppSmart,
+                onAssignDockSlot = onSetBottomDockSlot,
+                onOpenAppActionMenu = onOpenAppActionMenu,
+                onCloseDrawer = onCloseAppDrawer,
+                onBeginTextEdit = onBeginTextEdit,
+                onEndTextEdit = onEndTextEdit,
+                onTouchInput = onTouchInput,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // 5. Long-press App Quick Action Menu (Top/Bottom screen launch, Dock slot assignment, Favorite)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = currentActionApp != null,
+            enter = ConsoleMotion.backdropEnterTransition(),
+            exit = ConsoleMotion.backdropExitTransition(),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(5f)
+        ) {
+            val app = lastActionApp
+            if (app != null) {
+                AppQuickActionOverlay(
+                    app = app,
+                    dockSlots = uiState.settings.bottomDockPackages,
+                    dockSlotCount = uiState.settings.bottomDockSlotCount,
+                    isDualScreenActive = uiState.isDualScreenActive,
+                    isControllerFocused = coord.isAppDrawerOpen && coord.appDrawerControllerFocused,
+                    focusedIndex = coord.appDrawerActionMenuFocusIndex,
+                    contextSlotIndex = coord.appDrawerActionMenuSlotIndex,
+                    onExecuteAction = onExecuteAppQuickAction,
+                    onSetDockSlot = onSetBottomDockSlot,
+                    onDismiss = onCloseAppActionMenu
+                )
             }
         }
 
-        // 3. Dedicated Reserved Bottom Dock ONLY when Dual-Screen + Dock Enabled + Always On (zero overlap!)
-        if (dockAlwaysOnReserved) {
-            renderBottomDock(Modifier.fillMaxWidth())
+        // 6. Full-screen pure #000000 manual OLED Blackout curtain — single tap anywhere to wake
+        if (isManualBlackout) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(10f)
+                    .background(InfinityColors.OledBlack)
+                    .focusProperties { canFocus = false }
+                    .pointerInput(Unit) {
+                        detectTapGestures(onTap = { onWakeManualBlackout() })
+                    }
+                    .testTag("companion_manual_blackout_curtain")
+            )
         }
     }
 }
@@ -541,14 +597,16 @@ fun SecondaryCompanionHost(
 @Composable
 private fun SecondaryPageCompanionContent(
     uiState: InfinityUiState,
+    resolvedEmulator: ResolvedEmulator?,
     onOpenConsole: (String) -> Unit,
+    onSelectGame: (Long) -> Unit,
     onLaunchGame: (GameEntity) -> Unit,
     onToggleFavorite: (Long) -> Unit,
     onOpenDetails: (Long) -> Unit,
     onLaunchAndroidApp: (AndroidAppInfo) -> Unit,
-    onSetOverviewShowStats: (Boolean) -> Unit,
-    onOpenLibraryStatsModal: () -> Unit,
-    onResumeLastGame: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onSetOverviewShowStats: (Boolean) -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenLibraryStatsModal: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onResumeLastGame: () -> Unit,
     onOpenMatchedRaSet: (Int) -> Unit,
     onRequestParentUnlockPin: () -> Unit,
     onSpinKidMysteryGame: () -> Unit,
@@ -623,6 +681,9 @@ private fun SecondaryPageCompanionContent(
                                 CompanionLocalGameShowcase(
                                     game = game,
                                     uiState = uiState,
+                                    resolvedEmulator = resolvedEmulator,
+                                    onLaunchGame = onLaunchGame,
+                                    onOpenDetails = onOpenDetails,
                                     onOpenMatchedRaSet = onOpenMatchedRaSet,
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -630,6 +691,8 @@ private fun SecondaryPageCompanionContent(
                                 CompanionConsoleOverview(
                                     uiState = uiState,
                                     onOpenConsole = onOpenConsole,
+                                    onSelectGame = onSelectGame,
+                                    onLaunchGame = onLaunchGame,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             }
@@ -637,6 +700,8 @@ private fun SecondaryPageCompanionContent(
                         else -> CompanionConsoleOverview(
                             uiState = uiState,
                             onOpenConsole = onOpenConsole,
+                            onSelectGame = onSelectGame,
+                            onLaunchGame = onLaunchGame,
                             modifier = Modifier.fillMaxSize()
                         )
                     }
@@ -1114,28 +1179,23 @@ private fun CompanionPageDrawerPreviewCard(
     modifier: Modifier = Modifier
 ) {
     val activeAccent = LocalAccentColor.current
-    val normalizedIndex = focusIndex.coerceIn(0, LEFT_DRAWER_ALL_APPS_INDEX)
-    val backdropAccent = when (FrontendSection.entries.getOrNull(normalizedIndex)) {
-        FrontendSection.LOCAL_LIBRARY -> activeAccent
-        FrontendSection.ROMM_SERVER -> InfinityColors.RommPrimary
-        FrontendSection.RETRO_ACHIEVEMENTS -> InfinityColors.RaGoldPrimary
-        FrontendSection.DOWNLOADS -> InfinityColors.DownloadsPrimary
-        FrontendSection.SETTINGS -> InfinityColors.SettingsPrimary
-        null -> activeAccent
+    val normalizedIndex = focusIndex.coerceIn(-1, LEFT_DRAWER_SHORTCUT_MAP_INDEX)
+    val backdropAccent = when {
+        normalizedIndex == -1 -> activeAccent
+        else -> when (FrontendSection.entries.getOrNull(normalizedIndex)) {
+            FrontendSection.LOCAL_LIBRARY -> activeAccent
+            FrontendSection.ROMM_SERVER -> InfinityColors.RommPrimary
+            FrontendSection.RETRO_ACHIEVEMENTS -> InfinityColors.RaGoldPrimary
+            FrontendSection.DOWNLOADS -> InfinityColors.DownloadsPrimary
+            FrontendSection.SETTINGS -> InfinityColors.SettingsPrimary
+            null -> InfinityColors.SteamSteel
+        }
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(
-                        backdropAccent.copy(alpha = 0.22f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.94f),
-                        InfinityColors.ObsidianBase
-                    )
-                )
-            )
+            .background(InfinityColors.ObsidianBase)
             .padding(horizontal = 18.dp, vertical = 16.dp)
             .focusProperties { canFocus = false }
             .testTag("companion_page_drawer_preview"),
@@ -1146,53 +1206,61 @@ private fun CompanionPageDrawerPreviewCard(
             transitionSpec = { ConsoleMotion.crossfadeTransition() },
             label = "companionDrawerPreviewCard"
         ) { targetIdx ->
-            val section = FrontendSection.entries.getOrNull(targetIdx)
-            val itemAccent = when (section) {
-                FrontendSection.LOCAL_LIBRARY -> activeAccent
-                FrontendSection.ROMM_SERVER -> InfinityColors.RommPrimary
-                FrontendSection.RETRO_ACHIEVEMENTS -> InfinityColors.RaGoldPrimary
-                FrontendSection.DOWNLOADS -> InfinityColors.DownloadsPrimary
-                FrontendSection.SETTINGS -> InfinityColors.SettingsPrimary
-                null -> activeAccent
+            val isContinuePlaying = targetIdx == -1
+            val section = if (targetIdx >= 0) FrontendSection.entries.getOrNull(targetIdx) else null
+            val isControlsMap = targetIdx == LEFT_DRAWER_SHORTCUT_MAP_INDEX
+            val itemAccent = backdropAccent
+            val itemIcon = when {
+                isContinuePlaying -> Icons.Rounded.PlayArrow
+                section == FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
+                section == FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
+                section == FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
+                section == FrontendSection.DOWNLOADS -> Icons.Rounded.Download
+                section == FrontendSection.SETTINGS -> Icons.Rounded.Settings
+                isControlsMap -> Icons.Rounded.Gamepad
+                else -> Icons.Rounded.Apps
             }
-            val itemIcon = when (section) {
-                FrontendSection.LOCAL_LIBRARY -> Icons.Rounded.SportsEsports
-                FrontendSection.ROMM_SERVER -> Icons.Rounded.CloudDownload
-                FrontendSection.RETRO_ACHIEVEMENTS -> Icons.Rounded.EmojiEvents
-                FrontendSection.DOWNLOADS -> Icons.Rounded.Download
-                FrontendSection.SETTINGS -> Icons.Rounded.Settings
-                null -> Icons.Rounded.Apps
+            val itemTitle = when {
+                isContinuePlaying -> uiState.continuePlayingGame?.title ?: "Continue Playing"
+                section != null -> section.label
+                isControlsMap -> "Controls Map"
+                else -> "All Apps"
             }
-            val itemTitle = section?.label ?: "All Apps"
-            val itemTagline = when (section) {
-                FrontendSection.LOCAL_LIBRARY -> "Consoles, full-bleed cover art & local saves"
-                FrontendSection.ROMM_SERVER -> "Stream metadata and download ROMs from your home server"
-                FrontendSection.RETRO_ACHIEVEMENTS -> "Live trophy rank, hardcore mastery & game sets"
-                FrontendSection.DOWNLOADS -> "Active transfers, live speed chart & artwork scraping"
-                FrontendSection.SETTINGS -> "Display modes, emulators, themes, controls & system"
-                null -> "Open installed Android apps & games on this bottom touch display"
+            val itemTagline = when {
+                isContinuePlaying -> "Jump right back into your most recently played title."
+                section == FrontendSection.LOCAL_LIBRARY -> "Consoles, frameless cover walls & local saves"
+                section == FrontendSection.ROMM_SERVER -> "Stream metadata and download ROMs from your home server"
+                section == FrontendSection.RETRO_ACHIEVEMENTS -> "Live trophy rank, hardcore mastery & game sets"
+                section == FrontendSection.DOWNLOADS -> "Active transfers, live speed chart & artwork scraping"
+                section == FrontendSection.SETTINGS -> "Library, Emulators, Display, Controls & Audio, Services, Child Mode & System"
+                isControlsMap -> "Full AYN Thor button diagram & contextual page shortcuts"
+                else -> "Open installed Android apps & games on this bottom touch display"
             }
-            val itemStat = when (section) {
-                FrontendSection.LOCAL_LIBRARY -> "${uiState.allGamesCount} Games • ${uiState.platforms.count { it.gameCount > 0 }} Consoles"
-                FrontendSection.ROMM_SERVER -> if (uiState.rommState.isConnected) {
+            val itemStat = when {
+                isContinuePlaying -> uiState.continuePlayingGame?.let { g ->
+                    if (g.playtimeSeconds > 0L) "Played ${formatPlaytime(g.playtimeSeconds)}" else "Ready to launch"
+                } ?: "Ready to launch"
+                section == FrontendSection.LOCAL_LIBRARY -> "${uiState.allGamesCount} Games • ${uiState.platforms.count { it.gameCount > 0 }} Consoles"
+                section == FrontendSection.ROMM_SERVER -> if (uiState.rommState.isConnected) {
                     "Connected • ${uiState.rommState.platforms.sumOf { it.romCount }} Cloud ROMs"
                 } else {
                     "Sign in to connect your RomM server"
                 }
-                FrontendSection.RETRO_ACHIEVEMENTS -> if (uiState.raState.isLoggedIn) {
+                section == FrontendSection.RETRO_ACHIEVEMENTS -> if (uiState.raState.isLoggedIn) {
                     "${uiState.raState.profile?.totalPoints ?: 0} pts • ${uiState.raState.masteredCount} Mastered"
                 } else {
                     "Sign in to track classic game trophies"
                 }
-                FrontendSection.DOWNLOADS -> {
+                section == FrontendSection.DOWNLOADS -> {
                     val activeCount = uiState.downloads.count {
                         it.statusEnum == com.infinityfe.app.downloads.DownloadStatus.DOWNLOADING ||
                             it.statusEnum == com.infinityfe.app.downloads.DownloadStatus.QUEUED
                     }
                     if (activeCount > 0) "$activeCount Active in Queue" else "Queue Clear • Ready"
                 }
-                FrontendSection.SETTINGS -> "6 Organized Categories"
-                null -> "${uiState.androidApps.count { !it.isHidden }} Installed Apps"
+                section == FrontendSection.SETTINGS -> "7 Direct Categories"
+                isControlsMap -> "Interactive Hardware Legend"
+                else -> "${uiState.androidApps.count { !it.isHidden }} Installed Apps"
             }
 
             InfinityCard(
@@ -1273,7 +1341,10 @@ private fun CompanionPageDrawerPreviewCard(
 private fun CompanionLocalGameShowcase(
     game: GameEntity,
     uiState: InfinityUiState,
+    resolvedEmulator: ResolvedEmulator?,
     modifier: Modifier = Modifier,
+    onLaunchGame: (GameEntity) -> Unit = {},
+    onOpenDetails: (Long) -> Unit = {},
     onOpenMatchedRaSet: (Int) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
@@ -1281,15 +1352,27 @@ private fun CompanionLocalGameShowcase(
         ?: uiState.selectedPlatform
     val platAccent = platform?.let { DynamicPaletteExtractor.parseColorSafe(it.accentHex, accent) } ?: accent
 
-    val mediaGallery = remember(game.id, game.coverArtPath, game.screenshotPath, game.heroArtPath) {
+    // Clean screenshots/fanart gallery without repeating giant duplicate cover poster
+    val screenshotGallery = remember(game.id, game.screenshotPath, game.heroArtPath) {
         listOfNotNull(
-            game.coverArtPath?.takeIf { it.isNotBlank() }?.let { "Cover" to it },
             game.screenshotPath?.takeIf { it.isNotBlank() }?.let { "Screenshot" to it },
             game.heroArtPath?.takeIf { it.isNotBlank() }?.let { "Fanart" to it }
         )
     }
     var mediaIndex by remember(game.id) { mutableIntStateOf(0) }
-    val activeMedia = mediaGallery.getOrNull(mediaIndex % mediaGallery.size.coerceAtLeast(1))
+    val activeScreenshot = screenshotGallery.getOrNull(mediaIndex % screenshotGallery.size.coerceAtLeast(1))
+
+    val biosReadiness = uiState.biosReadinessByPlatform[game.platformId]
+    val readinessWarning = remember(resolvedEmulator, biosReadiness) {
+        when {
+            resolvedEmulator == null -> "No emulator assigned for this console yet"
+            biosReadiness?.state == BiosReadinessState.MISSING -> {
+                val missingName = biosReadiness.missingGroupLabels.firstOrNull() ?: "Required BIOS"
+                "Missing BIOS: $missingName"
+            }
+            else -> null
+        }
+    }
 
     val context = LocalContext.current
     Box(
@@ -1302,164 +1385,158 @@ private fun CompanionLocalGameShowcase(
         LivingFullBleedArtworkBackdrop(
             artworkPath = bgPath,
             accent = platAccent,
-            darkenAlpha = 0.62f,
+            darkenAlpha = 0.80f,
             modifier = Modifier.fillMaxSize()
         )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val companionMetrics = LocalThorDisplayMetrics.current
+            // 1. Metadata + Optional Wide Screenshot Thumbnail + Touch Play & Details Buttons
             InfinityCard(
                 accent = platAccent,
                 cornerRadius = 14.dp,
                 containerColor = InfinityColors.SmokedGlassTop,
                 containerBottomColor = InfinityColors.SmokedGlassBottom,
                 restingBorderColor = InfinityColors.TopLitGlassEdge,
-                contentPadding = PaddingValues(10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(if (companionMetrics.heightDp < 380) 124.dp else 142.dp)
+                contentPadding = PaddingValues(11.dp),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = InfinityColors.ObsidianElevated,
-                        border = BorderStroke(0.9.dp, InfinityColors.TopLitGlassEdge),
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .aspectRatio(0.75f)
-                            .clip(RoundedCornerShape(12.dp))
-                            .focusProperties { canFocus = false }
-                            .clickable(enabled = mediaGallery.size > 1) {
-                                mediaIndex = (mediaIndex + 1) % mediaGallery.size
-                            }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            AnimatedContent(
-                                targetState = activeMedia,
-                                transitionSpec = { ConsoleMotion.crossfadeTransition() },
-                                modifier = Modifier.fillMaxSize(),
-                                label = "companionArtworkCycle"
-                            ) { media ->
-                                val artRequest = remember(context, media?.second) {
-                                    artworkImageRequest(context, media?.second, 320, 420)
+                        if (activeScreenshot != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = InfinityColors.ObsidianElevated,
+                                border = BorderStroke(0.9.dp, InfinityColors.HairlineBorder),
+                                modifier = Modifier
+                                    .height(78.dp)
+                                    .aspectRatio(1.55f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(enabled = screenshotGallery.size > 1) {
+                                        mediaIndex = (mediaIndex + 1) % screenshotGallery.size
+                                    }
+                            ) {
+                                val shotReq = remember(context, activeScreenshot.second) {
+                                    artworkImageRequest(context, activeScreenshot.second, 360, 240)
                                 }
-                                if (artRequest != null) {
-                                    AsyncImage(
-                                        model = artRequest,
-                                        contentDescription = game.title,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = platform?.shortName ?: game.platformId.uppercase(),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold,
-                                            color = platAccent
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (shotReq != null) {
+                                        AsyncImage(
+                                            model = shotReq,
+                                            contentDescription = "${game.title} ${activeScreenshot.first}",
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier.fillMaxSize()
                                         )
+                                    }
+                                    if (screenshotGallery.size > 1) {
+                                        Surface(
+                                            shape = RoundedCornerShape(5.dp),
+                                            color = Color.Black.copy(alpha = 0.72f),
+                                            modifier = Modifier
+                                                .align(Alignment.BottomEnd)
+                                                .padding(4.dp)
+                                        ) {
+                                            Text(
+                                                text = "${(mediaIndex % screenshotGallery.size) + 1}/${screenshotGallery.size}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                                color = InfinityColors.TextPrimary,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.5.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                            if (mediaGallery.size > 1 && activeMedia != null) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = Color.Black.copy(alpha = 0.72f),
-                                    modifier = Modifier
-                                        .align(Alignment.BottomCenter)
-                                        .padding(4.dp)
-                                ) {
-                                    Text(
-                                        text = "${activeMedia.first} ${(mediaIndex % mediaGallery.size) + 1}/${mediaGallery.size}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = InfinityColors.TextPrimary,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                CompanionBadge(
+                                    text = platform?.shortName ?: game.platformId.uppercase(),
+                                    color = InfinityColors.SteamSteel,
+                                    filled = false
+                                )
+                                game.region?.takeIf { it.isNotBlank() }?.let { region ->
+                                    CompanionBadge(text = region, color = InfinityColors.TextSecondary)
+                                }
+                                if (game.isFavorite) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Favorite,
+                                        contentDescription = "Favorite",
+                                        tint = InfinityColors.Danger,
+                                        modifier = Modifier.size(14.dp)
                                     )
                                 }
+                            }
+
+                            Text(
+                                text = game.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = InfinityColors.TextPrimary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+
+                            val coreInfo = listOfNotNull(
+                                game.developer?.takeIf { it.isNotBlank() },
+                                game.releaseDate?.takeIf { it.isNotBlank() },
+                                game.genre?.takeIf { it.isNotBlank() }
+                            ).joinToString(" • ")
+                            if (coreInfo.isNotBlank()) {
+                                Text(
+                                    text = coreInfo,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InfinityColors.TextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+                    // Touch Play & Details actions + Playtime & RetroAchievements pills
+                    val matchedRa = uiState.matchedRaByGameId[game.id]
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            CompanionBadge(
-                                text = platform?.shortName ?: game.platformId.uppercase(),
-                                color = platAccent,
-                                filled = true
+                            ConsoleOsActionButton(
+                                label = "Play",
+                                leadingIcon = Icons.Rounded.PlayArrow,
+                                accent = platAccent,
+                                primary = true,
+                                compact = true,
+                                onClick = { onLaunchGame(game) }
                             )
-                            game.region?.takeIf { it.isNotBlank() }?.let { region ->
-                                CompanionBadge(text = region, color = InfinityColors.TextSecondary)
-                            }
-                            if (game.isFavorite) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Favorite,
-                                    contentDescription = "Favorite",
-                                    tint = InfinityColors.Danger,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-
-                        val logoModel = artworkModel(game.logoPath)
-                        if (logoModel != null) {
-                            AsyncImage(
-                                model = logoModel,
-                                contentDescription = game.title,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .height(40.dp)
-                                    .fillMaxWidth(0.92f)
-                            )
-                        } else {
-                            Text(
-                                text = game.title,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                            ConsoleOsActionButton(
+                                label = "Details",
+                                leadingIcon = Icons.Rounded.Info,
+                                accent = InfinityColors.SteamSteel,
+                                primary = false,
+                                compact = true,
+                                onClick = { onOpenDetails(game.id) }
                             )
                         }
 
-                        val coreInfo = listOfNotNull(
-                            game.developer?.takeIf { it.isNotBlank() },
-                            game.releaseDate?.takeIf { it.isNotBlank() },
-                            game.genre?.takeIf { it.isNotBlank() }
-                        ).joinToString(" • ")
-                        if (coreInfo.isNotBlank()) {
-                            Text(
-                                text = coreInfo,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Play Stats & RetroAchievements pill row (clean info showcase — no Launch button)
-                        val matchedRa = uiState.matchedRaByGameId[game.id]
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
@@ -1467,8 +1544,8 @@ private fun CompanionLocalGameShowcase(
                             if (game.playtimeSeconds > 0L) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = InfinityColors.SmokedGlassTop.copy(alpha = 0.85f),
-                                    border = BorderStroke(0.8.dp, InfinityColors.TopLitGlassEdge)
+                                    color = InfinityColors.ObsidianElevated,
+                                    border = BorderStroke(0.8.dp, InfinityColors.HairlineBorder)
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -1478,7 +1555,7 @@ private fun CompanionLocalGameShowcase(
                                         Icon(
                                             imageVector = Icons.Rounded.Schedule,
                                             contentDescription = null,
-                                            tint = platAccent,
+                                            tint = InfinityColors.TextSecondary,
                                             modifier = Modifier.size(12.dp)
                                         )
                                         Text(
@@ -1493,8 +1570,8 @@ private fun CompanionLocalGameShowcase(
                             if (matchedRa != null && matchedRa.maxPossible > 0) {
                                 Surface(
                                     shape = RoundedCornerShape(999.dp),
-                                    color = InfinityColors.TrophyGold.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.9.dp, InfinityColors.TrophyGold.copy(alpha = 0.55f)),
+                                    color = InfinityColors.TrophyGold.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.9.dp, InfinityColors.TrophyGold.copy(alpha = 0.50f)),
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(999.dp))
                                         .clickable { onOpenMatchedRaSet(matchedRa.gameId) }
@@ -1521,9 +1598,36 @@ private fun CompanionLocalGameShowcase(
                             }
                         }
                     }
+
+                    // Subtle missing Emulator / BIOS warning line
+                    if (readinessWarning != null) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("companion_readiness_warning")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WarningAmber,
+                                contentDescription = null,
+                                tint = InfinityColors.Warning,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = readinessWarning,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = InfinityColors.Warning,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
 
+            // 2. Clean Synopsis & Notes Card
             InfinityCard(
                 accent = platAccent,
                 cornerRadius = 14.dp,
@@ -1540,8 +1644,8 @@ private fun CompanionLocalGameShowcase(
                         .fillMaxSize()
                         .verticalScroll(rememberScrollState())
                         .focusProperties { canFocus = false }
-                        .padding(horizontal = 13.dp, vertical = 11.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                        .padding(horizontal = 13.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     if (!game.synopsis.isNullOrBlank()) {
                         Text(
@@ -1551,17 +1655,17 @@ private fun CompanionLocalGameShowcase(
                         )
                     } else {
                         Text(
-                            text = "No summary saved yet. Open Game Details on the top screen to fetch box art and description.",
+                            text = "No summary saved yet. Open Game Details to fetch box art and description.",
                             style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
                             color = InfinityColors.TextMuted
                         )
                     }
                     if (game.notes.isNotBlank()) {
                         Text(
-                            text = "NOTES",
+                            text = "Notes",
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = platAccent
+                            color = InfinityColors.TextSecondary
                         )
                         Text(
                             text = game.notes,

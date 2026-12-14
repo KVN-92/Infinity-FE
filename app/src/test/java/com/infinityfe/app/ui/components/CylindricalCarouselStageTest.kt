@@ -64,18 +64,18 @@ class CylindricalCarouselStageTest {
         assertEquals(0f, pCenter.extrudedSpinePx, 0.001f)
         assertEquals(0f, pCenter.spineSideSign, 0.001f)
 
-        // Left neighbors (-1, -2, -3) rotate positively (+Y) exposing outer-left 3D box spine (-1f)
+        // Left neighbors (-1, -2, -3) rotate positively (+Y) as clean flat angled covers without faux 3D spines
         for (left in listOf(pNeg1, pNeg2, pNeg3)) {
             assertTrue("Left card (${left.signedOffset}) must use positive rotationY", left.rotationYDeg > 0f)
-            assertEquals(-1f, left.spineSideSign, 0.001f)
-            assertTrue("Left card (${left.signedOffset}) must expose 3D spine", left.extrudedSpinePx > 0f)
+            assertEquals(0f, left.spineSideSign, 0.001f)
+            assertEquals(0f, left.extrudedSpinePx, 0.001f)
         }
 
-        // Right neighbors (+1, +2, +3) rotate negatively (-Y) exposing outer-right 3D box spine (+1f)
+        // Right neighbors (+1, +2, +3) rotate negatively (-Y) as clean flat angled covers without faux 3D spines
         for (right in listOf(pPos1, pPos2, pPos3)) {
             assertTrue("Right card (${right.signedOffset}) must use negative rotationY", right.rotationYDeg < 0f)
-            assertEquals(1f, right.spineSideSign, 0.001f)
-            assertTrue("Right card (${right.signedOffset}) must expose 3D spine", right.extrudedSpinePx > 0f)
+            assertEquals(0f, right.spineSideSign, 0.001f)
+            assertEquals(0f, right.extrudedSpinePx, 0.001f)
         }
 
         // Monotonic horizontal placement across all 7 visible slots fanning edge-to-edge

@@ -85,13 +85,17 @@ internal fun WizardSoundAndControlsStep(
     val view = LocalView.current
     val settings = uiState.settings
     val wiz = uiState.coordinator.setupWizard
-    val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
+    val glyphs = buttonGlyphsFor(
+        generation = LocalButtonGlyphGeneration.current,
+        swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    )
     val isStepEdited = 7 in wiz.editedSteps
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
     val sectionSpacing = UiTokens.wizardSectionSpacing(compact)
 
     val musicEnabled = settings.homeMusicEnabled
-    val musicVolume = settings.musicVolume.coerceIn(0f, 1f)
+    val rawMusicVolume = settings.musicVolume.coerceIn(0f, 1f)
+    val musicVolume = if (musicEnabled) rawMusicVolume else 0f
     val uiSoundVolume = settings.uiSoundVolume.coerceIn(0f, 1f)
     val hapticStrength = if (settings.hapticFeedbackEnabled) {
         settings.hapticVibrationStrength.coerceIn(0f, 1f)
@@ -107,9 +111,7 @@ internal fun WizardSoundAndControlsStep(
             ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
-        if (!musicEnabled && clamped > 0.005f) {
-            viewModel.setHomeMusicEnabled(true)
-        }
+        viewModel.setHomeMusicEnabled(clamped > 0.005f)
         viewModel.setMusicVolume(clamped)
         viewModel.markWizardStepEdited(7)
     }
@@ -145,7 +147,7 @@ internal fun WizardSoundAndControlsStep(
         compact = compact,
         scrollable = false,
         footer = {
-            val (idxNext, focusNext) = scope.register("wiz_audio_continue", row = 5, col = 0) {
+            val (idxNext, focusNext) = scope.register("wiz_audio_continue", row = 4, col = 0) {
                 viewModel.advanceWizardStep()
             }
             val ctaAccent = wizardSmartContinueAccent(
@@ -162,7 +164,7 @@ internal fun WizardSoundAndControlsStep(
                     text = if (isAdjustingSlider) {
                         "Adjusting slider — use ◀/▶ or [${glyphs.bumpers}], press [$glyphConfirm] when done"
                     } else {
-                        "Press [$glyphConfirm] to adjust sliders with ◀/▶, or [${glyphs.bumpers}] to quick-step"
+                        "Press [$glyphConfirm] to adjust sliders with ◀/▶ (0% = Off), or [${glyphs.bumpers}] to step"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                     color = if (isAdjustingSlider) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextSecondary,
@@ -205,52 +207,21 @@ internal fun WizardSoundAndControlsStep(
                 .testTag("wizard_sound_controls_step"),
             horizontalArrangement = Arrangement.spacedBy(rowSpacing)
         ) {
-            // LEFT COLUMN: Background Music On/Off + 3 Interactive 0–100% Sliders (col = 0)
+            // LEFT COLUMN: 3 Interactive 0–100% Sliders where 0% is Off (col = 0)
             Column(
                 modifier = Modifier
-                    .weight(1.12f)
+                    .weight(1.10f)
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(sectionSpacing)
             ) {
-                val (idxMusicToggle, focusMusicToggle) = scope.register("wiz_music_toggle", row = 0, col = 0) {
-                    viewModel.setHomeMusicEnabled(!musicEnabled)
-                    viewModel.markWizardStepEdited(7)
-                }
-                WizardCompactToggleCard(
-                    focusKey = "wiz_step7_music_toggle",
-                    title = "Background Music",
-                    subtitle = if (musicEnabled) {
-                        "Playing live — ambient console soundtrack while browsing"
-                    } else {
-                        "Off — quiet menus (toggle on to preview live)"
-                    },
-                    icon = Icons.Rounded.MusicNote,
-                    checked = musicEnabled,
-                    isFocused = focusMusicToggle,
-                    isControllerMode = scope.isControllerMode,
-                    accent = InfinityColors.WizardRose,
-                    compact = compact,
-                    onFocused = { scope.onSelectIndex(idxMusicToggle) },
-                    onToggle = {
-                        viewModel.onTouchInput()
-                        scope.onSelectIndex(idxMusicToggle)
-                        viewModel.setHomeMusicEnabled(!musicEnabled)
-                        viewModel.markWizardStepEdited(7)
-                    },
-                    modifier = Modifier
-                        .weight(0.92f)
-                        .fillMaxWidth()
-                        .testTag("wizard_music_enabled_toggle")
-                )
-
                 WizardInteractiveLevelSliderCard(
                     keyPrefix = "wiz_music_vol",
-                    title = "Music Volume",
-                    subtitle = if (musicEnabled) "Live ambient volume" else "Turns on music when raised",
-                    icon = Icons.Rounded.GraphicEq,
+                    title = "Background Music Volume",
+                    subtitle = if (musicVolume > 0.005f) "Ambient menu music (fades after 2m idle)" else "Off (raise above 0% to enable)",
+                    icon = Icons.Rounded.MusicNote,
                     value = musicVolume,
-                    accent = InfinityColors.WizardRose,
-                    row = 1,
+                    accent = InfinityColors.SteamCoolBlue,
+                    row = 0,
                     isAdjusting = isAdjustingSlider,
                     glyphConfirm = glyphConfirm,
                     bumpersGlyph = glyphs.bumpers,
@@ -270,12 +241,12 @@ internal fun WizardSoundAndControlsStep(
 
                 WizardInteractiveLevelSliderCard(
                     keyPrefix = "wiz_ui_sound_vol",
-                    title = "Haptic Audio Volume",
-                    subtitle = "Menu clicks, focus chimes & dead-end thump",
+                    title = "Menu Sound Volume",
+                    subtitle = "SteamOS matte focus ticks & confirm cues (0% = Off)",
                     icon = Icons.AutoMirrored.Rounded.VolumeUp,
                     value = uiSoundVolume,
-                    accent = InfinityColors.NeonCyan,
-                    row = 2,
+                    accent = InfinityColors.SteamCoolBlue,
+                    row = 1,
                     isAdjusting = isAdjustingSlider,
                     glyphConfirm = glyphConfirm,
                     bumpersGlyph = glyphs.bumpers,
@@ -295,12 +266,12 @@ internal fun WizardSoundAndControlsStep(
 
                 WizardInteractiveLevelSliderCard(
                     keyPrefix = "wiz_haptic_level",
-                    title = "Haptic Vibration Level",
-                    subtitle = "Tactile handheld rumble on clicks & boundaries",
+                    title = "Vibration Level",
+                    subtitle = "Tactile handheld rumble on clicks & boundaries (0% = Off)",
                     icon = Icons.Rounded.Vibration,
                     value = hapticStrength,
-                    accent = InfinityColors.CyberPurple,
-                    row = 3,
+                    accent = InfinityColors.SteamCoolBlue,
+                    row = 2,
                     isAdjusting = isAdjustingSlider,
                     glyphConfirm = glyphConfirm,
                     bumpersGlyph = glyphs.bumpers,
@@ -319,20 +290,20 @@ internal fun WizardSoundAndControlsStep(
                 )
             }
 
-            // RIGHT COLUMN: Button Glyph Styles (2×2 Visual Controller Cards, cols = 1..2)
+            // RIGHT COLUMN: 4 Button Glyph Styles (AYN, Xbox, PlayStation, Switch)
             InfinityCard(
-                isHighlighted = true,
-                accent = InfinityColors.NeonCyan,
+                isHighlighted = false,
+                accent = InfinityColors.SteamCoolBlue,
                 cornerRadius = 16.dp,
-                containerColor = InfinityColors.semanticGlassTop(InfinityColors.NeonCyan, 0.12f),
-                containerBottomColor = InfinityColors.semanticGlassBottom(InfinityColors.WizardRose, strength = 0.08f),
-                restingBorderColor = InfinityColors.NeonCyan.copy(alpha = 0.36f),
+                containerColor = InfinityColors.GlassSurfaceTop,
+                containerBottomColor = InfinityColors.GlassSurfaceBottom,
+                restingBorderColor = InfinityColors.HairlineBorder,
                 contentPadding = PaddingValues(
                     horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
                     vertical = if (compact) 8.dp else 10.dp
                 ),
                 modifier = Modifier
-                    .weight(0.88f)
+                    .weight(0.90f)
                     .fillMaxHeight()
             ) {
                 Column(
@@ -350,7 +321,7 @@ internal fun WizardSoundAndControlsStep(
                         ) {
                             InfinityIconBadge(
                                 icon = Icons.Rounded.SportsEsports,
-                                accent = InfinityColors.NeonCyan,
+                                accent = InfinityColors.SteamCoolBlue,
                                 isFocused = true,
                                 size = if (compact) 26.dp else 30.dp,
                                 iconSize = if (compact) 14.dp else 16.dp
@@ -375,96 +346,27 @@ internal fun WizardSoundAndControlsStep(
                             }
                         }
                         InfinityPillBadge(
-                            text = glyphStyleDisplayName(selectedGlyphStyle).uppercase(),
-                            accent = InfinityColors.NeonCyan,
+                            text = glyphStyleDisplayName(selectedGlyphStyle),
+                            accent = InfinityColors.SteamCoolBlue,
                             filled = true,
                             compact = true
                         )
                     }
 
-                    // 2×2 Grid of Visual Controller Cards
                     Row(
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(rowSpacing)
                     ) {
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.XBOX,
-                            title = "Xbox",
-                            subtitle = "ABXY Color Jewels",
-                            accent = Color(0xFF22C55E),
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.XBOX,
-                            row = 0,
-                            col = 1,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.XBOX)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_xbox")
-                        )
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.PLAYSTATION,
-                            title = "PlayStation",
-                            subtitle = "Cross • Circle • Square",
-                            accent = Color(0xFF60A5FA),
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.PLAYSTATION,
-                            row = 0,
-                            col = 2,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.PLAYSTATION)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_playstation")
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(rowSpacing)
-                    ) {
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.NINTENDO,
-                            title = "Nintendo",
-                            subtitle = "BAYX Switch / SNES",
-                            accent = Color(0xFFEF4444),
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.NINTENDO,
-                            row = 3,
-                            col = 1,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.NINTENDO)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_nintendo")
-                        )
                         WizardGlyphStyleVisualCard(
                             style = ButtonGlyphStyle.GENERIC,
-                            title = "Generic",
-                            subtitle = "Clean Monochrome Caps",
-                            accent = InfinityColors.BrushedSilverMid,
+                            title = "AYN",
+                            subtitle = "AYN Matte Caps",
+                            accent = Color.White,
                             isSelected = selectedGlyphStyle == ButtonGlyphStyle.GENERIC,
-                            row = 3,
-                            col = 2,
+                            row = 0,
+                            col = 1,
                             scope = scope,
                             compact = compact,
                             onTouchInput = viewModel::onTouchInput,
@@ -477,6 +379,74 @@ internal fun WizardSoundAndControlsStep(
                                 .fillMaxHeight()
                                 .testTag("wizard_glyph_generic")
                         )
+                        WizardGlyphStyleVisualCard(
+                            style = ButtonGlyphStyle.XBOX,
+                            title = "Xbox",
+                            subtitle = "ABXY Color Jewels",
+                            accent = Color(0xFF22C55E),
+                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.XBOX,
+                            row = 0,
+                            col = 2,
+                            scope = scope,
+                            compact = compact,
+                            onTouchInput = viewModel::onTouchInput,
+                            onSelect = {
+                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.XBOX)
+                                viewModel.markWizardStepEdited(7)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("wizard_glyph_xbox")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(rowSpacing)
+                    ) {
+                        WizardGlyphStyleVisualCard(
+                            style = ButtonGlyphStyle.PLAYSTATION,
+                            title = "PlayStation",
+                            subtitle = "Cross • Circle • Square",
+                            accent = Color(0xFF60A5FA),
+                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.PLAYSTATION,
+                            row = 2,
+                            col = 1,
+                            scope = scope,
+                            compact = compact,
+                            onTouchInput = viewModel::onTouchInput,
+                            onSelect = {
+                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.PLAYSTATION)
+                                viewModel.markWizardStepEdited(7)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("wizard_glyph_playstation")
+                        )
+                        WizardGlyphStyleVisualCard(
+                            style = ButtonGlyphStyle.NINTENDO,
+                            title = "Switch",
+                            subtitle = "BAYX Switch Layout",
+                            accent = Color(0xFFEF4444),
+                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.NINTENDO,
+                            row = 2,
+                            col = 2,
+                            scope = scope,
+                            compact = compact,
+                            onTouchInput = viewModel::onTouchInput,
+                            onSelect = {
+                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.NINTENDO)
+                                viewModel.markWizardStepEdited(7)
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .testTag("wizard_glyph_nintendo")
+                        )
                     }
                 }
             }
@@ -485,10 +455,10 @@ internal fun WizardSoundAndControlsStep(
 }
 
 internal fun glyphStyleDisplayName(style: ButtonGlyphStyle): String = when (style) {
+    ButtonGlyphStyle.GENERIC -> "AYN"
     ButtonGlyphStyle.XBOX -> "Xbox"
     ButtonGlyphStyle.PLAYSTATION -> "PlayStation"
-    ButtonGlyphStyle.NINTENDO -> "Nintendo"
-    ButtonGlyphStyle.GENERIC -> "Generic"
+    ButtonGlyphStyle.NINTENDO -> "Switch"
 }
 
 @Composable
@@ -736,11 +706,12 @@ private fun WizardGlyphStyleVisualCard(
     modifier: Modifier = Modifier
 ) {
     val generation = ButtonGlyphGeneration.defaultFor(style)
-    val styleGlyphs = buttonGlyphsFor(generation)
+    val swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    val styleGlyphs = buttonGlyphsFor(generation, swapConfirmBack = swapConfirmBack)
     val (idx, focused) = scope.register("wiz_glyph_${style.name}", row = row, col = col) {
         onSelect()
     }
-    val capSize = if (compact) 20.dp else 24.dp
+    val capSize = if (compact) 25.dp else 30.dp
 
     ConsoleFocusItem(
         focusKey = "wiz_glyph_card_${style.name}",

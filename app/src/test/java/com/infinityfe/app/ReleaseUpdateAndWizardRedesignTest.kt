@@ -325,7 +325,7 @@ class ReleaseUpdateAndWizardRedesignTest {
     @Test
     fun settingsTwoColumnQuickStepAndAsymmetricVerticalIsolationWork() {
         val coordinator = DualScreenCoordinator()
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLLER_MAPPING)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
         coordinator.setSettingsDetailItemCount(6)
         coordinator.setSettingsGridPositions(
             mapOf(

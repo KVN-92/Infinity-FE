@@ -14,7 +14,7 @@ import com.infinityfe.app.display.LocalLibraryViewMode
 import com.infinityfe.app.display.ModalGamepadCommand
 import com.infinityfe.app.display.ParentalPinPurpose
 import com.infinityfe.app.display.PreLaunchPromptState
-import com.infinityfe.app.display.RouletteScope
+import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.parseCustomFolderId
 import com.infinityfe.app.downloads.DownloadStatus
@@ -138,17 +138,11 @@ internal fun InfinityViewModel.openSearchFromControllerImpl(): Boolean {
             } else false
         }
         FrontendSection.SETTINGS -> {
-            when (coord.selectedSettingsSubcategory) {
-                SettingsSubcategory.MANAGE_ALL_EMULATORS -> {
+            val activeSub = coord.selectedSettingsSubcategory
+                ?: (coord.selectedSettingsCategory ?: coord.focusedSettingsCategory).primarySubcategory
+            when (activeSub) {
+                SettingsSubcategory.EMULATORS_TAB -> {
                     coordinator.beginTextEdit("settings_manage_emulators_search")
-                    true
-                }
-                SettingsSubcategory.PLATFORM_FOLDERS -> {
-                    coordinator.beginTextEdit("settings_plat_folder_search")
-                    true
-                }
-                SettingsSubcategory.ANDROID_GAMES_AND_FOLDERS -> {
-                    coordinator.beginTextEdit("settings_android_app_search")
                     true
                 }
                 SettingsSubcategory.ABOUT_OVERVIEW -> {
@@ -217,66 +211,15 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         return true
     }
 
-    // 1b. Surprise Me Roulette Modal (intercepts [Y] for Details before global search)
-    state.coordinator.rouletteModalState?.let { roulette ->
-        val scopes = RouletteScope.entries
-        return when (action) {
-            GamepadAction.CONFIRM -> {
-                val targetId = roulette.pickedGameId
-                closeSurpriseMeRoulette()
-                if (targetId != null) {
-                    launchLocalGameById(targetId)
-                }
-                true
-            }
-            GamepadAction.FAVORITE -> {
-                spinSurpriseMeRoulette()
-                true
-            }
-            GamepadAction.SEARCH -> {
-                val targetId = roulette.pickedGameId
-                if (!state.settings.isChildModeActive && targetId != null) {
-                    closeSurpriseMeRoulette()
-                    openDetails(targetId)
-                } else {
-                    spinSurpriseMeRoulette()
-                }
-                true
-            }
-            GamepadAction.LEFT, GamepadAction.PREV_PLATFORM -> {
-                val cur = scopes.indexOf(roulette.scope).coerceAtLeast(0)
-                val step = stepClampedIndex(cur, scopes.size, -1)
-                if (step.didMove) {
-                    spinSurpriseMeRoulette(scopes[step.nextIndex])
-                } else {
-                    recordBoundaryBump()
-                }
-                true
-            }
-            GamepadAction.RIGHT, GamepadAction.NEXT_PLATFORM -> {
-                val cur = scopes.indexOf(roulette.scope).coerceAtLeast(0)
-                val step = stepClampedIndex(cur, scopes.size, 1)
-                if (step.didMove) {
-                    spinSurpriseMeRoulette(scopes[step.nextIndex])
-                } else {
-                    recordBoundaryBump()
-                }
-                true
-            }
-            GamepadAction.BACK -> {
-                closeSurpriseMeRoulette()
-                true
-            }
-            else -> false
-        }
-    }
-
     // 1c. Pre-Launch Smart Prompt (Low Battery, Multi-Disc Picker, Standalone ZIP Extract)
     state.coordinator.preLaunchPrompt?.let { prompt ->
+        if (state.coordinator.standaloneZipExtractProgressPercent != null) {
+            return true
+        }
         val optionCount = when (prompt) {
             is PreLaunchPromptState.LowBatteryWarning -> 2
             is PreLaunchPromptState.StandaloneZipExtract -> 2
-            is PreLaunchPromptState.MultiDiscPicker -> prompt.discs.size + 1
+            is PreLaunchPromptState.MultiDiscPicker -> prompt.discs.size
         }
         return when (action) {
             GamepadAction.UP, GamepadAction.LEFT -> {
@@ -296,16 +239,6 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
                 true
             }
             else -> false
-        }
-    }
-
-    // 1d. Launch Command Intent Inspector Modal
-    if (state.coordinator.launchCommandInspection != null) {
-        return if (action == GamepadAction.BACK || action == GamepadAction.CONFIRM) {
-            closeLaunchCommandInspector()
-            true
-        } else {
-            false
         }
     }
 
@@ -446,7 +379,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 5. Page Options Menu overlay
+    // 5. Page Options Menu overlay (Select or B closes)
     state.coordinator.activePageOptionsMenu?.let { menuKind ->
         val options = buildPageOptions(state, menuKind)
         val safeCount = options.size.coerceAtLeast(1)
@@ -464,7 +397,8 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
                 options.getOrNull(idx)?.let { executePageOption(menuKind, it.id) }
                 true
             }
-            GamepadAction.BACK -> {
+            GamepadAction.BACK,
+            GamepadAction.TOGGLE_APP_DRAWER -> {
                 coordinator.closePageOptionsMenu()
                 true
             }
@@ -475,8 +409,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
     // 6. Game Detail modal
     val detailGame = state.detailGame
     if (detailGame != null) {
-        // Fixed focus slots: 0 = Launch Game, 1 = Emulator Override (opens grouped picker),
-        // 2 = Verify ROM, 3 = Notes field, 4 = Scrape Title field
+        // Fixed focus slots: 0 = Launch Game, 1 = Emulator Override, 2 = Add to Collections, 3 = Notes field, 4 = Scrape Title field
         val focusItemCount = 5
         val idx = state.coordinator.detailModalFocusIndex.coerceIn(0, focusItemCount - 1)
         return when (action) {
@@ -492,7 +425,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
                 when (idx) {
                     0 -> launchGame(detailGame)
                     1 -> openEmulatorPickerForGame(detailGame.id)
-                    2 -> verifyDetailGameRom()
+                    2 -> openQuickCollectionPicker(detailGame.id)
                     3 -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
                     4 -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
                 }
@@ -514,23 +447,59 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // 6. Left Slide-Out Page Menu & App Drawer controller navigation
+    // 6b. Left Slide-Out Page Menu & App Drawer controller navigation
     if (state.coordinator.isPageDrawerOpen) {
+        val minDrawerIdx = if (state.continuePlayingGame != null) -1 else 0
         return when (action) {
             GamepadAction.UP -> {
-                if (coordinator.movePageDrawerFocus(-1, com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS) == ClampedStepOutcome.AT_BOUNDARY) {
+                if (coordinator.movePageDrawerFocus(
+                        delta = -1,
+                        itemCount = com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS,
+                        minIndex = minDrawerIdx
+                    ) == ClampedStepOutcome.AT_BOUNDARY
+                ) {
                     recordBoundaryBump()
                 }
                 true
             }
             GamepadAction.DOWN -> {
-                if (coordinator.movePageDrawerFocus(1, com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS) == ClampedStepOutcome.AT_BOUNDARY) {
+                if (coordinator.movePageDrawerFocus(
+                        delta = 1,
+                        itemCount = com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS,
+                        minIndex = minDrawerIdx
+                    ) == ClampedStepOutcome.AT_BOUNDARY
+                ) {
                     recordBoundaryBump()
+                }
+                true
+            }
+            GamepadAction.LEFT -> {
+                if (state.coordinator.pageDrawerFocusIndex == com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX) {
+                    coordinator.setPageDrawerFocusIndex(
+                        com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX,
+                        minIndex = minDrawerIdx
+                    )
+                } else {
+                    recordBoundaryBump()
+                }
+                true
+            }
+            GamepadAction.RIGHT -> {
+                if (state.coordinator.pageDrawerFocusIndex == com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX) {
+                    coordinator.setPageDrawerFocusIndex(
+                        com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX,
+                        minIndex = minDrawerIdx
+                    )
                 }
                 true
             }
             GamepadAction.CONFIRM -> {
                 activatePageDrawerSelection(state.coordinator.pageDrawerFocusIndex)
+                true
+            }
+            GamepadAction.TOGGLE_APP_DRAWER -> {
+                closePageDrawer()
+                coordinator.openPageOptionsMenu(resolveActivePageOptionsMenuKind(state))
                 true
             }
             GamepadAction.BACK,
@@ -542,7 +511,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
         }
     }
 
-    // Select button: unassigned during normal browsing; opens Parent PIN exit while Child Mode is locked
+    // Select button: opens contextual Shortcuts & Actions pop-up on every page (or Parent PIN exit while Child Mode is locked)
     if (action == GamepadAction.TOGGLE_APP_DRAWER) {
         if (state.settings.isChildModeActive) {
             requestParentalPinModal(
@@ -551,7 +520,8 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
             )
             return true
         }
-        return false
+        coordinator.openPageOptionsMenu(resolveActivePageOptionsMenuKind(state))
+        return true
     }
 
     // Start button: slides out the Left Side Page Menu on every page (or closes App Drawer if open)
@@ -946,7 +916,7 @@ private fun InfinityViewModel.handleLocalLibraryGamepad(
     val inCollectionsFolder = coord.openedConsoleId == COLLECTIONS_FOLDER_ID ||
         coord.localLibraryViewMode == LocalLibraryViewMode.COLLECTIONS
     val layoutMode = coord.gameBrowseLayoutMode
-    val gameGridCols = if (state.isDualScreenActive) {
+    val gameGridCols = if (state.isDualSimulatedOrActive) {
         com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
     } else {
         com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
@@ -1176,7 +1146,7 @@ private fun InfinityViewModel.handleRommGamepad(
     val currentRom = romm.selectedRom
     val romIdx = roms.indexOfFirst { it.id == currentRom?.id }.coerceAtLeast(0)
     val layoutMode = state.coordinator.gameBrowseLayoutMode
-    val rommGridCols = if (state.isDualScreenActive) {
+    val rommGridCols = if (state.isDualSimulatedOrActive) {
         com.infinityfe.app.ui.components.LOCKED_GRID_COLUMNS
     } else {
         com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
@@ -1347,9 +1317,7 @@ private fun InfinityViewModel.handleRommGamepad(
         GamepadAction.CONFIRM -> {
             if (currentRom == null) false
             else {
-                val localMatch = state.matchedLocalGameByRomId[currentRom.id]
-                    ?: findMatchingLocalGame(currentRom, state.allGames)
-                if (localMatch != null) launchGame(localMatch) else downloadRommRom(currentRom)
+                openRommGameOptions(currentRom.id)
                 true
             }
         }
@@ -1407,8 +1375,9 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
         }.orEmpty()
         val selectedAch = filtered.firstOrNull { it.id == state.coordinator.selectedRaAchievementId }
             ?: filtered.firstOrNull()
+        val trophyCols = 2
         return when (action) {
-            GamepadAction.UP, GamepadAction.LEFT -> {
+            GamepadAction.LEFT -> {
                 if (filtered.isEmpty()) {
                     recordBoundaryBump()
                     true
@@ -1420,7 +1389,7 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
                     true
                 }
             }
-            GamepadAction.DOWN, GamepadAction.RIGHT -> {
+            GamepadAction.RIGHT -> {
                 if (filtered.isEmpty()) {
                     recordBoundaryBump()
                     true
@@ -1429,6 +1398,37 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
                     val nextIdx = (idx + 1).coerceAtMost(filtered.lastIndex)
                     if (nextIdx == idx) recordBoundaryBump()
                     else coordinator.selectRaAchievement(filtered[nextIdx].id)
+                    true
+                }
+            }
+            GamepadAction.UP -> {
+                if (filtered.isEmpty()) {
+                    recordBoundaryBump()
+                    true
+                } else {
+                    val idx = filtered.indexOfFirst { it.id == selectedAch?.id }.coerceAtLeast(0)
+                    if (idx < trophyCols) {
+                        recordBoundaryBump()
+                    } else {
+                        coordinator.selectRaAchievement(filtered[idx - trophyCols].id)
+                    }
+                    true
+                }
+            }
+            GamepadAction.DOWN -> {
+                if (filtered.isEmpty()) {
+                    recordBoundaryBump()
+                    true
+                } else {
+                    val idx = filtered.indexOfFirst { it.id == selectedAch?.id }.coerceAtLeast(0)
+                    val curRow = idx / trophyCols
+                    val lastRow = filtered.lastIndex / trophyCols
+                    if (curRow >= lastRow) {
+                        recordBoundaryBump()
+                    } else {
+                        val nextIdx = (idx + trophyCols).coerceAtMost(filtered.lastIndex)
+                        coordinator.selectRaAchievement(filtered[nextIdx].id)
+                    }
                     true
                 }
             }
@@ -1573,40 +1573,6 @@ private fun InfinityViewModel.handleRetroAchievementsGamepad(
                         setRaGameFilter(filters[(filters.indexOf(ra.gameFilter) + 1) % filters.size])
                         true
                     }
-                    else -> false
-                }
-            }
-            RaSubTab.PLANNER -> {
-                val plans = ra.plannedAchievements
-                val selectedPlan = plans.firstOrNull { it.achievementId == state.coordinator.selectedPlannedAchievementId }
-                    ?: plans.firstOrNull()
-                val idx = plans.indexOfFirst { it.achievementId == selectedPlan?.achievementId }.coerceAtLeast(0)
-                when (action) {
-                    GamepadAction.UP, GamepadAction.LEFT -> if (plans.isNotEmpty()) {
-                        val nextIdx = (idx - 1).coerceAtLeast(0)
-                        if (nextIdx == idx) recordBoundaryBump()
-                        else coordinator.selectPlannedAchievement(plans[nextIdx].achievementId)
-                        true
-                    } else {
-                        recordBoundaryBump(); true
-                    }
-                    GamepadAction.DOWN, GamepadAction.RIGHT -> if (plans.isNotEmpty()) {
-                        val nextIdx = (idx + 1).coerceAtMost(plans.lastIndex)
-                        if (nextIdx == idx) recordBoundaryBump()
-                        else coordinator.selectPlannedAchievement(plans[nextIdx].achievementId)
-                        true
-                    } else {
-                        recordBoundaryBump(); true
-                    }
-                    GamepadAction.CONFIRM -> selectedPlan?.let {
-                        coordinator.selectRaAchievement(it.achievementId)
-                        selectRaGame(it.gameId)
-                        true
-                    } ?: false
-                    GamepadAction.FAVORITE -> selectedPlan?.let {
-                        removePlannedAchievement(it.achievementId)
-                        true
-                    } ?: false
                     else -> false
                 }
             }
@@ -1795,18 +1761,64 @@ private fun InfinityViewModel.handleDownloadsGamepad(
         }
     }
 
+    val isDualColumnAll = coord.selectedDownloadTab == DownloadsFilterTab.ALL
     return when (action) {
         GamepadAction.UP -> {
-            if (totalRows == 0 || curRowIdx <= 0) {
+            if (totalRows == 0) {
+                coordinator.setDownloadsActionFocusIndex(0)
+            } else if (isDualColumnAll) {
+                if (selectedDl != null) {
+                    val dIdx = downloads.indexOfFirst { it.entity.id == selectedDl.entity.id }.coerceAtLeast(0)
+                    if (dIdx <= 0) coordinator.setDownloadsActionFocusIndex(0)
+                    else selectDownloadItem(downloads[dIdx - 1].entity.id)
+                } else if (selectedScrape != null) {
+                    val sIdx = scrapeItems.indexOfFirst { it.gameId == selectedScrape.gameId }.coerceAtLeast(0)
+                    if (sIdx <= 0) coordinator.setDownloadsActionFocusIndex(0)
+                    else selectScrapeItem(scrapeItems[sIdx - 1].gameId)
+                } else {
+                    coordinator.setDownloadsActionFocusIndex(0)
+                }
+            } else if (curRowIdx <= 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
             } else {
                 selectRowByIndex(curRowIdx - 1)
             }
             true
         }
+        GamepadAction.DOWN -> {
+            if (totalRows == 0) {
+                coordinator.setDownloadsActionFocusIndex(0)
+            } else if (isDualColumnAll) {
+                if (selectedDl != null) {
+                    val dIdx = downloads.indexOfFirst { it.entity.id == selectedDl.entity.id }.coerceAtLeast(0)
+                    val next = (dIdx + 1).coerceAtMost(downloads.lastIndex)
+                    if (next == dIdx) recordBoundaryBump()
+                    else selectDownloadItem(downloads[next].entity.id)
+                } else if (selectedScrape != null) {
+                    val sIdx = scrapeItems.indexOfFirst { it.gameId == selectedScrape.gameId }.coerceAtLeast(0)
+                    val next = (sIdx + 1).coerceAtMost(scrapeItems.lastIndex)
+                    if (next == sIdx) recordBoundaryBump()
+                    else selectScrapeItem(scrapeItems[next].gameId)
+                } else {
+                    recordBoundaryBump()
+                }
+            } else {
+                val nextRow = (curRowIdx + 1).coerceAtMost(totalRows - 1)
+                if (nextRow == curRowIdx) recordBoundaryBump()
+                else selectRowByIndex(nextRow)
+            }
+            true
+        }
         GamepadAction.LEFT -> {
             if (totalRows == 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
+            } else if (isDualColumnAll) {
+                if (selectedScrape != null && downloads.isNotEmpty()) {
+                    val sIdx = scrapeItems.indexOfFirst { it.gameId == selectedScrape.gameId }.coerceAtLeast(0)
+                    selectDownloadItem(downloads[sIdx.coerceAtMost(downloads.lastIndex)].entity.id)
+                } else {
+                    recordBoundaryBump()
+                }
             } else if (curRowIdx > 0) {
                 selectRowByIndex(curRowIdx - 1)
             } else {
@@ -1814,9 +1826,16 @@ private fun InfinityViewModel.handleDownloadsGamepad(
             }
             true
         }
-        GamepadAction.DOWN, GamepadAction.RIGHT -> {
+        GamepadAction.RIGHT -> {
             if (totalRows == 0) {
                 coordinator.setDownloadsActionFocusIndex(0)
+            } else if (isDualColumnAll) {
+                if (selectedDl != null && scrapeItems.isNotEmpty()) {
+                    val dIdx = downloads.indexOfFirst { it.entity.id == selectedDl.entity.id }.coerceAtLeast(0)
+                    selectScrapeItem(scrapeItems[dIdx.coerceAtMost(scrapeItems.lastIndex)].gameId)
+                } else {
+                    recordBoundaryBump()
+                }
             } else {
                 val nextRow = (curRowIdx + 1).coerceAtMost(totalRows - 1)
                 if (nextRow == curRowIdx) recordBoundaryBump()

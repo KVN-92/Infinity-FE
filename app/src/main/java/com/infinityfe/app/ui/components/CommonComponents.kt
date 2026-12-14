@@ -1021,6 +1021,7 @@ private fun SortModeMicroIcon(
             }
 
             GameSortOrder.RECENTLY_PLAYED,
+            GameSortOrder.RECENTLY_ADDED,
             GameSortOrder.MOST_PLAYED -> {
                 drawArc(
                     color = tint,

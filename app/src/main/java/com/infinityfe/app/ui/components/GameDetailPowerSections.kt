@@ -33,12 +33,10 @@ import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.ChildCare
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.SdStorage
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,7 +71,6 @@ import com.infinityfe.app.retroachievements.RaGameProgressSummary
 import com.infinityfe.app.storage.RomStorageAndArchiveManager
 import com.infinityfe.app.storage.RomStorageTier
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -98,7 +95,6 @@ fun GameDetailPowerSections(
     onAttachReferenceImage: (Uri) -> Unit,
     onRemoveReferenceImage: (String) -> Unit,
     onMoveBetweenRoots: () -> Unit,
-    onGenerateM3u: () -> Unit,
     onDeleteRomAndRecord: () -> Unit,
     onSaveCustomMetadata: (
         title: String,
@@ -107,9 +103,7 @@ fun GameDetailPowerSections(
         releaseDate: String?,
         developer: String?,
         region: String?
-    ) -> Unit,
-    onSaveRetroArchConfigPath: (String?) -> Unit,
-    onOpenLaunchInspector: () -> Unit
+    ) -> Unit
 ) {
     val accent = LocalAccentColor.current
     val context = LocalContext.current
@@ -142,7 +136,7 @@ fun GameDetailPowerSections(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         InfinitySectionHeader(
             title = "Backlog Status",
-            badgeText = currentStatus.displayLabel.uppercase(),
+            badgeText = currentStatus.displayLabel,
             accent = accent
         )
         FlowRow(
@@ -162,7 +156,7 @@ fun GameDetailPowerSections(
         }
     }
 
-    // 2. Matched RetroAchievements Progress & MD5 Verification Badge
+    // 2. Matched RetroAchievements Progress
     if (matchedRaSummary != null || raHashStatus != null) {
         InfinityCard(
             accent = InfinityColors.TrophyGold,
@@ -189,9 +183,9 @@ fun GameDetailPowerSections(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = matchedRaSummary?.title ?: "RetroAchievements Verification",
+                            text = matchedRaSummary?.title ?: "RetroAchievements",
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -208,7 +202,7 @@ fun GameDetailPowerSections(
                             Text(
                                 text = "View Trophies",
                                 style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TrophyGold
                             )
                         }
@@ -235,11 +229,11 @@ fun GameDetailPowerSections(
                     }
                     LinearProgressIndicator(
                         progress = { matchedRaSummary.completionFraction },
-                        color = InfinityColors.TrophyGold,
+                        color = Color.White,
                         trackColor = InfinityColors.TrackGraphite,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(6.dp)
+                            .height(4.dp)
                             .clip(RoundedCornerShape(999.dp))
                     )
                 }
@@ -249,7 +243,7 @@ fun GameDetailPowerSections(
                         is RaRomHashStatus.VerifiedMatch ->
                             "RA MD5 Verified (Set #${raHashStatus.raGameId})" to InfinityColors.EnabledGreen
                         RaRomHashStatus.UnrecognizedDump ->
-                            "MD5 Not Linked on RetroAchievements (Possible Bad Dump / Romhack)" to InfinityColors.Warning
+                            "MD5 Not Linked on RetroAchievements" to InfinityColors.Warning
                         is RaRomHashStatus.CheckUnavailable ->
                             "RA Hash Check: ${raHashStatus.reason}" to InfinityColors.TextMuted
                     }
@@ -266,7 +260,7 @@ fun GameDetailPowerSections(
 
     // 3. Per-Game Target Display Override (Dual-Screen Thor)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        InfinitySectionHeader(title = "Launch Screen Target", accent = accent)
+        InfinitySectionHeader(title = "Launch Screen", accent = accent)
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -288,7 +282,7 @@ fun GameDetailPowerSections(
             InfinitySectionHeader(
                 title = "Child Mode Allowlist",
                 subtitle = "Allow this game per child profile",
-                accent = InfinityColors.WizardCoral
+                accent = accent
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -319,7 +313,7 @@ fun GameDetailPowerSections(
                             Text(
                                 text = if (allowed) "${profile.name} ✓" else profile.name,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = if (allowed) InfinityColors.TextPrimary else InfinityColors.TextSecondary
                             )
                         }
@@ -329,7 +323,7 @@ fun GameDetailPowerSections(
         }
     }
 
-    // 5. Reference Maps, Manuals & Move-Lists + Matched Gameplay Screenshots
+    // 5. Reference Maps, Manuals & Gameplay Screenshots
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -337,7 +331,7 @@ fun GameDetailPowerSections(
             modifier = Modifier.fillMaxWidth()
         ) {
             InfinitySectionHeader(
-                title = "Maps, Guides & Gameplay Shots",
+                title = "Maps, Guides & Screenshots",
                 badgeText = "${referenceImages.size + gameplayScreenshots.size}",
                 accent = accent,
                 modifier = Modifier.weight(1f)
@@ -361,13 +355,13 @@ fun GameDetailPowerSections(
                     Icon(
                         imageVector = Icons.Rounded.AddPhotoAlternate,
                         contentDescription = null,
-                        tint = accent,
+                        tint = InfinityColors.TextSecondary,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = "+ Map / Guide",
+                        text = "+ Map / Image",
                         style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         color = InfinityColors.TextPrimary
                     )
                 }
@@ -376,7 +370,7 @@ fun GameDetailPowerSections(
 
         if (referenceImages.isEmpty() && gameplayScreenshots.isEmpty()) {
             Text(
-                text = "Attach world maps, move lists, or manuals to view zoomable on Bottom Screen while playing.",
+                text = "Attach world maps, move lists, or reference images for the Bottom Companion while playing.",
                 style = MaterialTheme.typography.bodySmall,
                 color = InfinityColors.TextMuted
             )
@@ -388,7 +382,7 @@ fun GameDetailPowerSections(
                             .size(width = 132.dp, height = 84.dp)
                             .clip(RoundedCornerShape(10.dp))
                             .background(InfinityColors.ObsidianContainer)
-                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                            .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
                     ) {
                         val req = remember(imgPath) { artworkImageRequest(context, imgPath, 320, 220) }
                         if (req != null) {
@@ -400,7 +394,7 @@ fun GameDetailPowerSections(
                             )
                         }
                         InfinityPillBadge(
-                            text = "MAP",
+                            text = "Map",
                             accent = accent,
                             compact = true,
                             filled = true,
@@ -447,8 +441,8 @@ fun GameDetailPowerSections(
                             )
                         }
                         InfinityPillBadge(
-                            text = "SHOT",
-                            accent = InfinityColors.EnabledGreen,
+                            text = "Shot",
+                            accent = InfinityColors.TextSecondary,
                             compact = true,
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
@@ -460,34 +454,31 @@ fun GameDetailPowerSections(
         }
     }
 
-    // 6. Dual-Storage Management, Multi-Disc M3U & Delete ROM
+    // 6. Storage & Delete ROM (M3U playlists are now auto-generated silently behind the scenes)
     var confirmDeleteArmed by remember(game.id) { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         InfinitySectionHeader(
-            title = "Storage & Multi-Disc",
+            title = "Storage",
             badgeText = storageTier.badgeLabel,
-            accent = if (storageTier == RomStorageTier.SD_CARD) InfinityColors.TrophyGold else accent
+            accent = accent
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             InfinityPillBadge(
-                text = "${storageTier.badgeLabel} • ${formatBytes(game.fileSizeBytes)}",
+                text = "${storageTier.badgeLabel} · ${formatBytes(game.fileSizeBytes)}",
                 leadingIcon = Icons.Rounded.SdStorage,
                 accent = accent,
                 monospace = true
             )
 
-            if (multiDiscSiblings.size > 1 && !destructiveLocked) {
-                ConsoleOsActionButton(
-                    label = "Generate .M3U (${multiDiscSiblings.size} Discs)",
+            if (multiDiscSiblings.size > 1) {
+                InfinityPillBadge(
+                    text = "${multiDiscSiblings.size} Discs",
                     leadingIcon = Icons.Rounded.Album,
-                    accent = InfinityColors.EnabledGreen,
-                    primary = false,
-                    compact = true,
-                    enabled = !isBusyStorageOperation,
-                    onClick = onGenerateM3u
+                    accent = InfinityColors.TextSecondary,
+                    monospace = true
                 )
             }
 
@@ -527,27 +518,20 @@ fun GameDetailPowerSections(
         }
     }
 
-    // 7. Inline Custom Metadata Editor + RetroArch Config & Launch Command Inspector
+    // 7. Inline Custom Metadata Editor
     var showMetadataEditor by remember(game.id) { mutableStateOf(false) }
-    var showAdvancedConfig by remember(game.id) { mutableStateOf(false) }
-
     var titleDraft by remember(game.id, game.title) { mutableStateOf(game.title) }
     var sortTitleDraft by remember(game.id, game.sortTitle) { mutableStateOf(game.sortTitle) }
     var genreDraft by remember(game.id, game.genre) { mutableStateOf(game.genre.orEmpty()) }
     var yearDraft by remember(game.id, game.releaseDate) { mutableStateOf(game.releaseDate.orEmpty()) }
     var devDraft by remember(game.id, game.developer) { mutableStateOf(game.developer.orEmpty()) }
     var regionDraft by remember(game.id, game.region) { mutableStateOf(game.region.orEmpty()) }
-    var raCfgDraft by remember(game.id, game.retroArchConfigPath) {
-        mutableStateOf(game.retroArchConfigPath.orEmpty())
-    }
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-    ) {
-        if (!destructiveLocked) {
+    if (!destructiveLocked) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             ConsoleOsActionButton(
                 label = if (showMetadataEditor) "Hide Metadata Editor" else "Edit Metadata",
                 leadingIcon = Icons.Rounded.Edit,
@@ -557,25 +541,7 @@ fun GameDetailPowerSections(
                 onClick = { showMetadataEditor = !showMetadataEditor },
                 modifier = Modifier.testTag("detail_toggle_metadata_editor")
             )
-            ConsoleOsActionButton(
-                label = "RetroArch .cfg",
-                leadingIcon = Icons.Rounded.Tune,
-                accent = InfinityColors.HolographicViolet,
-                primary = showAdvancedConfig,
-                compact = true,
-                onClick = { showAdvancedConfig = !showAdvancedConfig },
-                modifier = Modifier.testTag("detail_toggle_ra_cfg")
-            )
         }
-        ConsoleOsActionButton(
-            label = "Inspect Launch Command",
-            leadingIcon = Icons.Rounded.Code,
-            accent = accent,
-            primary = false,
-            compact = true,
-            onClick = onOpenLaunchInspector,
-            modifier = Modifier.testTag("detail_inspect_launch_button")
-        )
     }
 
     AnimatedVisibility(visible = showMetadataEditor && !destructiveLocked) {
@@ -590,7 +556,7 @@ fun GameDetailPowerSections(
                 Text(
                     text = "Custom Metadata (Protected from Rescans)",
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.SemiBold,
                     color = InfinityColors.TextPrimary
                 )
                 ControllerTextFieldRow(
@@ -698,63 +664,6 @@ fun GameDetailPowerSections(
                             showMetadataEditor = false
                         },
                         modifier = Modifier.testTag("detail_save_metadata_button")
-                    )
-                }
-            }
-        }
-    }
-
-    AnimatedVisibility(visible = showAdvancedConfig && !destructiveLocked) {
-        InfinityCard(
-            accent = InfinityColors.HolographicViolet,
-            contentPadding = PaddingValues(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Per-Game RetroArch Config Override (CONFIGFILE)",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary
-                )
-                ControllerTextFieldRow(
-                    fieldId = "ra_cfg_path_${game.id}",
-                    label = "Custom .cfg Path",
-                    value = raCfgDraft,
-                    onValueChange = { raCfgDraft = it },
-                    activeTextEditId = activeTextEditId,
-                    onBeginEdit = onBeginTextEdit,
-                    onEndEdit = onEndTextEdit,
-                    isFocused = activeTextEditId == "ra_cfg_path_${game.id}",
-                    buttonGlyphStyle = buttonGlyphStyle,
-                    placeholder = "/storage/emulated/0/RetroArch/config/custom.cfg",
-                    onTouchInput = onTouchInput
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.align(Alignment.End)
-                ) {
-                    if (raCfgDraft.isNotBlank()) {
-                        ConsoleOsActionButton(
-                            label = "Clear",
-                            accent = InfinityColors.Warning,
-                            primary = false,
-                            compact = true,
-                            onClick = {
-                                raCfgDraft = ""
-                                onSaveRetroArchConfigPath(null)
-                            }
-                        )
-                    }
-                    ConsoleOsActionButton(
-                        label = "Save .cfg Override",
-                        accent = InfinityColors.HolographicViolet,
-                        primary = true,
-                        compact = true,
-                        onClick = {
-                            onSaveRetroArchConfigPath(raCfgDraft.trim().ifBlank { null })
-                            showAdvancedConfig = false
-                        }
                     )
                 }
             }

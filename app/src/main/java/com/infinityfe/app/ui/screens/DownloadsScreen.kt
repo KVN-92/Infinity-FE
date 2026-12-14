@@ -6,16 +6,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -34,6 +37,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,14 +50,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.Canvas
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -66,23 +65,24 @@ import com.infinityfe.app.downloads.DownloadStatus
 import com.infinityfe.app.downloads.DownloadUiEntry
 import com.infinityfe.app.scraper.ScrapeItemStatus
 import com.infinityfe.app.scraper.ScrapeJobItem
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.LazyLayoutKeys
 import com.infinityfe.app.ui.components.ShoulderBumperStepCap
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatDurationTimer
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
-import kotlin.math.cos
-import kotlin.math.sin
 
 @Composable
 fun DownloadsNavigatorPane(
@@ -101,9 +101,11 @@ fun DownloadsNavigatorPane(
     onPauseDownload: (Long) -> Unit = {},
     onResumeDownload: (Long) -> Unit = onRetryDownload,
     onSelectScrapeItem: (Long) -> Unit = {},
-    onRemoveScrapeItem: (Long) -> Unit = {}
+    onRemoveScrapeItem: (Long) -> Unit = {},
+    onOpenPageActions: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
     val activeTab = uiState.coordinator.selectedDownloadTab
     val downloads = uiState.downloads
     val scrape = uiState.scrapeProgress
@@ -141,21 +143,24 @@ fun DownloadsNavigatorPane(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        // Slim Filter Tabs left-aligned to preserve clean top-right breathing room for borderless HUD
+        // Slim Filter Tabs + [Select] Actions Shortcut Pill (preserving top-right HUD clearance)
         val downloadTabs = DownloadsFilterTab.entries
         val activeTabIdx = downloadTabs.indexOf(activeTab).coerceAtLeast(0)
-        Box(
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(end = 148.dp),
-            contentAlignment = Alignment.CenterStart
+                .padding(end = 144.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ShoulderBumperStepCap(
@@ -247,109 +252,173 @@ fun DownloadsNavigatorPane(
             val tabShowDownloads = tabState == DownloadsFilterTab.ALL || tabState == DownloadsFilterTab.ROM_DOWNLOADS
             val tabShowScraping = tabState == DownloadsFilterTab.ALL || tabState == DownloadsFilterTab.MEDIA_SCRAPING
 
-            if (!anyContent) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    ) {
-                        DownloadsHolographicPortal(
-                            primaryColor = accent,
-                            secondaryColor = LocalSecondaryAccentColor.current,
-                            modifier = Modifier.size(132.dp)
-                        )
-                        Text(
-                            text = "Nothing downloading right now",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = InfinityColors.TextPrimary,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "Download games from the RomM tab or search for missing box art above.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = InfinityColors.TextSecondary,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+            val deduplicatedDownloads = remember(downloads) { downloads.distinctBy { it.entity.id } }
+            val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
+            val selectedScrapeId = uiState.coordinator.selectedScrapeGameId
+            val selectedDlId = if (selectedScrapeId == null) {
+                uiState.coordinator.selectedDownloadId ?: deduplicatedDownloads.firstOrNull()?.entity?.id
             } else {
-                val deduplicatedDownloads = remember(downloads) { downloads.distinctBy { it.entity.id } }
-                val deduplicatedScrape = remember(scrape.items) { scrape.items.distinctBy { it.gameId } }
-                val selectedScrapeId = uiState.coordinator.selectedScrapeGameId
-                val selectedDlId = if (selectedScrapeId == null) {
-                    uiState.coordinator.selectedDownloadId ?: deduplicatedDownloads.firstOrNull()?.entity?.id
-                } else {
-                    null
-                }
-                val effectiveSelectedScrapeId = selectedScrapeId ?: if (!tabShowDownloads || deduplicatedDownloads.isEmpty()) {
-                    deduplicatedScrape.firstOrNull()?.gameId
-                } else null
-                val listState = rememberLazyListState()
-                LaunchedEffect(selectedDlId, effectiveSelectedScrapeId, deduplicatedDownloads.size, deduplicatedScrape.size) {
-                    if (tabShowDownloads && selectedDlId != null) {
-                        val idx = deduplicatedDownloads.indexOfFirst { it.entity.id == selectedDlId }
-                        if (idx >= 0) listState.smartCenterScrollToItem(idx + 1)
-                    } else if (tabShowScraping && effectiveSelectedScrapeId != null) {
-                        val dlOffset = if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) deduplicatedDownloads.size + 1 else 0
-                        val sIdx = deduplicatedScrape.indexOfFirst { it.gameId == effectiveSelectedScrapeId }
-                        if (sIdx >= 0) listState.smartCenterScrollToItem(dlOffset + sIdx + 1)
-                    }
-                }
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(top = 4.dp, bottom = 26.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) {
-                        item(key = com.infinityfe.app.ui.components.LazyLayoutKeys.DOWNLOADS_HEADER_KEY) {
-                            Text(
-                                text = "Queue & History (${deduplicatedDownloads.size})",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = InfinityColors.TextPrimary,
-                                fontWeight = FontWeight.Bold
-                            )
+                null
+            }
+            val effectiveSelectedScrapeId = selectedScrapeId ?: if (!tabShowDownloads || deduplicatedDownloads.isEmpty()) {
+                deduplicatedScrape.firstOrNull()?.gameId
+            } else null
+
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val useDualColumnHub = tabState == DownloadsFilterTab.ALL && maxWidth >= 560.dp
+
+                if (useDualColumnHub) {
+                    val dlListState = rememberLazyListState()
+                    val scrapeListState = rememberLazyListState()
+                    LaunchedEffect(selectedDlId, deduplicatedDownloads.size) {
+                        if (selectedDlId != null) {
+                            val idx = deduplicatedDownloads.indexOfFirst { it.entity.id == selectedDlId }
+                            if (idx >= 0) dlListState.smartCenterScrollToItem(idx)
                         }
-                        items(
-                            items = deduplicatedDownloads,
-                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.downloadItem(it.entity.id) },
-                            contentType = { "download_item" }
-                        ) { entry ->
-                            DownloadRowCard(
-                                entry = entry,
-                                authHeader = uiState.rommState.authHeader,
-                                isSelected = entry.entity.id == selectedDlId && actionFocusIdx == null,
-                                isControllerMode = isControllerMode,
-                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                onSelect = { onSelectDownload(entry.entity.id) },
-                                onPause = { onPauseDownload(entry.entity.id) },
-                                onResume = { onResumeDownload(entry.entity.id) },
-                                onCancel = { onCancelDownload(entry.entity.id) },
-                                onRetry = { onRetryDownload(entry.entity.id) },
-                                onDelete = { onDeleteDownload(entry.entity.id) },
-                                onPlayLocal = { entry.entity.localGameId?.let(onLaunchLocalGame) }
-                            )
+                    }
+                    LaunchedEffect(effectiveSelectedScrapeId, deduplicatedScrape.size) {
+                        if (effectiveSelectedScrapeId != null) {
+                            val idx = deduplicatedScrape.indexOfFirst { it.gameId == effectiveSelectedScrapeId }
+                            if (idx >= 0) scrapeListState.smartCenterScrollToItem(idx)
                         }
                     }
 
-                    if (tabShowScraping && (scrape.isScraping || deduplicatedScrape.isNotEmpty() || !scrape.lastMessage.isNullOrBlank())) {
-                        item(key = com.infinityfe.app.ui.components.LazyLayoutKeys.SCRAPE_HEADER_KEY) {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
-                                Text(
-                                    text = "Artwork Search",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = InfinityColors.TextPrimary,
-                                    fontWeight = FontWeight.Bold
+                    Row(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        // Left Column: ROM Transfers Queue & History
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Downloading,
+                                        contentDescription = null,
+                                        tint = InfinityColors.TextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "ROM Transfers",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InfinityColors.TextPrimary
+                                    )
+                                }
+                                InfinityPillBadge(
+                                    text = if (deduplicatedDownloads.isEmpty()) "Idle" else "${deduplicatedDownloads.size} items",
+                                    accent = if (queuedCount > 0) accent else InfinityColors.TextSecondary,
+                                    filled = queuedCount > 0,
+                                    compact = true
                                 )
+                            }
+
+                            if (deduplicatedDownloads.isEmpty()) {
+                                DownloadsIllustratedIdleCard(
+                                    icon = Icons.Rounded.Downloading,
+                                    title = "No active ROM downloads",
+                                    subtitle = "Queue games from your RomM server — background downloads continue while you play.",
+                                    accent = accent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            } else {
+                                LazyColumn(
+                                    state = dlListState,
+                                    contentPadding = PaddingValues(top = 2.dp, bottom = 20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    items(
+                                        items = deduplicatedDownloads,
+                                        key = { LazyLayoutKeys.downloadItem(it.entity.id) },
+                                        contentType = { "download_item" }
+                                    ) { entry ->
+                                        DownloadRowCard(
+                                            entry = entry,
+                                            authHeader = uiState.rommState.authHeader,
+                                            isSelected = entry.entity.id == selectedDlId && actionFocusIdx == null,
+                                            isControllerMode = isControllerMode,
+                                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                            onSelect = { onSelectDownload(entry.entity.id) },
+                                            onPause = { onPauseDownload(entry.entity.id) },
+                                            onResume = { onResumeDownload(entry.entity.id) },
+                                            onCancel = { onCancelDownload(entry.entity.id) },
+                                            onRetry = { onRetryDownload(entry.entity.id) },
+                                            onDelete = { onDeleteDownload(entry.entity.id) },
+                                            onPlayLocal = { entry.entity.localGameId?.let(onLaunchLocalGame) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        // Right Column: Artwork & Metadata Scraper Hub
+                        Column(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight(),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = InfinityColors.TextPrimary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Cover Art Scraper",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = InfinityColors.TextPrimary
+                                    )
+                                }
+                                InfinityPillBadge(
+                                    text = when {
+                                        scrape.isScraping -> "${scrape.completed}/${scrape.total}"
+                                        deduplicatedScrape.isNotEmpty() -> "${deduplicatedScrape.size} items"
+                                        else -> "Idle"
+                                    },
+                                    accent = if (scrape.isScraping) accent else InfinityColors.TextSecondary,
+                                    filled = scrape.isScraping,
+                                    compact = true
+                                )
+                            }
+
+                            if (scrape.isScraping || !scrape.lastMessage.isNullOrBlank()) {
                                 InfinityCard(
                                     isHighlighted = scrape.isScraping,
-                                    accent = accent,
+                                    accent = secondaryAccent,
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
                                         if (scrape.isScraping) {
                                             val total = scrape.total.coerceAtLeast(1)
                                             LinearProgressIndicator(
@@ -360,38 +429,236 @@ fun DownloadsNavigatorPane(
                                             )
                                             Text(
                                                 text = "Finding art ${scrape.completed}/${scrape.total} (${scrape.succeeded} updated): ${scrape.currentTitle}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = accent
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = accent,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         } else if (!scrape.lastMessage.isNullOrBlank()) {
                                             Text(
                                                 text = scrape.lastMessage,
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                color = InfinityColors.Success
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = InfinityColors.Success,
+                                                maxLines = 2,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
                                 }
                             }
+
+                            if (deduplicatedScrape.isEmpty() && !scrape.isScraping) {
+                                DownloadsIllustratedIdleCard(
+                                    icon = Icons.Rounded.AutoAwesome,
+                                    title = "Cover art scraper is ready",
+                                    subtitle = "Select Find Missing Art above to pull box art from Local files, RomM, ScreenScraper, SteamGridDB, or Libretro.",
+                                    accent = secondaryAccent,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                )
+                            } else {
+                                LazyColumn(
+                                    state = scrapeListState,
+                                    contentPadding = PaddingValues(top = 2.dp, bottom = 20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                ) {
+                                    items(
+                                        items = deduplicatedScrape,
+                                        key = { LazyLayoutKeys.scrapeItem(it.gameId) },
+                                        contentType = { "scrape_item" }
+                                    ) { item ->
+                                        ScrapeItemCard(
+                                            item = item,
+                                            isSelected = item.gameId == effectiveSelectedScrapeId && actionFocusIdx == null,
+                                            isScrapingActive = scrape.isScraping,
+                                            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                            onSelect = { onSelectScrapeItem(item.gameId) },
+                                            onStop = onCancelBatchScrape,
+                                            onRemove = { onRemoveScrapeItem(item.gameId) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if (!anyContent) {
+                    val isScrapingTab = tabState == DownloadsFilterTab.MEDIA_SCRAPING
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        DownloadsIllustratedIdleCard(
+                            icon = if (isScrapingTab) Icons.Rounded.AutoAwesome else Icons.Rounded.Downloading,
+                            title = if (isScrapingTab) "Cover art scraper is ready" else "Nothing downloading right now",
+                            subtitle = if (isScrapingTab) {
+                                "Use Find Missing Art above to fetch retail box art and game descriptions automatically."
+                            } else {
+                                "Download games from the RomM tab or search for missing box art above."
+                            },
+                            accent = if (isScrapingTab) secondaryAccent else accent,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 520.dp)
+                        )
+                    }
+                } else {
+                    val listState = rememberLazyListState()
+                    LaunchedEffect(selectedDlId, effectiveSelectedScrapeId, deduplicatedDownloads.size, deduplicatedScrape.size) {
+                        if (tabShowDownloads && selectedDlId != null) {
+                            val idx = deduplicatedDownloads.indexOfFirst { it.entity.id == selectedDlId }
+                            if (idx >= 0) listState.smartCenterScrollToItem(idx + 1)
+                        } else if (tabShowScraping && effectiveSelectedScrapeId != null) {
+                            val dlOffset = if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) deduplicatedDownloads.size + 1 else 0
+                            val sIdx = deduplicatedScrape.indexOfFirst { it.gameId == effectiveSelectedScrapeId }
+                            if (sIdx >= 0) listState.smartCenterScrollToItem(dlOffset + sIdx + 1)
+                        }
+                    }
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        if (tabShowDownloads && deduplicatedDownloads.isNotEmpty()) {
+                            item(key = LazyLayoutKeys.DOWNLOADS_HEADER_KEY) {
+                                Text(
+                                    text = "Queue & History (${deduplicatedDownloads.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = InfinityColors.TextPrimary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            items(
+                                items = deduplicatedDownloads,
+                                key = { LazyLayoutKeys.downloadItem(it.entity.id) },
+                                contentType = { "download_item" }
+                            ) { entry ->
+                                DownloadRowCard(
+                                    entry = entry,
+                                    authHeader = uiState.rommState.authHeader,
+                                    isSelected = entry.entity.id == selectedDlId && actionFocusIdx == null,
+                                    isControllerMode = isControllerMode,
+                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                    onSelect = { onSelectDownload(entry.entity.id) },
+                                    onPause = { onPauseDownload(entry.entity.id) },
+                                    onResume = { onResumeDownload(entry.entity.id) },
+                                    onCancel = { onCancelDownload(entry.entity.id) },
+                                    onRetry = { onRetryDownload(entry.entity.id) },
+                                    onDelete = { onDeleteDownload(entry.entity.id) },
+                                    onPlayLocal = { entry.entity.localGameId?.let(onLaunchLocalGame) }
+                                )
+                            }
                         }
 
-                        items(
-                            items = deduplicatedScrape,
-                            key = { com.infinityfe.app.ui.components.LazyLayoutKeys.scrapeItem(it.gameId) },
-                            contentType = { "scrape_item" }
-                        ) { item ->
-                            ScrapeItemCard(
-                                item = item,
-                                isSelected = item.gameId == effectiveSelectedScrapeId && actionFocusIdx == null,
-                                isScrapingActive = scrape.isScraping,
-                                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                                onSelect = { onSelectScrapeItem(item.gameId) },
-                                onStop = onCancelBatchScrape,
-                                onRemove = { onRemoveScrapeItem(item.gameId) }
-                            )
+                        if (tabShowScraping && (scrape.isScraping || deduplicatedScrape.isNotEmpty() || !scrape.lastMessage.isNullOrBlank())) {
+                            item(key = LazyLayoutKeys.SCRAPE_HEADER_KEY) {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 6.dp)) {
+                                    Text(
+                                        text = "Artwork Search",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = InfinityColors.TextPrimary,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    InfinityCard(
+                                        isHighlighted = scrape.isScraping,
+                                        accent = accent,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            if (scrape.isScraping) {
+                                                val total = scrape.total.coerceAtLeast(1)
+                                                LinearProgressIndicator(
+                                                    progress = { scrape.completed.toFloat() / total.toFloat() },
+                                                    color = accent,
+                                                    trackColor = InfinityColors.TrackGraphite,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                                Text(
+                                                    text = "Finding art ${scrape.completed}/${scrape.total} (${scrape.succeeded} updated): ${scrape.currentTitle}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = accent
+                                                )
+                                            } else if (!scrape.lastMessage.isNullOrBlank()) {
+                                                Text(
+                                                    text = scrape.lastMessage,
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = InfinityColors.Success
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            items(
+                                items = deduplicatedScrape,
+                                key = { LazyLayoutKeys.scrapeItem(it.gameId) },
+                                contentType = { "scrape_item" }
+                            ) { item ->
+                                ScrapeItemCard(
+                                    item = item,
+                                    isSelected = item.gameId == effectiveSelectedScrapeId && actionFocusIdx == null,
+                                    isScrapingActive = scrape.isScraping,
+                                    buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
+                                    onSelect = { onSelectScrapeItem(item.gameId) },
+                                    onStop = onCancelBatchScrape,
+                                    onRemove = { onRemoveScrapeItem(item.gameId) }
+                                )
+                            }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadsIllustratedIdleCard(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    InfinityCard(
+        isHighlighted = false,
+        accent = accent,
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(18.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                InfinityIconBadge(
+                    icon = icon,
+                    accent = InfinityColors.TextPrimary,
+                    size = 44.dp,
+                    iconSize = 22.dp,
+                    cornerRadius = 10.dp
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = InfinityColors.TextPrimary,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
@@ -956,123 +1223,5 @@ private fun DownloadStatCard(label: String, value: String, color: Color, modifie
                 color = color
             )
         }
-    }
-}
-
-@Composable
-private fun DownloadsHolographicPortal(
-    primaryColor: Color,
-    secondaryColor: Color = InfinityColors.DownloadsSecondary,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = size.width * 0.5f
-            val cy = size.height * 0.5f
-            val maxR = size.minDimension * 0.48f
-
-            // Dual-tone electric cyberpunk radial aura
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        primaryColor.copy(alpha = 0.28f),
-                        secondaryColor.copy(alpha = 0.14f),
-                        Color.Transparent
-                    ),
-                    center = Offset(cx, cy),
-                    radius = maxR * 1.08f
-                ),
-                radius = maxR * 1.08f,
-                center = Offset(cx, cy)
-            )
-
-            // Outer glowing ring + dual-tone telemetry arcs
-            drawCircle(
-                brush = Brush.sweepGradient(listOf(primaryColor, secondaryColor, InfinityColors.LocalLibraryAccent, primaryColor)),
-                radius = maxR * 0.92f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.4.dp.toPx())
-            )
-            val arcRadius = maxR * 0.84f
-            val arcTopLeft = Offset(cx - arcRadius, cy - arcRadius)
-            val arcSize = Size(arcRadius * 2f, arcRadius * 2f)
-            val arcAngles = listOf(-40f, 55f, 145f, 230f)
-            val arcColors = listOf(primaryColor, secondaryColor, InfinityColors.LocalLibraryAccent, InfinityColors.SettingsAccent)
-            arcAngles.forEachIndexed { idx, angle ->
-                drawArc(
-                    color = arcColors[idx].copy(alpha = 0.86f),
-                    startAngle = angle,
-                    sweepAngle = 52f,
-                    useCenter = false,
-                    topLeft = arcTopLeft,
-                    size = arcSize,
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-
-            // Radial compass tick marks with cyberpunk highlights
-            val tickCount = 24
-            for (i in 0 until tickCount) {
-                val rad = Math.toRadians((i * (360.0 / tickCount)))
-                val innerR = maxR * (if (i % 3 == 0) 0.66f else 0.70f)
-                val outerR = maxR * 0.76f
-                drawLine(
-                    color = if (i % 3 == 0) primaryColor.copy(alpha = 0.80f) else secondaryColor.copy(alpha = 0.36f),
-                    start = Offset(
-                        cx + (innerR * cos(rad)).toFloat(),
-                        cy + (innerR * sin(rad)).toFloat()
-                    ),
-                    end = Offset(
-                        cx + (outerR * cos(rad)).toFloat(),
-                        cy + (outerR * sin(rad)).toFloat()
-                    ),
-                    strokeWidth = if (i % 3 == 0) 1.5.dp.toPx() else 1.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-
-            // Inner midnight glass core with gradient rim
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        InfinityColors.ObsidianElevated.copy(alpha = 0.96f),
-                        InfinityColors.ObsidianBase.copy(alpha = 0.98f)
-                    ),
-                    center = Offset(cx, cy),
-                    radius = maxR * 0.56f
-                ),
-                radius = maxR * 0.56f,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                brush = Brush.linearGradient(listOf(primaryColor, secondaryColor)),
-                radius = maxR * 0.56f,
-                center = Offset(cx, cy),
-                style = Stroke(width = 1.8.dp.toPx())
-            )
-
-            // 4 cardinal prismatic nodes
-            val cardinalColors = InfinityColors.PrismaticRibbonColors
-            listOf(0.0, 90.0, 180.0, 270.0).forEachIndexed { idx, deg ->
-                val rad = Math.toRadians(deg)
-                val fx = cx + (maxR * 0.84f * cos(rad)).toFloat()
-                val fy = cy + (maxR * 0.84f * sin(rad)).toFloat()
-                drawCircle(
-                    color = cardinalColors[idx % cardinalColors.size],
-                    radius = 2.4.dp.toPx(),
-                    center = Offset(fx, fy)
-                )
-            }
-        }
-
-        Icon(
-            imageVector = Icons.Rounded.Downloading,
-            contentDescription = null,
-            tint = primaryColor,
-            modifier = Modifier.size(36.dp)
-        )
     }
 }

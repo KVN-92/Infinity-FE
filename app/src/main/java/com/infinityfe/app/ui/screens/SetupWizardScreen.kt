@@ -180,64 +180,64 @@ internal fun wizardStepMetaFor(
     1 -> WizardStepMeta(
         step = 1,
         title = "Welcome",
-        subtitle = "Easy Console Setup",
-        accent = InfinityColors.NeonCyan,
-        secondaryAccent = InfinityColors.CyberPurple,
+        subtitle = "Console setup guide",
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.SteamSteel,
         icon = Icons.Rounded.AllInclusive
     )
     2 -> WizardStepMeta(
         step = 2,
         title = "Screen Mode",
         subtitle = "Choose between dual-screen handheld or single-screen layout",
-        accent = InfinityColors.WizardSky,
-        secondaryAccent = InfinityColors.CyberIndigo,
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.SteamSteel,
         icon = Icons.Rounded.DisplaySettings
     )
     3 -> WizardStepMeta(
         step = 3,
         title = "Permissions & Home",
-        subtitle = "Required folder access, default home app & helpful extras",
-        accent = InfinityColors.Success,
-        secondaryAccent = Color(0xFF34D399),
+        subtitle = "Required folder access, default home app & optional system helpers",
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.Success,
         icon = Icons.Rounded.Security
     )
     4 -> WizardStepMeta(
         step = 4,
         title = "Game Folders",
         subtitle = "Storage capacity, ROM folders & ES-DE console folders",
-        accent = InfinityColors.WizardTeal,
-        secondaryAccent = InfinityColors.WizardRose,
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.SteamSteel,
         icon = Icons.Rounded.FolderCopy
     )
     5 -> WizardStepMeta(
         step = 5,
         title = "Game Players",
-        subtitle = "Found consoles & installed game players",
-        accent = InfinityColors.WizardCoral,
-        secondaryAccent = InfinityColors.TrophyAmber,
+        subtitle = "Detected consoles & installed emulators",
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.SteamSteel,
         icon = Icons.Rounded.SportsEsports
     )
     6 -> WizardStepMeta(
         step = 6,
         title = "Online Accounts",
-        subtitle = "Optional RomM & RetroAchievements",
-        accent = InfinityColors.CyberPurple,
-        secondaryAccent = InfinityColors.TrophyGold,
+        subtitle = "Optional RomM server & RetroAchievements",
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.SteamSteel,
         icon = Icons.Rounded.CloudDone
     )
     7 -> WizardStepMeta(
         step = 7,
         title = "Sound & Controls",
-        subtitle = "Music, menu audio, vibration & controller button icons",
-        accent = InfinityColors.WizardRose,
-        secondaryAccent = InfinityColors.NeonCyan,
+        subtitle = "Volume levels, vibration & controller button icons",
+        accent = InfinityColors.SteamCoolBlue,
+        secondaryAccent = InfinityColors.SteamSteel,
         icon = Icons.Rounded.Tune
     )
     else -> WizardStepMeta(
         step = SetupWizardUiState.TOTAL_STEPS,
         title = "Ready to Play",
-        subtitle = "Review your setup and launch your library",
-        accent = InfinityColors.NeonCyan,
+        subtitle = "Review your setup and open your library",
+        accent = InfinityColors.SteamCoolBlue,
         secondaryAccent = InfinityColors.Success,
         icon = Icons.Rounded.RocketLaunch
     )
@@ -257,7 +257,10 @@ fun SetupWizardScreen(
     val accent = LocalAccentColor.current
     val step = wiz.currentStep.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
     val meta = wizardStepMetaFor(step)
-    val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
+    val glyphs = buttonGlyphsFor(
+        generation = LocalButtonGlyphGeneration.current,
+        swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    )
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER
     val focusManager = LocalFocusManager.current
 
@@ -791,7 +794,7 @@ internal fun WizardSmartContinuePill(
                         key = buttonGlyph,
                         accent = WizardMonochromeBorder,
                         highlighted = false,
-                        capSize = 18.dp,
+                        capSize = 23.dp,
                         compact = true
                     )
                 }
@@ -888,7 +891,7 @@ internal fun WizardSmartContinuePill(
                         key = startGlyph,
                         accent = activeAccent,
                         highlighted = true,
-                        capSize = 18.dp,
+                        capSize = 23.dp,
                         compact = true
                     )
                 }
@@ -1471,8 +1474,7 @@ private fun WizardPermissionsStep(
     val isHomeActive = uiState.isDefaultHomeLauncher
     val wiz = uiState.coordinator.setupWizard
     val allFilesGranted = perms.allFilesAccess
-    val allExtrasGranted = perms.displayOverOtherApps &&
-        perms.usageStatsAccess &&
+    val allExtrasGranted = perms.usageStatsAccess &&
         perms.notifications &&
         perms.unrestrictedBattery
     val baselineMask = wiz.step3BaselinePermMask
@@ -1480,7 +1482,7 @@ private fun WizardPermissionsStep(
     val isStepEdited = (3 in wiz.editedSteps) ||
         (baselineMask != null && (currentMask and baselineMask.inv()) != 0)
     val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
-    val continueRowIndex = 4
+    val continueRowIndex = 3
 
     WizardStepScaffold(
         compact = compact,
@@ -1504,7 +1506,7 @@ private fun WizardPermissionsStep(
                     text = if (allFilesGranted) {
                         "Required folder access ready (${perms.grantedCount}/${perms.totalCount} allowed${if (isHomeActive) " • Home active" else ""})"
                     } else {
-                        "Full Folder Access is required before continuing — press [$glyphConfirm] on the red card above"
+                        "Full Folder Access is required before continuing — press [$glyphConfirm] on the card above"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
                     color = if (allFilesGranted) InfinityColors.Success else InfinityColors.Danger,
@@ -1542,7 +1544,6 @@ private fun WizardPermissionsStep(
             }
         }
     ) {
-        // Group 1: Required (Red) & Optional Home (Yellow -> Green when active)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1589,13 +1590,12 @@ private fun WizardPermissionsStep(
                 callbacks.onRequestAllFilesAccess()
             },
             modifier = if (compact) {
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp)
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
             } else {
-                Modifier.weight(0.95f).fillMaxWidth()
+                Modifier.weight(1f).fillMaxWidth()
             }
         )
 
-        // Directly below Full Folder Access: Full-width Optional Default Home App card (Yellow when off, Green when active)
         val (idxHome, focusHome) = scope.register("perm_home_role", row = 1, col = 0) {
             onRequestHomeRole()
         }
@@ -1613,60 +1613,34 @@ private fun WizardPermissionsStep(
                 onRequestHomeRole()
             },
             modifier = if (compact) {
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = 54.dp)
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp)
             } else {
-                Modifier.weight(0.95f).fillMaxWidth()
+                Modifier.weight(1f).fillMaxWidth()
             }
         )
 
-        // Group 2: Optional Extras (4) — Compact 2x2 grid (Yellow when off, Green when active)
         InfinityPillBadge(
-            text = "OPTIONAL EXTRAS (4)",
-            accent = if (allExtrasGranted) InfinityColors.Success else InfinityColors.Warning,
+            text = "OPTIONAL EXTRAS (3)",
+            accent = if (allExtrasGranted) InfinityColors.Success else InfinityColors.SteamSteel,
             compact = true
         )
 
         Row(
             modifier = if (compact) {
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
+                Modifier.fillMaxWidth().defaultMinSize(minHeight = 62.dp)
             } else {
-                Modifier.weight(0.88f).fillMaxWidth()
+                Modifier.weight(1.05f).fillMaxWidth()
             },
             horizontalArrangement = Arrangement.spacedBy(rowSpacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            val (idxOverlay, focusOverlay) = scope.register("perm_overlay", row = 2, col = 0) {
-                callbacks.onRequestOverlayPermission()
-            }
-            PermissionDetailCard(
-                focusKey = "wiz_perm_overlay",
-                title = "Show Over Other Apps",
-                detailLine = "Lets quick controls and alerts appear neatly over running games.",
-                icon = Icons.Rounded.TouchApp,
-                granted = perms.displayOverOtherApps,
-                isFocused = focusOverlay,
-                isControllerMode = scope.isControllerMode,
-                required = false,
-                compactWidth = compactWidth,
-                compact = compact,
-                onFocused = { scope.onSelectIndex(idxOverlay) },
-                onClick = {
-                    onTouchInput()
-                    scope.onSelectIndex(idxOverlay)
-                    callbacks.onRequestOverlayPermission()
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
-
-            val (idxUsage, focusUsage) = scope.register("perm_usage", row = 2, col = 1) {
+            val (idxUsage, focusUsage) = scope.register("perm_usage", row = 2, col = 0) {
                 callbacks.onRequestUsageStatsPermission()
             }
             PermissionDetailCard(
                 focusKey = "wiz_perm_usage",
                 title = "Playtime Tracking",
-                detailLine = "Tracks playtime accurately and shares screens cleanly while playing.",
+                detailLine = "Tracks playtime accurately and detects running emulators cleanly.",
                 icon = Icons.Rounded.QueryStats,
                 granted = perms.usageStatsAccess,
                 isFocused = focusUsage,
@@ -1684,18 +1658,8 @@ private fun WizardPermissionsStep(
                     .weight(1f)
                     .fillMaxHeight()
             )
-        }
 
-        Row(
-            modifier = if (compact) {
-                Modifier.fillMaxWidth().defaultMinSize(minHeight = 52.dp)
-            } else {
-                Modifier.weight(0.88f).fillMaxWidth()
-            },
-            horizontalArrangement = Arrangement.spacedBy(rowSpacing),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val (idxNotif, focusNotif) = scope.register("perm_notif", row = 3, col = 0) {
+            val (idxNotif, focusNotif) = scope.register("perm_notif", row = 2, col = 1) {
                 callbacks.onRequestNotificationPermission()
             }
             PermissionDetailCard(
@@ -1720,13 +1684,13 @@ private fun WizardPermissionsStep(
                     .fillMaxHeight()
             )
 
-            val (idxBatt, focusBatt) = scope.register("perm_battery", row = 3, col = 1) {
+            val (idxBatt, focusBatt) = scope.register("perm_battery", row = 2, col = 2) {
                 callbacks.onRequestUnrestrictedBattery()
             }
             PermissionDetailCard(
                 focusKey = "wiz_perm_battery",
                 title = "Keep Downloads Running",
-                detailLine = "Stops battery-saving pauses during large downloads and art searches.",
+                detailLine = "Prevents battery-saver pauses during large downloads and art sync.",
                 icon = Icons.Rounded.BatteryChargingFull,
                 granted = perms.unrestrictedBattery,
                 isFocused = focusBatt,

@@ -140,7 +140,6 @@ data class RaNextSuggestions(
 
 enum class RaSubTab(val label: String) {
     MY_GAMES("My Games"),
-    PLANNER("Next Up Plan"),
     WANT_TO_PLAY("Want to Play")
 }
 

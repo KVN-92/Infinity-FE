@@ -39,6 +39,7 @@ import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.buildAppQuickActions
 import com.infinityfe.app.ui.viewmodel.buildPageOptions
+import com.infinityfe.app.ui.viewmodel.resolveActivePageOptionsMenuKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -176,28 +177,29 @@ class DualScreenCoordinatorTest {
         val coordinator = DualScreenCoordinator()
         assertFalse(coordinator.navigateSettingsBack())
 
-        // Slide-in sub-page opens under ACCOUNTS
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.selectedSettingsSubcategory)
+        // Drill-down sub-page opens under SYSTEM
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_PERMISSIONS)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_PERMISSIONS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        // First BACK returns from slide-in sub-page to parent category inline settings
+        // First BACK returns from drill-down sub-page to parent category primary tab (SYSTEM_TAB)
         assertTrue(coordinator.navigateSettingsBack())
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        // Second BACK returns from inline settings to left sidebar
+        // Second BACK returns from primary tab to left sidebar
         assertTrue(coordinator.navigateSettingsBack())
         assertNull(coordinator.state.value.selectedSettingsCategory)
+        assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertFalse(coordinator.state.value.settingsDetailFocused)
         assertFalse(coordinator.navigateSettingsBack())
 
-        // Direct category selection opens LIBRARY inline directly
+        // Direct category selection opens LIBRARY_TAB inline immediately
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.selectedSettingsCategory)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsSubcategory.LIBRARY_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
     }
 
@@ -239,12 +241,12 @@ class DualScreenCoordinatorTest {
 
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
         coordinator.moveFocusedSettingsCategory(1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
 
         coordinator.enterSettingsDetailFocus()
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.EMULATORS_TAB, coordinator.state.value.selectedSettingsSubcategory)
         coordinator.setSettingsDetailItemCount(6)
         coordinator.moveSettingsDetailFocus(1)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
@@ -252,14 +254,15 @@ class DualScreenCoordinatorTest {
         coordinator.activateFocusedSettingsItem()
         assertEquals(1, coordinator.state.value.settingsActivateNonce)
 
-        // Coordinator helper preserves per-category row memory
+        // Coordinator helper preserves per-category row memory across 7-tab rail
         coordinator.cycleSettingsCategoryWhileInDetail(1)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.DISPLAY_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         coordinator.cycleSettingsCategoryWhileInDetail(-1)
-        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
         assertEquals(1, coordinator.state.value.focusedSettingsItemIndex)
 
         assertTrue(coordinator.navigateSettingsBack())
@@ -454,20 +457,21 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun settingsSubpageSelectionOpensAndSingleBackReturnsToParentInlineSection() {
+    fun settingsSubpageSelectionOpensAndSingleBackReturnsToParentPrimaryTab() {
         val coordinator = DualScreenCoordinator()
-        coordinator.selectSettingsCategory(SettingsCategory.ACCOUNTS)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.CONTROLS_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.ROMM_ACCOUNT)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsSubcategory.ROMM_ACCOUNT, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsSubcategory.CHILD_AND_GUEST_MODE, coordinator.state.value.selectedSettingsSubcategory)
 
         assertTrue(coordinator.navigateSettingsBack())
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.ACCOUNTS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.CONTROLS_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
     }
 
     @Test
@@ -475,34 +479,34 @@ class DualScreenCoordinatorTest {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // State 1: Settings Left Category Rail root (omits LB/RB and omits Back at page root)
+        // State 1: Settings Left Category Rail root (omits L1/R1 and omits Back at page root)
         val rootPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertFalse(rootPrompts.any { it.key == "L2/R2" })
         assertFalse(rootPrompts.any { it.key == "B" })
-        assertFalse(rootPrompts.any { it.key == "LB/RB" })
+        assertFalse(rootPrompts.any { it.key == "L1/R1" })
         assertEquals("Browse", rootPrompts.first { it.highlighted }.label)
         assertTrue(rootPrompts.any { it.key == "Y" && it.label == "Search" })
-        assertTrue(rootPrompts.any { it.key == "Menu" && it.label == "Menu" })
-        assertFalse(rootPrompts.any { it.key == "View" })
+        assertTrue(rootPrompts.any { it.key == "Start" && it.label == "Menu" })
+        assertTrue(rootPrompts.any { it.key == "Select" && it.label == "Actions" })
 
-        // State 2: Subcategories panel focused (omits LB/RB and returns to Rail on B)
+        // State 2: Direct primary tab focused (LIBRARY_TAB without scope jump omits L1/R1 and returns on B)
         coordinator.selectSettingsCategory(SettingsCategory.LIBRARY)
         val inlinePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertEquals("Open", inlinePrompts.first { it.highlighted }.label)
-        assertFalse(inlinePrompts.any { it.key == "LB/RB" })
-        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Rail" })
+        assertEquals("Select", inlinePrompts.first { it.highlighted }.label)
+        assertFalse(inlinePrompts.any { it.key == "L1/R1" })
+        assertTrue(inlinePrompts.any { it.key == "B" && it.label == "Back" })
 
-        // State 3: Option Menu focused (filterable lazy list shows LB/RB Filter + Y Search)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.PLATFORM_FOLDERS)
+        // State 3: Filterable tab focused (EMULATORS_TAB shows L1/R1 Filter + Y Search)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
         val subpagePrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Select", subpagePrompts.first { it.highlighted }.label)
-        assertTrue(subpagePrompts.any { it.key == "LB/RB" && it.label == "Filter" })
+        assertTrue(subpagePrompts.any { it.key == "L1/R1" && it.label == "Filter" })
         assertTrue(subpagePrompts.any { it.key == "Y" && it.label == "Search" })
         assertTrue(subpagePrompts.any { it.key == "B" && it.label == "Back" })
 
         coordinator.selectSection(FrontendSection.DOWNLOADS)
         val dlPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
-        assertTrue(dlPrompts.any { it.key == "LB/RB" && it.label == "Tab" })
+        assertTrue(dlPrompts.any { it.key == "L1/R1" && it.label == "Tab" })
         assertFalse(dlPrompts.any { it.key == "B" })
     }
 
@@ -550,7 +554,7 @@ class DualScreenCoordinatorTest {
             assertTrue("${tc.style} view", prompts.any { it.key == tc.favorite && it.label == "View" })
             assertFalse("${tc.style} brand moved to search", prompts.any { it.key == tc.bumpers && it.label == "Brand" })
             assertTrue("${tc.style} start menu", prompts.any { it.key == tc.start && it.label == "Menu" })
-            assertFalse("${tc.style} select unassigned", prompts.any { it.key == tc.select })
+            assertTrue("${tc.style} select actions", prompts.any { it.key == tc.select && it.label == "Actions" })
 
             val modalPrompts = contextButtonPromptsFor(
                 InfinityUiState(coordinator = coordinator.state.value, settings = settings, detailGame = sampleGame),
@@ -575,13 +579,7 @@ class DualScreenCoordinatorTest {
             assertEquals(listOf(tc.start, tc.search, tc.favorite, tc.back, tc.confirm), rightOrdered.map { it.key })
         }
 
-        val generationCases = listOf(
-            ButtonGlyphGeneration.NINTENDO_N64,
-            ButtonGlyphGeneration.NINTENDO_GAMECUBE,
-            ButtonGlyphGeneration.XBOX_ORIGINAL,
-            ButtonGlyphGeneration.PLAYSTATION_PS1_PS2,
-            ButtonGlyphGeneration.PLAYSTATION_PS3_PS4
-        )
+        val generationCases = ButtonGlyphGeneration.entries
         generationCases.forEach { gen ->
             val glyphs = buttonGlyphsFor(gen)
             val settings = AppSettings(buttonGlyphStyle = gen.style, buttonGlyphGeneration = gen)
@@ -593,7 +591,7 @@ class DualScreenCoordinatorTest {
             assertTrue("$gen view", prompts.any { it.key == glyphs.favorite && it.label == "View" })
             assertFalse("$gen brand moved to search", prompts.any { it.key == glyphs.bumpers && it.label == "Brand" })
             assertTrue("$gen start menu", prompts.any { it.key == glyphs.start && it.label == "Menu" })
-            assertFalse("$gen select unassigned", prompts.any { it.key == glyphs.select })
+            assertTrue("$gen select actions", prompts.any { it.key == glyphs.select && it.label == "Actions" })
 
             val raw = listOf(
                 ButtonPrompt(glyphs.confirm, "Play", highlighted = true),
@@ -742,7 +740,7 @@ class DualScreenCoordinatorTest {
             ),
             inDetailModal = true
         )
-        assertEquals("Check File", detailPrompts.first { it.highlighted }.label)
+        assertEquals("Collections", detailPrompts.first { it.highlighted }.label)
     }
 
     @Test
@@ -1062,7 +1060,7 @@ class DualScreenCoordinatorTest {
         val categoryPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertFalse(categoryPrompts.any { it.key == "LB/RB" })
 
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.ANALOG_SENSITIVITY)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
                 key = "deadzone",
@@ -1114,20 +1112,37 @@ class DualScreenCoordinatorTest {
             raState = RaUiState(isLoggedIn = true, username = "player1", activeSubTab = RaSubTab.MY_GAMES)
         )
 
-        val libraryOpts = buildPageOptions(base, PageOptionsMenuKind.LOCAL_LIBRARY).map { it.id }
-        assertTrue(libraryOpts.containsAll(listOf("cycle_sort", "toggle_favorites", "cycle_region", "close")))
+        val libraryItems = buildPageOptions(base, PageOptionsMenuKind.LOCAL_LIBRARY)
+        val libraryOpts = libraryItems.map { it.id }
+        assertTrue(libraryOpts.containsAll(listOf("cycle_sort", "toggle_favorites", "cycle_completion_status", "toggle_hide_clones", "cycle_region", "scan_library")))
+        assertFalse(libraryOpts.contains("close"))
+        assertFalse(libraryOpts.contains("cycle_view"))
+        assertEquals("L3", libraryItems.first { it.id == "cycle_sort" }.assignedButtonGlyph)
 
         val androidOpts = buildPageOptions(base, PageOptionsMenuKind.ANDROID_FOLDER).map { it.id }
-        assertTrue(androidOpts.containsAll(listOf("toggle_tab", "search", "refresh_apps", "close")))
+        assertTrue(androidOpts.containsAll(listOf("toggle_tab", "refresh_apps")))
+        assertFalse(androidOpts.contains("close"))
 
         val rommOpts = buildPageOptions(base, PageOptionsMenuKind.ROMM).map { it.id }
-        assertTrue(rommOpts.containsAll(listOf("search", "refresh", "load_more", "disconnect", "close")))
+        assertTrue(rommOpts.containsAll(listOf("refresh", "load_more", "disconnect")))
+        assertFalse(rommOpts.contains("close"))
 
         val raOpts = buildPageOptions(base, PageOptionsMenuKind.RETRO_ACHIEVEMENTS).map { it.id }
-        assertTrue(raOpts.containsAll(listOf("search", "cycle_filter", "refresh", "logout", "close")))
+        assertTrue(raOpts.containsAll(listOf("cycle_filter", "refresh", "logout")))
+        assertFalse(raOpts.contains("close"))
 
         val dlOpts = buildPageOptions(base, PageOptionsMenuKind.DOWNLOADS).map { it.id }
-        assertTrue(dlOpts.containsAll(listOf("scrape_missing", "rescrape_all", "clear_finished", "close")))
+        assertTrue(dlOpts.containsAll(listOf("scrape_missing", "rescrape_all", "scan_library", "clear_finished")))
+        assertFalse(dlOpts.contains("close"))
+
+        val settingsOpts = buildPageOptions(base, PageOptionsMenuKind.SETTINGS).map { it.id }
+        assertTrue(settingsOpts.containsAll(listOf("settings_search", "scan_library", "open_all_apps")))
+        assertFalse(settingsOpts.contains("scrape_missing"))
+        assertFalse(settingsOpts.contains("close"))
+
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        assertEquals(PageOptionsMenuKind.SETTINGS, resolveActivePageOptionsMenuKind(InfinityUiState(coordinator = coordinator.state.value)))
     }
 
     @Test
@@ -1191,7 +1206,7 @@ class DualScreenCoordinatorTest {
         }
 
         val itemGuide = plainEnglishGuideFor(
-            category = SettingsCategory.EMULATORS,
+            category = SettingsCategory.SYSTEM,
             subcategory = SettingsSubcategory.SYSTEM_PERMISSIONS,
             focusedMeta = FocusedSettingsItemMeta(
                 key = "sys_home_settings",
@@ -1206,12 +1221,12 @@ class DualScreenCoordinatorTest {
         assertTrue(itemGuide.explanation.contains("Home App", ignoreCase = true))
         assertNotNull(itemGuide.tip)
 
-        assertTrue(SettingsSubcategory.MANAGE_ALL_EMULATORS in SettingsCategory.EMULATORS.subcategories)
-        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.MANAGE_ALL_EMULATORS))
+        assertTrue(SettingsSubcategory.EMULATORS_TAB in SettingsCategory.EMULATORS.subcategories)
+        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.EMULATORS_TAB))
         listOf("emu_auto_detect", "emu_manage_all", "emu_console_snes").forEach { key ->
             val emuGuide = plainEnglishGuideFor(
                 category = SettingsCategory.EMULATORS,
-                subcategory = if (key == "emu_console_snes") SettingsSubcategory.MANAGE_ALL_EMULATORS else null,
+                subcategory = SettingsSubcategory.EMULATORS_TAB,
                 focusedMeta = FocusedSettingsItemMeta(
                     key = key,
                     title = key,
@@ -1232,13 +1247,13 @@ class DualScreenCoordinatorTest {
 
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsCategory(SettingsCategory.EMULATORS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
         coordinator.openEmulatorPickerForPlatform("snes")
         assertEquals(EmulatorPickerTarget.Platform("snes"), coordinator.state.value.emulatorPickerTarget)
 
         coordinator.closeEmulatorPicker()
         assertNull(coordinator.state.value.emulatorPickerTarget)
-        assertEquals(SettingsSubcategory.MANAGE_ALL_EMULATORS, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsSubcategory.EMULATORS_TAB, coordinator.state.value.selectedSettingsSubcategory)
 
         coordinator.openEmulatorPickerForPlatform("gba")
         coordinator.exitSettingsDetailFocus()
@@ -1262,7 +1277,7 @@ class DualScreenCoordinatorTest {
     fun settingsGridFocusMovementAndBoundaryHandling() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
         coordinator.setSettingsDetailItemCount(7)
 
         // Row 1: items 0, 1, 2, 3 (col 0..3)
@@ -1316,7 +1331,7 @@ class DualScreenCoordinatorTest {
     fun settingsGridFocusMovementWithSlot0ToggleAnd3Columns() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.MANAGE_ALL_EMULATORS)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.EMULATORS_TAB)
         coordinator.setSettingsDetailItemCount(7) // Slot 0 (Toggle) + 6 consoles
 
         // Slot 0 (Toggle Card): Row 0, Col 0
@@ -1446,28 +1461,28 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun permissionsSubcategoryAndStatusSummaryWorkInThreeTierSettings() {
-        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.EMULATORS.subcategories)
-        assertEquals(SettingsCategory.EMULATORS, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
+    fun permissionsSubcategoryAndStatusSummaryWorkInDirectSevenTabSettings() {
+        assertTrue(SettingsSubcategory.SYSTEM_PERMISSIONS in SettingsCategory.SYSTEM.subcategories)
+        assertEquals(SettingsCategory.SYSTEM, SettingsCategory.parentOf(SettingsSubcategory.SYSTEM_PERMISSIONS))
 
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsCategory(SettingsCategory.SYSTEM)
+        coordinator.setSettingsDetailItemCount(8)
+        coordinator.moveSettingsDetailFocus(3)
         coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_PERMISSIONS)
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
         assertEquals(SettingsSubcategory.SYSTEM_PERMISSIONS, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
         assertTrue(coordinator.navigateSettingsBack())
-        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.selectedSettingsCategory)
-        assertNull(coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(
-            SettingsCategory.EMULATORS.subcategories.indexOf(SettingsSubcategory.SYSTEM_PERMISSIONS),
-            coordinator.state.value.focusedSettingsItemIndex
-        )
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
 
         val emptyPerms = SystemPermissionsStatus()
         assertEquals(0, emptyPerms.grantedCount)
-        assertEquals(6, emptyPerms.totalCount)
+        assertEquals(5, emptyPerms.totalCount)
         assertEquals(1, emptyPerms.requiredMissingCount)
 
         val partialPerms = SystemPermissionsStatus(
@@ -1483,13 +1498,12 @@ class DualScreenCoordinatorTest {
             "sys_sub_permissions",
             "perm_all_files",
             "perm_home_launcher",
-            "perm_overlay",
             "perm_usage_stats",
             "perm_notifications",
             "perm_battery"
         ).forEach { key ->
             val guide = plainEnglishGuideFor(
-                category = SettingsCategory.EMULATORS,
+                category = SettingsCategory.SYSTEM,
                 subcategory = SettingsSubcategory.SYSTEM_PERMISSIONS,
                 focusedMeta = FocusedSettingsItemMeta(
                     key = key,
@@ -1580,59 +1594,45 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun secondaryTextEditOwnershipMatchesScreenSwapAndBottomFields() {
+    fun secondaryTextEditOwnershipMatchesCompanionNotesGuidesAndBottomAppDrawer() {
         assertFalse(
             shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
-                activeTextEditId = null,
-                appDrawerOnPrimaryTop = false
-            )
-        )
-        assertFalse(
-            shouldSecondaryOwnTextEdit(
-                isScreenSwapped = true,
                 activeTextEditId = null,
                 appDrawerOnPrimaryTop = false
             )
         )
         assertTrue(
             shouldSecondaryOwnTextEdit(
-                isScreenSwapped = true,
-                activeTextEditId = "library_search",
-                appDrawerOnPrimaryTop = false
-            )
-        )
-        assertTrue(
-            shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
                 activeTextEditId = "companion_notes_42",
                 appDrawerOnPrimaryTop = false
             )
         )
         assertTrue(
             shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
+                activeTextEditId = "companion_guide_42",
+                appDrawerOnPrimaryTop = false
+            )
+        )
+        assertTrue(
+            shouldSecondaryOwnTextEdit(
                 activeTextEditId = "app_drawer_search",
                 appDrawerOnPrimaryTop = false
             )
         )
         assertFalse(
             shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
                 activeTextEditId = "app_drawer_search",
                 appDrawerOnPrimaryTop = true
             )
         )
         assertFalse(
             shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
                 activeTextEditId = "library_search",
                 appDrawerOnPrimaryTop = false
             )
         )
         assertFalse(
             shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
                 activeTextEditId = "wiz_romm_url",
                 appDrawerOnPrimaryTop = false
             )
@@ -1640,98 +1640,33 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun secondaryControllerKeyConsumptionLocksBottomWhenUnswapped() {
+    fun secondaryControllerKeyConsumptionLocksTouchOnlyBottomCompanion() {
         assertTrue(
             shouldSecondaryConsumeControllerKey(
-                isScreenSwapped = false,
                 isAlwaysConsumedControllerKey = false,
-                isConfirmAction = true,
                 handled = true
             )
         )
-        // Unswapped bottom display is strictly touch-only: absorb even unhandled CONFIRM so it never clicks bottom UI.
         assertTrue(
             shouldSecondaryConsumeControllerKey(
-                isScreenSwapped = false,
                 isAlwaysConsumedControllerKey = true,
-                isConfirmAction = true,
-                handled = false
-            )
-        )
-        // Swapped secondary display hosts Primary Top UI: preserve CONFIRM passthrough when unhandled.
-        assertFalse(
-            shouldSecondaryConsumeControllerKey(
-                isScreenSwapped = true,
-                isAlwaysConsumedControllerKey = true,
-                isConfirmAction = true,
-                handled = false
-            )
-        )
-        assertTrue(
-            shouldSecondaryConsumeControllerKey(
-                isScreenSwapped = true,
-                isAlwaysConsumedControllerKey = true,
-                isConfirmAction = false,
                 handled = false
             )
         )
         assertFalse(
             shouldSecondaryConsumeControllerKey(
-                isScreenSwapped = false,
                 isAlwaysConsumedControllerKey = false,
-                isConfirmAction = false,
                 handled = false
             )
         )
     }
 
     @Test
-    fun resolveActiveUiDisplayIdFollowsScreenSwap() {
-        assertEquals(
-            0,
-            resolveActiveUiDisplayId(
-                isDualScreenActive = false,
-                isScreenSwapped = true,
-                primaryDisplayId = 0,
-                secondaryDisplayId = 4
-            )
-        )
-        assertEquals(
-            0,
-            resolveActiveUiDisplayId(
-                isDualScreenActive = true,
-                isScreenSwapped = false,
-                primaryDisplayId = 0,
-                secondaryDisplayId = 4
-            )
-        )
-        assertEquals(
-            4,
-            resolveActiveUiDisplayId(
-                isDualScreenActive = true,
-                isScreenSwapped = true,
-                primaryDisplayId = 0,
-                secondaryDisplayId = 4
-            )
-        )
-        assertEquals(
-            2,
-            resolveActiveUiDisplayId(
-                isDualScreenActive = true,
-                isScreenSwapped = true,
-                primaryDisplayId = 2,
-                secondaryDisplayId = null
-            )
-        )
-        assertEquals(
-            2,
-            resolveActiveUiDisplayId(
-                isDualScreenActive = true,
-                isScreenSwapped = true,
-                primaryDisplayId = 2,
-                secondaryDisplayId = Display.INVALID_DISPLAY
-            )
-        )
+    fun resolveActiveUiDisplayIdUsesPrimaryDisplayOrDefaultFallback() {
+        assertEquals(0, resolveActiveUiDisplayId(primaryDisplayId = 0))
+        assertEquals(2, resolveActiveUiDisplayId(primaryDisplayId = 2))
+        assertEquals(Display.DEFAULT_DISPLAY, resolveActiveUiDisplayId(primaryDisplayId = null))
+        assertEquals(Display.DEFAULT_DISPLAY, resolveActiveUiDisplayId(primaryDisplayId = Display.INVALID_DISPLAY))
     }
 
     @Test
@@ -1767,33 +1702,17 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun secondaryExternalOpenClearOnMainResumeProtectsSwappedSecondary() {
-        assertFalse(
+    fun secondaryExternalOpenClearOnMainResumeAlwaysClearsCleanly() {
+        assertTrue(
             shouldClearSecondaryExternalOpenOnMainResume(
                 wasMainLaunchingExternalIntent = false,
-                secondaryActivityAlive = false,
-                isScreenSwapped = true
+                secondaryActivityAlive = false
             )
         )
         assertTrue(
             shouldClearSecondaryExternalOpenOnMainResume(
                 wasMainLaunchingExternalIntent = true,
-                secondaryActivityAlive = false,
-                isScreenSwapped = true
-            )
-        )
-        assertTrue(
-            shouldClearSecondaryExternalOpenOnMainResume(
-                wasMainLaunchingExternalIntent = false,
-                secondaryActivityAlive = true,
-                isScreenSwapped = true
-            )
-        )
-        assertTrue(
-            shouldClearSecondaryExternalOpenOnMainResume(
-                wasMainLaunchingExternalIntent = false,
-                secondaryActivityAlive = false,
-                isScreenSwapped = false
+                secondaryActivityAlive = true
             )
         )
     }
@@ -1805,7 +1724,6 @@ class DualScreenCoordinatorTest {
                 returningFromInternalExternalIntent = false,
                 secondaryExternalActivityOpen = false,
                 secondaryActivityAlive = false,
-                isScreenSwapped = false,
                 suppressRestore = true
             )
         )
@@ -1814,7 +1732,6 @@ class DualScreenCoordinatorTest {
                 returningFromInternalExternalIntent = true,
                 secondaryExternalActivityOpen = false,
                 secondaryActivityAlive = true,
-                isScreenSwapped = false,
                 suppressRestore = false
             )
         )
@@ -1823,7 +1740,6 @@ class DualScreenCoordinatorTest {
                 returningFromInternalExternalIntent = false,
                 secondaryExternalActivityOpen = true,
                 secondaryActivityAlive = true,
-                isScreenSwapped = false,
                 suppressRestore = false
             )
         )
@@ -1832,7 +1748,6 @@ class DualScreenCoordinatorTest {
                 returningFromInternalExternalIntent = true,
                 secondaryExternalActivityOpen = true,
                 secondaryActivityAlive = false,
-                isScreenSwapped = false,
                 suppressRestore = false
             )
         )
@@ -1841,7 +1756,6 @@ class DualScreenCoordinatorTest {
                 returningFromInternalExternalIntent = false,
                 secondaryExternalActivityOpen = false,
                 secondaryActivityAlive = true,
-                isScreenSwapped = false,
                 suppressRestore = false
             )
         )
@@ -1921,7 +1835,7 @@ class DualScreenCoordinatorTest {
         coordinator.selectGame(99L)
         coordinator.selectSection(FrontendSection.SETTINGS)
         coordinator.selectSettingsCategory(SettingsCategory.DISPLAY)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_MODE)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.DISPLAY_TAB)
         coordinator.setWizardStep(5)
         coordinator.openWizardOnlineEditor("romm")
 
@@ -1959,7 +1873,7 @@ class DualScreenCoordinatorTest {
         assertEquals("snes", after.openedConsoleId)
         assertEquals(99L, after.selectedGameId)
         assertEquals(SettingsCategory.DISPLAY, after.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.DISPLAY_MODE, after.selectedSettingsSubcategory)
+        assertEquals(SettingsSubcategory.DISPLAY_TAB, after.selectedSettingsSubcategory)
         assertEquals(5, after.setupWizard.currentStep)
 
         assertNull(after.detailModalGameId)
@@ -2239,13 +2153,15 @@ class DualScreenCoordinatorTest {
     fun l3GameSortCyclingRecentOverrideAndroidToggleAndSetupWizardSmartEditTracking() {
         val coordinator = DualScreenCoordinator()
 
-        // Standard Local Library game view cycles 4 modes: A-Z -> Z-A -> Recently Played -> Release Date -> A-Z
+        // Standard Local Library game view cycles 5 modes: A-Z -> Z-A -> Recently Played -> Recently Added -> Release Date -> A-Z
         coordinator.openConsole("snes")
         assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.sortOrder)
         coordinator.cycleSortOrder()
         assertEquals(GameSortOrder.TITLE_DESC, coordinator.state.value.sortOrder)
         coordinator.cycleSortOrder()
         assertEquals(GameSortOrder.RECENTLY_PLAYED, coordinator.state.value.sortOrder)
+        coordinator.cycleSortOrder()
+        assertEquals(GameSortOrder.RECENTLY_ADDED, coordinator.state.value.sortOrder)
         coordinator.cycleSortOrder()
         assertEquals(GameSortOrder.RELEASE_DATE, coordinator.state.value.sortOrder)
         coordinator.cycleSortOrder()
@@ -2266,12 +2182,14 @@ class DualScreenCoordinatorTest {
         coordinator.openConsole(RECENT_FOLDER_ID)
         assertFalse(coordinator.state.value.recentFolderSortOverridden)
 
-        // RomM cycles the same 4 modes: A-Z -> Z-A -> Recently Played -> Release Date -> A-Z
+        // RomM cycles the same 5 modes: A-Z -> Z-A -> Recently Played -> Recently Added -> Release Date -> A-Z
         assertEquals(GameSortOrder.TITLE_ASC, coordinator.state.value.rommSortOrder)
         coordinator.cycleRommSortOrder()
         assertEquals(GameSortOrder.TITLE_DESC, coordinator.state.value.rommSortOrder)
         coordinator.cycleRommSortOrder()
         assertEquals(GameSortOrder.RECENTLY_PLAYED, coordinator.state.value.rommSortOrder)
+        coordinator.cycleRommSortOrder()
+        assertEquals(GameSortOrder.RECENTLY_ADDED, coordinator.state.value.rommSortOrder)
         coordinator.cycleRommSortOrder()
         assertEquals(GameSortOrder.RELEASE_DATE, coordinator.state.value.rommSortOrder)
         coordinator.cycleRommSortOrder()
@@ -2305,6 +2223,32 @@ class DualScreenCoordinatorTest {
         coordinator.markWizardStepEdited(2)
         coordinator.markWizardStepEdited(6)
         assertTrue(setOf(2, 3, 6).all { it in coordinator.state.value.setupWizard.editedSteps })
+    }
+
+    @Test
+    fun onHomeRestoreCompanionOnlyClearsBottomExternalStateWhilePreservingTopScreenContext() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.openConsole("snes")
+        coordinator.selectGame(42L)
+        coordinator.selectSection(FrontendSection.ROMM_SERVER)
+        coordinator.openDetailModal(42L)
+        coordinator.setSecondaryExternalActivityOpen(true)
+        coordinator.openAppDrawer(controllerFocused = false, assignDockSlot = null, showOnPrimaryTop = false)
+        val beforeNonce = coordinator.state.value.reopenSecondaryNonce
+
+        coordinator.onHomeRestoreCompanionOnly()
+
+        val after = coordinator.state.value
+        assertFalse(after.secondaryExternalActivityOpen)
+        assertFalse(after.userDismissedSecondary)
+        assertFalse(after.secondarySuppressedForSession)
+        assertFalse(after.isAppDrawerOpen)
+        assertEquals(beforeNonce + 1, after.reopenSecondaryNonce)
+        // Top screen stays right where it was (active page, console, game selection, and open Top modal preserved)
+        assertEquals(FrontendSection.ROMM_SERVER, after.activeSection)
+        assertEquals("snes", after.openedConsoleId)
+        assertEquals(42L, after.selectedGameId)
+        assertEquals(42L, after.detailModalGameId)
     }
 }
 

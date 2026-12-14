@@ -160,7 +160,7 @@ class ShoulderNavigationAndBoundaryTest {
 
     @Test
     fun pillEnumsAndLazyKeys_produceDistinctClampedSubpageOrders() {
-        assertEquals(3, RaSubTab.entries.size)
+        assertEquals(2, RaSubTab.entries.size)
         assertEquals(6, RaAchievementFilter.entries.size)
         assertEquals(3, DownloadsFilterTab.entries.size)
 

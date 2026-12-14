@@ -131,4 +131,115 @@ class IncrementalScanPlannerTest {
         assertEquals(largeIds, chunks.flatten())
         assertTrue(IncrementalScanPlanner.chunkIdsForDeletion(emptyList()).isEmpty())
     }
+
+    @Test
+    fun `unmounted MicroSD volume and unavailable storage roots are protected from stale pruning`() {
+        val internalPruned = sampleGame(id = 10L).copy(
+            uniqueKey = "snes:/storage/emulated/0/ROMs/snes/Deleted.sfc",
+            romPath = "/storage/emulated/0/ROMs/snes/Deleted.sfc"
+        )
+        val sdCardSlowMount = sampleGame(id = 20L).copy(
+            uniqueKey = "snes:/storage/1A2B-3C4D/ROMs/snes/Chrono Trigger.sfc",
+            romPath = "/storage/1A2B-3C4D/ROMs/snes/Chrono Trigger.sfc"
+        )
+        val safUnmounted = sampleGame(id = 30L).copy(
+            uniqueKey = "ps2:content://com.android.externalstorage.documents/tree/9F00-1122%3AROMs/document/FFX.chd",
+            romPath = null,
+            romUri = "content://com.android.externalstorage.documents/tree/9F00-1122%3AROMs/document/FFX.chd"
+        )
+
+        // While MicroSD /storage/1A2B-3C4D and SAF tree 9F00-1122 are unmounted, only internalPruned is deleted
+        val staleWhileUnmounted = IncrementalScanPlanner.computeStaleGameIds(
+            existingGames = listOf(internalPruned, sdCardSlowMount, safUnmounted),
+            activeUniqueKeys = emptySet(),
+            unavailableUriPrefixes = listOf("content://com.android.externalstorage.documents/tree/9F00-1122%3AROMs"),
+            isRemovableVolumeMounted = { vol -> vol != "/storage/1A2B-3C4D" }
+        )
+        assertEquals(listOf(10L), staleWhileUnmounted)
+
+        // Once MicroSD mounts and the file is genuinely gone, it becomes eligible for stale pruning
+        val staleOnceMounted = IncrementalScanPlanner.computeStaleGameIds(
+            existingGames = listOf(sdCardSlowMount),
+            activeUniqueKeys = emptySet(),
+            isRemovableVolumeMounted = { true }
+        )
+        assertEquals(listOf(20L), staleOnceMounted)
+    }
+
+    @Test
+    fun `findMovedRomCandidate matches by fileName and fileSizeBytes when old path is gone`() {
+        val oldInternalRecord = sampleGame(id = 55L, size = 4_194_304L).copy(
+            uniqueKey = "snes:/storage/emulated/0/ROMs/snes/Super Metroid.sfc",
+            romPath = "/storage/emulated/0/ROMs/snes/Super Metroid.sfc",
+            fileName = "Super Metroid.sfc",
+            isFavorite = true,
+            playtimeSeconds = 7_200L,
+            launchCount = 12,
+            notes = "100% items run"
+        )
+        val movedToSdEntry = ScannedFileEntry(
+            name = "Super Metroid.sfc",
+            fullPath = "/storage/1A2B-3C4D/ROMs/snes/Super Metroid.sfc",
+            uriString = null,
+            sizeBytes = 4_194_304L,
+            lastModifiedMs = 1710000000000L
+        )
+
+        // Matches moved record when old path is no longer on disk
+        val matched = IncrementalScanPlanner.findMovedRomCandidate(
+            entry = movedToSdEntry,
+            existingPlatformGames = listOf(oldInternalRecord),
+            claimedUniqueKeys = emptySet(),
+            isExistingRomPresentOnDisk = { false }
+        )
+        assertEquals(55L, matched?.id)
+        assertEquals(7_200L, matched?.playtimeSeconds)
+        assertTrue(matched?.isFavorite == true)
+
+        // Does NOT hijack an existing duplicate copy if the original file is still present on disk
+        val duplicateWhileOriginalExists = IncrementalScanPlanner.findMovedRomCandidate(
+            entry = movedToSdEntry,
+            existingPlatformGames = listOf(oldInternalRecord),
+            claimedUniqueKeys = emptySet(),
+            isExistingRomPresentOnDisk = { true }
+        )
+        org.junit.Assert.assertNull(duplicateWhileOriginalExists)
+    }
+
+    @Test
+    fun `collapseRegionClones selects preferred region and never hides favorited dumps`() {
+        val eur = sampleGame(id = 1L).copy(
+            uniqueKey = "snes:ct_eur",
+            title = "Chrono Trigger (Europe)",
+            fileName = "Chrono Trigger (Europe).sfc",
+            region = "Europe"
+        )
+        val usa = sampleGame(id = 2L).copy(
+            uniqueKey = "snes:ct_usa",
+            title = "Chrono Trigger (USA)",
+            fileName = "Chrono Trigger (USA).sfc",
+            region = "USA"
+        )
+        val jpn = sampleGame(id = 3L).copy(
+            uniqueKey = "snes:ct_jpn",
+            title = "Chrono Trigger (Japan)",
+            fileName = "Chrono Trigger (Japan).sfc",
+            region = "Japan"
+        )
+
+        val collapsedUsaFirst = com.infinityfe.app.data.db.collapseRegionClones(
+            games = listOf(eur, jpn, usa),
+            preferredRegionOrder = listOf("USA", "EUROPE", "JAPAN")
+        )
+        assertEquals(1, collapsedUsaFirst.size)
+        assertEquals(2L, collapsedUsaFirst.single().id)
+
+        // If user favorited the Japan translation dump, it wins over unplayed USA clone
+        val favJpn = jpn.copy(isFavorite = true)
+        val collapsedPreservesFavorite = com.infinityfe.app.data.db.collapseRegionClones(
+            games = listOf(eur, favJpn, usa),
+            preferredRegionOrder = listOf("USA", "EUROPE", "JAPAN")
+        )
+        assertEquals(3L, collapsedPreservesFavorite.single().id)
+    }
 }

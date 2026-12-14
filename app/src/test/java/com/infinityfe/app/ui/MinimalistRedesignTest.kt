@@ -8,6 +8,9 @@ import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.consoleEncyclopediaFor
 import com.infinityfe.app.ui.components.LEFT_DRAWER_ALL_APPS_INDEX
+import com.infinityfe.app.ui.components.LEFT_DRAWER_SHORTCUT_MAP_INDEX
+import com.infinityfe.app.ui.components.LEFT_DRAWER_TOTAL_ITEMS
+import com.infinityfe.app.ui.components.MINIMALIST_PROMPT_IDLE_REVEAL_MS
 import com.infinityfe.app.ui.input.ClampedStepOutcome
 import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.GamepadAction
@@ -26,6 +29,9 @@ class MinimalistRedesignTest {
         val coordinator = DualScreenCoordinator()
         assertFalse(coordinator.state.value.isPageDrawerOpen)
         assertEquals(5, LEFT_DRAWER_ALL_APPS_INDEX)
+        assertEquals(6, LEFT_DRAWER_SHORTCUT_MAP_INDEX)
+        assertEquals(7, LEFT_DRAWER_TOTAL_ITEMS)
+        assertEquals(1_200L, MINIMALIST_PROMPT_IDLE_REVEAL_MS)
 
         // Opening drawer focuses currently active section (LOCAL_LIBRARY -> 0)
         assertTrue(coordinator.togglePageDrawer())
@@ -36,13 +42,13 @@ class MinimalistRedesignTest {
         assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(-1))
         assertEquals(0, coordinator.state.value.pageDrawerFocusIndex)
 
-        // Stepping DOWN walks 5 main pages (0..4) + All Apps item at bottom (5), then stops
-        for (expected in 1..LEFT_DRAWER_ALL_APPS_INDEX) {
+        // Stepping DOWN walks 5 main pages (0..4) + All Apps (5) + Controls Map (6), then stops
+        for (expected in 1..LEFT_DRAWER_SHORTCUT_MAP_INDEX) {
             assertEquals(ClampedStepOutcome.MOVED, coordinator.movePageDrawerFocus(1))
             assertEquals(expected, coordinator.state.value.pageDrawerFocusIndex)
         }
         assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(1))
-        assertEquals(LEFT_DRAWER_ALL_APPS_INDEX, coordinator.state.value.pageDrawerFocusIndex)
+        assertEquals(LEFT_DRAWER_SHORTCUT_MAP_INDEX, coordinator.state.value.pageDrawerFocusIndex)
 
         // Toggling again closes drawer
         assertFalse(coordinator.togglePageDrawer())
@@ -106,21 +112,29 @@ class MinimalistRedesignTest {
     }
 
     @Test
-    fun settingsLeftRailClampsTopAndBottomWithBoundaryBumpAndSmokedGlassTokensExist() {
+    fun settingsLeftRailClampsTopAndBottomWithBoundaryBumpAndContinuePlayingDrawerRowWorks() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
 
-        // Walk all 6 categories down to ABOUT
+        // Walk all 7 categories down to SYSTEM
         repeat(SettingsCategory.entries.size - 1) {
             assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         }
-        assertEquals(SettingsCategory.ABOUT, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.focusedSettingsCategory)
 
-        // Stepping past bottom clamps at ABOUT and marks boundary bump
+        // Stepping past bottom clamps at SYSTEM and marks boundary bump
         ControllerFeedback.consumeBoundaryBump()
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.ABOUT, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.focusedSettingsCategory)
         assertTrue(ControllerFeedback.consumeBoundaryBump())
+
+        // Start drawer Continue Playing pinned row (index -1) is reachable when a recent game exists
+        coordinator.selectSection(FrontendSection.LOCAL_LIBRARY)
+        assertTrue(coordinator.togglePageDrawer())
+        assertEquals(0, coordinator.state.value.pageDrawerFocusIndex)
+        assertEquals(ClampedStepOutcome.MOVED, coordinator.movePageDrawerFocus(-1, minIndex = -1))
+        assertEquals(-1, coordinator.state.value.pageDrawerFocusIndex)
+        assertEquals(ClampedStepOutcome.AT_BOUNDARY, coordinator.movePageDrawerFocus(-1, minIndex = -1))
 
         // Verify smoked-glass tokens & top-lit hairline rims are distinct non-zero OLED tokens
         assertNotEquals(InfinityColors.SmokedGlassTop, InfinityColors.SmokedGlassBottom)

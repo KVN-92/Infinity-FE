@@ -182,49 +182,8 @@ class MetadataScraperManager(
             var ageRating: String? = null
             val matchedSources = LinkedHashSet<String>()
 
-            // 1. Optional SteamGridDB for crisp vertical covers, 16:9 heroes, and logos
-            if (settings.steamGridDbApiKey.isNotBlank()) {
-                val sgdb = steamGridDbScraper.scrape(queryTitle, settings.steamGridDbApiKey)
-                if (sgdb != null) {
-                    coverUrl = sgdb.coverUrl ?: coverUrl
-                    heroUrl = sgdb.heroUrl ?: heroUrl
-                    logoUrl = sgdb.logoUrl ?: logoUrl
-                    if (sgdb.coverUrl != null || sgdb.heroUrl != null || sgdb.logoUrl != null) {
-                        matchedSources += "SteamGridDB"
-                    }
-                }
-            }
-
-            // 2. Optional ScreenScraper for rich metadata & fallback art
-            if (settings.screenScraperUser.isNotBlank() && settings.screenScraperPassword.isNotBlank()) {
-                val ss = screenScraperClient.scrape(
-                    systemId = platform.screenScraperSystemId,
-                    romFileName = game.fileName,
-                    username = settings.screenScraperUser,
-                    password = settings.screenScraperPassword
-                )
-                if (ss != null) {
-                    coverUrl = coverUrl ?: ss.coverUrl
-                    heroUrl = heroUrl ?: ss.heroUrl
-                    logoUrl = logoUrl ?: ss.logoUrl
-                    snapUrl = snapUrl ?: ss.screenshotUrl
-                    synopsis = ss.synopsis
-                    developer = ss.developer
-                    publisher = ss.publisher
-                    releaseDate = ss.releaseDate
-                    genre = ss.genre
-                    players = ss.players
-                    rating = ss.rating
-                    ageRating = ss.ageRating ?: ageRating
-                    matchedSources += "ScreenScraper"
-                }
-            }
-
-            // 3. Connected LAN RomM server fallback for cover artwork & game metadata
-            if (rommArtworkScraper != null &&
-                settings.rommServerUrl.isNotBlank() &&
-                (coverUrl == null || synopsis == null)
-            ) {
+            // 1. Connected LAN RomM server (highest remote priority after local files)
+            if (rommArtworkScraper != null && settings.rommServerUrl.isNotBlank()) {
                 val rommMatch = runCatching {
                     rommArtworkScraper.scrapeGame(
                         game = game,
@@ -238,37 +197,110 @@ class MetadataScraperManager(
                 if (rommMatch != null) {
                     val rs = rommMatch.scrapeResult
                     var usedRomm = false
-                    if (coverUrl == null && rs.coverUrl != null) {
+                    if (rs.coverUrl != null) {
                         coverUrl = rs.coverUrl
                         coverAuthHeader = rommMatch.authHeader
                         usedRomm = true
                     }
-                    if (synopsis == null && rs.synopsis != null) {
+                    if (rs.synopsis != null) {
                         synopsis = rs.synopsis
                         usedRomm = true
                     }
-                    if (developer == null && rs.developer != null) {
+                    if (rs.developer != null) {
                         developer = rs.developer
                         usedRomm = true
                     }
-                    if (publisher == null && rs.publisher != null) {
+                    if (rs.publisher != null) {
                         publisher = rs.publisher
                         usedRomm = true
                     }
-                    if (releaseDate == null && rs.releaseDate != null) {
+                    if (rs.releaseDate != null) {
                         releaseDate = rs.releaseDate
                         usedRomm = true
                     }
-                    if (genre == null && rs.genre != null) {
+                    if (rs.genre != null) {
                         genre = rs.genre
                         usedRomm = true
                     }
-                    if (ageRating == null && rs.ageRating != null) {
+                    if (rs.ageRating != null) {
                         ageRating = rs.ageRating
                         usedRomm = true
                     }
                     if (usedRomm) {
                         matchedSources += "RomM"
+                    }
+                }
+            }
+
+            // 2. ScreenScraper for rich metadata & authentic retail box/screenshot art
+            if (settings.screenScraperUser.isNotBlank() &&
+                settings.screenScraperPassword.isNotBlank() &&
+                (coverUrl == null || snapUrl == null || synopsis == null)
+            ) {
+                val ss = screenScraperClient.scrape(
+                    systemId = platform.screenScraperSystemId,
+                    romFileName = game.fileName,
+                    username = settings.screenScraperUser,
+                    password = settings.screenScraperPassword
+                )
+                if (ss != null) {
+                    var usedSs = false
+                    if (coverUrl == null && ss.coverUrl != null) {
+                        coverUrl = ss.coverUrl
+                        coverAuthHeader = null
+                        usedSs = true
+                    }
+                    if (heroUrl == null && ss.heroUrl != null) {
+                        heroUrl = ss.heroUrl
+                        usedSs = true
+                    }
+                    if (logoUrl == null && ss.logoUrl != null) {
+                        logoUrl = ss.logoUrl
+                        usedSs = true
+                    }
+                    if (snapUrl == null && ss.screenshotUrl != null) {
+                        snapUrl = ss.screenshotUrl
+                        usedSs = true
+                    }
+                    if (synopsis == null && ss.synopsis != null) {
+                        synopsis = ss.synopsis
+                        usedSs = true
+                    }
+                    developer = developer ?: ss.developer
+                    publisher = publisher ?: ss.publisher
+                    releaseDate = releaseDate ?: ss.releaseDate
+                    genre = genre ?: ss.genre
+                    players = players ?: ss.players
+                    rating = rating ?: ss.rating
+                    ageRating = ageRating ?: ss.ageRating
+                    if (usedSs || ss.developer != null || ss.genre != null) {
+                        matchedSources += "ScreenScraper"
+                    }
+                }
+            }
+
+            // 3. SteamGridDB for crisp covers, 16:9 heroes, and transparent logos
+            if (settings.steamGridDbApiKey.isNotBlank() &&
+                (coverUrl == null || heroUrl == null || logoUrl == null)
+            ) {
+                val sgdb = steamGridDbScraper.scrape(queryTitle, settings.steamGridDbApiKey)
+                if (sgdb != null) {
+                    var usedSgdb = false
+                    if (coverUrl == null && sgdb.coverUrl != null) {
+                        coverUrl = sgdb.coverUrl
+                        coverAuthHeader = null
+                        usedSgdb = true
+                    }
+                    if (heroUrl == null && sgdb.heroUrl != null) {
+                        heroUrl = sgdb.heroUrl
+                        usedSgdb = true
+                    }
+                    if (logoUrl == null && sgdb.logoUrl != null) {
+                        logoUrl = sgdb.logoUrl
+                        usedSgdb = true
+                    }
+                    if (usedSgdb) {
+                        matchedSources += "SteamGridDB"
                     }
                 }
             }

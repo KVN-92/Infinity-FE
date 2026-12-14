@@ -153,9 +153,9 @@ fun AlphabetQuickJumpHostModal(
                     ) {
                         Column {
                             Text(
-                                text = "A–Z QUICK JUMP",
+                                text = "A–Z Quick Jump",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TextPrimary
                             )
                             Text(
@@ -240,6 +240,12 @@ fun ThorControllerShortcutMapHostModal(
     ) {
         BackHandler { viewModel.setActiveOverlayModal(null) }
         val accent = LocalAccentColor.current
+        val secondaryAccent = com.infinityfe.app.ui.theme.LocalSecondaryAccentColor.current
+        val glyphGen = com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration.current
+        val swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+        val glyphs = remember(glyphGen, swapConfirmBack) {
+            com.infinityfe.app.ui.input.buttonGlyphsFor(glyphGen, swapConfirmBack = swapConfirmBack)
+        }
 
         LaunchedEffect(uiState.coordinator.overlayModalActionNonce) {
             if (uiState.coordinator.overlayModalActionNonce == 0) return@LaunchedEffect
@@ -251,17 +257,17 @@ fun ThorControllerShortcutMapHostModal(
             }
         }
 
-        val bindings = remember {
+        val bindings = remember(glyphs) {
             listOf(
-                "Start" to "Slide out Left Page Menu (Local Library, RomM, Achievements, Downloads, Settings & All Apps)",
-                "L1 / R1" to "Fast Page Skip in large game lists • Cycle sub-tabs & settings sliders",
-                "L3 (Left Stick Click)" to "Cycle Sort Order (Title, Last Played, Playtime, Release Year)",
-                "R3 (Right Stick Click)" to "Open # A–Z Alphabet Quick-Jump Grid",
-                "A / B" to "Confirm / Launch Game • Step Back one level",
-                "X / Hold X" to "Cycle 3D Stage, Grid & List views • Hold X to toggle Favorite heart",
-                "Y" to "Instant Search & Brand Filters",
-                "Select" to "Parent PIN Exit (while Child Mode is locked)",
-                "L1 + R1 + Select + Start" to "4-Button Chord: Toggle Guest Mode Destructive Edit Lock"
+                Triple(glyphs.start, "Page Menu", "Open the Start side menu, Continue Playing & All Apps"),
+                Triple(glyphs.select, "Page Options", "Open contextual filters, sorting, and tools"),
+                Triple(glyphs.confirm, "Play / Hold Core", "Tap to launch immediately · Hold to pick emulator"),
+                Triple(glyphs.back, "Step Back", "Return one level up or close active menu"),
+                Triple(glyphs.search, "Global Search", "Search games across consoles and RomM"),
+                Triple(glyphs.favorite, "View / Hold Favorite", "Cycle 3D, Grid & List views · Hold to favorite"),
+                Triple(glyphs.bumpers, "Tabs & Page Skip", "Switch sub-tabs or skip pages while browsing"),
+                Triple("L3", "Cycle Sort", "Switch Title, Recently Played, Recently Added & Year"),
+                Triple("R3", "A–Z Quick Jump", "Open the alphabet jump grid in large catalogs")
             )
         }
 
@@ -278,17 +284,19 @@ fun ThorControllerShortcutMapHostModal(
         ) {
             InfinityCard(
                 accent = accent,
+                secondaryAccent = secondaryAccent,
                 containerColor = InfinityColors.ModalSurfaceTop,
                 containerBottomColor = InfinityColors.ModalSurfaceBottom,
+                cornerRadius = 14.dp,
                 contentPadding = PaddingValues(16.dp),
                 modifier = Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = 700.dp)
                     .fillMaxWidth()
                     .clickable(enabled = false) {}
                     .testTag("thor_shortcut_map_modal")
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.verticalScroll(rememberScrollState())
                 ) {
                     Row(
@@ -296,56 +304,82 @@ fun ThorControllerShortcutMapHostModal(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "AYN THOR CONTROLLER SHORTCUT MAP",
+                                text = "Controller Shortcuts",
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TextPrimary
                             )
                             Text(
-                                text = "Hardware shortcuts across Display 0 Top Stage & Display 1 Companion",
+                                text = "Quick reference for hardware buttons across all screens",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = InfinityColors.TextSecondary
                             )
                         }
                         InfinityCard(
                             onClick = { viewModel.setActiveOverlayModal(null) },
-                            cornerRadius = 10.dp,
-                            contentPadding = PaddingValues(8.dp)
+                            cornerRadius = 8.dp,
+                            contentPadding = PaddingValues(7.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
-                                contentDescription = "Close Shortcut Map",
+                                contentDescription = "Close Controller Shortcuts",
                                 tint = InfinityColors.TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
                     }
 
-                    bindings.forEach { (chord, desc) ->
+                    // Clean 2-column button table with AYN matte caps only
+                    bindings.chunked(2).forEach { pair ->
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(InfinityColors.ObsidianContainer.copy(alpha = 0.72f))
-                                .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 7.dp)
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            InfinityPillBadge(
-                                text = chord,
-                                accent = accent,
-                                filled = true,
-                                monospace = true
-                            )
-                            Text(
-                                text = desc,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = InfinityColors.TextPrimary,
-                                modifier = Modifier.weight(1f)
-                            )
+                            pair.forEach { (glyphKey, titleText, descText) ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(InfinityColors.ObsidianContainer.copy(alpha = 0.84f))
+                                        .border(1.dp, InfinityColors.HairlineBorder, RoundedCornerShape(10.dp))
+                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                ) {
+                                    ButtonGlyphCap(
+                                        key = glyphKey,
+                                        generation = glyphGen,
+                                        accent = accent,
+                                        highlighted = true,
+                                        capSize = 24.dp
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = titleText,
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = InfinityColors.TextPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = descText,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.sp,
+                                                lineHeight = 14.sp
+                                            ),
+                                            color = InfinityColors.TextSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
@@ -426,10 +460,9 @@ fun CoverZoomLaunchIgnitionOverlay(
                     }
                 }
                 InfinityPillBadge(
-                    text = "LAUNCHING • ${current.platformName.uppercase()}",
-                    accent = accent,
-                    filled = true,
-                    monospace = true
+                    text = "Launching · ${current.platformName}",
+                    accent = Color.White,
+                    filled = true
                 )
                 Text(
                     text = current.title,

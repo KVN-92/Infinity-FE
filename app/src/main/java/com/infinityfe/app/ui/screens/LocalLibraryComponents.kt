@@ -1,5 +1,12 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -8,7 +15,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,12 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PageSize
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -36,7 +36,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Android
+import androidx.compose.material.icons.rounded.AllInclusive
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Folder
@@ -44,44 +46,37 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FolderSpecial
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.util.lerp
-import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.db.deduplicateGameList
-import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.GameCompletionStatus
 import com.infinityfe.app.display.ConsoleCategory
 import com.infinityfe.app.display.ConsoleTierGroup
 import com.infinityfe.app.display.EMPTY_GAMES_MESSAGE
@@ -89,60 +84,27 @@ import com.infinityfe.app.display.GameBrowseLayoutMode
 import com.infinityfe.app.display.GameSortOrder
 import com.infinityfe.app.display.groupConsolesIntoBrandTiers
 import com.infinityfe.app.emulator.EmulatorCatalog
-import com.infinityfe.app.ui.components.AuthenticConsoleHeaderWordmark
-import com.infinityfe.app.ui.components.ButtonGlyphCap
-import com.infinityfe.app.ui.components.ConsoleCard
 import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
-import com.infinityfe.app.ui.components.HeaderShortcutIconButton
-import com.infinityfe.app.ui.components.HeaderSortShortcutButton
-import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.ControllerSearchBar
+import com.infinityfe.app.ui.components.FloatingConsoleTitlePill
+import com.infinityfe.app.ui.components.FloatingCornerCircleIconButton
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
 import com.infinityfe.app.ui.components.LockedPagedListStage
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
-import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.browseLayoutModeIcon
 import com.infinityfe.app.ui.components.formatPlaytime
+import com.infinityfe.app.ui.components.shortBrandFilterLabel
 import com.infinityfe.app.ui.theme.ConsoleMotion
-import com.infinityfe.app.ui.theme.DynamicPaletteExtractor
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
-import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
-import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
-import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.material.icons.automirrored.rounded.Sort
-import androidx.compose.material.icons.rounded.AllInclusive
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
-import androidx.compose.ui.platform.LocalDensity
-import com.infinityfe.app.ui.components.ControllerSearchBar
-import com.infinityfe.app.ui.components.FloatingConsoleTitlePill
-import com.infinityfe.app.ui.components.FloatingCornerCircleIconButton
-import com.infinityfe.app.ui.components.highContrastOnAccent
-import com.infinityfe.app.ui.components.shortBrandFilterLabel
-import com.infinityfe.app.ui.input.buttonGlyphsFor
-import kotlinx.coroutines.launch
-import kotlin.math.absoluteValue
-import kotlin.math.sign
 
 @Composable
 fun ConsoleHierarchyBar(
@@ -181,7 +143,7 @@ fun ConsoleHierarchyBar(
             Text(
                 text = "Consoles",
                 style = MaterialTheme.typography.labelLarge,
-                color = if (openedCategory == null) accent else InfinityColors.TextSecondary,
+                color = if (openedCategory == null) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
                 fontWeight = if (openedCategory == null) FontWeight.Bold else FontWeight.Medium
             )
             if (openedCategory != null) {
@@ -189,7 +151,7 @@ fun ConsoleHierarchyBar(
                 Text(
                     text = openedCategory.displayName,
                     style = MaterialTheme.typography.labelLarge,
-                    color = accent,
+                    color = InfinityColors.TextPrimary,
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -205,17 +167,23 @@ fun formatConsoleHeaderCount(console: ConsoleTileInfo): String = when (console.k
     ConsoleTileKind.CONSOLES_FOLDER,
     ConsoleTileKind.CONSOLE_CATEGORY,
     ConsoleTileKind.CUSTOM_FOLDER -> console.subtitle ?: "${console.gameCount}"
-    ConsoleTileKind.ANDROID_GAMES,
+    ConsoleTileKind.ANDROID_GAMES -> "${console.gameCount} ${if (console.gameCount == 1) "app" else "apps"}"
     ConsoleTileKind.ROM_PLATFORM -> "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
 }
 
+/**
+ * Clean SteamOS top-left header bar:
+ * - Zero FrostedShortcutPillBar strip clutter.
+ * - Shows ONLY subtle corner icons for Search (`[Y]`) and View (`[X]`), plus optional console title pill
+ *   when inside a console/folder (and touch Back arrow when not using controller).
+ */
 @Composable
 fun LocalLibraryHeaderBar(
     title: String = "",
     subtitle: String? = null,
     showInlineTitle: Boolean = false,
-    stylizedConsoleId: String? = null,
-    stylizedConsoleKind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
+    @Suppress("UNUSED_PARAMETER") stylizedConsoleId: String? = null,
+    @Suppress("UNUSED_PARAMETER") stylizedConsoleKind: ConsoleTileKind = ConsoleTileKind.ROM_PLATFORM,
     isAtRoot: Boolean = false,
     isControllerMode: Boolean = false,
     onBack: () -> Unit = {},
@@ -228,21 +196,22 @@ fun LocalLibraryHeaderBar(
     activeTextEditId: String? = null,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     onTouchInput: () -> Unit = {},
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search games...",
     accentColor: Color = LocalAccentColor.current,
-    overlayFloatingSearch: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") overlayFloatingSearch: Boolean = false,
     browseLayoutMode: GameBrowseLayoutMode? = null,
     onCycleBrowseLayoutMode: (() -> Unit)? = null,
-    sortOrder: GameSortOrder? = null,
-    isSortActive: Boolean = false,
-    onCycleSortOrder: (() -> Unit)? = null,
-    onOpenAzQuickJump: (() -> Unit)? = null,
-    onOpenSurpriseMe: (() -> Unit)? = null,
-    activeCompletionFilterLabel: String? = null,
-    onCycleCompletionFilter: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") sortOrder: GameSortOrder? = null,
+    @Suppress("UNUSED_PARAMETER") isSortActive: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") onCycleSortOrder: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenAzQuickJump: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenSurpriseMe: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") activeCompletionFilterLabel: String? = null,
+    @Suppress("UNUSED_PARAMETER") onCycleCompletionFilter: (() -> Unit)? = null,
+    @Suppress("UNUSED_PARAMETER") onOpenPageActions: (() -> Unit)? = null,
     brandFilterTiers: List<ConsoleTierGroup> = emptyList(),
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
@@ -251,24 +220,23 @@ fun LocalLibraryHeaderBar(
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.compactHud
-    val startPad = if (compact) 12.dp else 16.dp
-    val topPad = if (compact) 8.dp else 10.dp
-    val isQueryActive = searchQuery.isNotBlank() || activeBrandFilterId != null
+    val startPad = if (compact) 10.dp else 12.dp
+    val topPad = if (compact) 6.dp else 8.dp
     val availableBrandTiers = remember(brandFilterTiers) { brandFilterTiers.filter { it.tiles.isNotEmpty() } }
+    val focusRingColor = Color(0xFFF8FAFC)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(
                 start = startPad,
-                end = if (compact) 136.dp else 156.dp, // Keeps top-right borderless clock/Wi-Fi/battery clear
+                end = if (compact) 128.dp else 148.dp,
                 top = topPad,
-                bottom = 4.dp
+                bottom = 3.dp
             )
             .testTag("local_library_header_bar"),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Minimalist top-left floating controls: optional Back + Console pill (`PS2 · 42`) + tiny frosted glass circles
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -282,7 +250,7 @@ fun LocalLibraryHeaderBar(
                         onTouchInput()
                         onBack()
                     },
-                    accent = accentColor,
+                    accent = focusRingColor,
                     testTag = "library_header_back_button"
                 )
             }
@@ -291,7 +259,7 @@ fun LocalLibraryHeaderBar(
                 FloatingConsoleTitlePill(
                     title = title,
                     subtitle = subtitle,
-                    accent = accentColor,
+                    accent = focusRingColor,
                     onClick = if (!isAtRoot && !isControllerMode) {
                         {
                             onTouchInput()
@@ -302,88 +270,28 @@ fun LocalLibraryHeaderBar(
                 )
             }
 
-            // Tiny frosted glass circles: Search, View, Sort (+ optional Surprise Me & A-Z)
             FloatingCornerCircleIconButton(
                 icon = if (isSearchOpen) Icons.Rounded.Close else Icons.Rounded.Search,
-                contentDescription = if (isSearchOpen) "Close Search" else "Search & Filter",
-                active = isSearchOpen || isQueryActive,
-                accent = accentColor,
-                testTag = "library_search_trigger",
+                contentDescription = if (isSearchOpen) "Close search" else "Search",
                 onClick = {
                     onTouchInput()
                     if (isSearchOpen) onCloseSearch() else onOpenSearch()
-                }
+                },
+                accent = if (isSearchOpen || searchQuery.isNotBlank()) focusRingColor else accentColor,
+                testTag = "library_search_trigger"
             )
 
             if (browseLayoutMode != null && onCycleBrowseLayoutMode != null) {
                 FloatingCornerCircleIconButton(
                     icon = browseLayoutModeIcon(browseLayoutMode),
-                    contentDescription = "Switch View (${browseLayoutMode.label})",
-                    active = false,
-                    accent = accentColor,
-                    testTag = "header_view_mode_trigger",
+                    contentDescription = "Change view (${browseLayoutMode.label})",
                     onClick = {
                         onTouchInput()
                         onCycleBrowseLayoutMode()
-                    }
+                    },
+                    accent = focusRingColor,
+                    testTag = "header_view_mode_trigger"
                 )
-            }
-
-            if (sortOrder != null && onCycleSortOrder != null) {
-                FloatingCornerCircleIconButton(
-                    icon = Icons.AutoMirrored.Rounded.Sort,
-                    contentDescription = "Sort (${sortOrder.label})",
-                    active = isSortActive,
-                    accent = accentColor,
-                    testTag = "header_sort_trigger",
-                    onClick = {
-                        onTouchInput()
-                        onCycleSortOrder()
-                    }
-                )
-            }
-
-            if (onOpenSurpriseMe != null && !isSearchOpen) {
-                FloatingCornerCircleIconButton(
-                    icon = Icons.Rounded.AutoAwesome,
-                    contentDescription = "Surprise Me Random Game",
-                    active = false,
-                    accent = accentColor,
-                    testTag = "header_surprise_me_trigger",
-                    onClick = {
-                        onTouchInput()
-                        onOpenSurpriseMe()
-                    }
-                )
-            }
-
-            if (onOpenAzQuickJump != null && !isSearchOpen) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.GlassSurfaceTop,
-                    border = BorderStroke(0.8.dp, InfinityColors.HairlineTopRim),
-                    modifier = Modifier
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable {
-                            onTouchInput()
-                            onOpenAzQuickJump()
-                        }
-                        .testTag("header_az_jump_trigger")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.padding(horizontal = 10.dp)
-                    ) {
-                        Text(
-                            text = "A–Z",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary
-                        )
-                    }
-                }
             }
 
             if (!isSearchOpen && filterContent != null) {
@@ -391,19 +299,15 @@ fun LocalLibraryHeaderBar(
             }
         }
 
-        // Smoked-glass floating Search & Brand Filter overlay (brand filters tucked neatly inside Search menu)
         AnimatedVisibility(
             visible = isSearchOpen,
-            enter = fadeIn(tween(160)) + expandVertically(tween(180)),
-            exit = fadeOut(tween(130)) + shrinkVertically(tween(150))
+            enter = fadeIn(tween(150)) + expandVertically(tween(170)),
+            exit = fadeOut(tween(120)) + shrinkVertically(tween(140))
         ) {
             Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = InfinityColors.DrawerSheetTop.copy(alpha = 0.94f),
-                border = BorderStroke(
-                    width = 0.85.dp,
-                    brush = Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
-                ),
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF10141C).copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 480.dp)
@@ -435,12 +339,12 @@ fun LocalLibraryHeaderBar(
                         if (searchQuery.isNotBlank()) {
                             FloatingCornerCircleIconButton(
                                 icon = Icons.Rounded.Close,
-                                contentDescription = "Clear Search",
+                                contentDescription = "Clear search",
                                 onClick = {
                                     onTouchInput()
                                     onSearchQueryChange("")
                                 },
-                                accent = accentColor,
+                                accent = focusRingColor,
                                 testTag = "library_search_close_button"
                             )
                         }
@@ -463,10 +367,10 @@ fun LocalLibraryHeaderBar(
                                 val chipShape = RoundedCornerShape(999.dp)
                                 Surface(
                                     shape = chipShape,
-                                    color = if (selected) accentColor.copy(alpha = 0.22f) else InfinityColors.GlassInnerChamberTop,
+                                    color = if (selected) Color.White.copy(alpha = 0.14f) else InfinityColors.GlassInnerChamberTop,
                                     border = BorderStroke(
                                         width = if (selected) 1.15.dp else 0.75.dp,
-                                        color = if (selected) accentColor.copy(alpha = 0.85f) else InfinityColors.HairlineBorder
+                                        color = if (selected) focusRingColor else InfinityColors.HairlineBorder
                                     ),
                                     modifier = Modifier
                                         .clip(chipShape)
@@ -509,7 +413,7 @@ fun ConsoleDetailHeaderBar(
     activeTextEditId: String? = null,
     onBeginTextEdit: (String) -> Unit = {},
     onEndTextEdit: (String?) -> Unit = {},
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     onTouchInput: () -> Unit = {},
     searchFieldId: String = "library_search",
     searchPlaceholder: String = "Search games...",
@@ -523,10 +427,9 @@ fun ConsoleDetailHeaderBar(
     onOpenSurpriseMe: (() -> Unit)? = null,
     activeCompletionFilterLabel: String? = null,
     onCycleCompletionFilter: (() -> Unit)? = null,
+    onOpenPageActions: (() -> Unit)? = null,
     filterContent: (@Composable () -> Unit)? = null
 ) {
-    val accent = LocalAccentColor.current
-    val platColor = DynamicPaletteExtractor.parseColorSafe(console.accentHex, accent)
     val countLabel = formatConsoleHeaderCount(console)
 
     LocalLibraryHeaderBar(
@@ -551,7 +454,7 @@ fun ConsoleDetailHeaderBar(
         onTouchInput = onTouchInput,
         searchFieldId = searchFieldId,
         searchPlaceholder = searchPlaceholder,
-        accentColor = platColor,
+        accentColor = Color(0xFFF8FAFC),
         browseLayoutMode = browseLayoutMode,
         onCycleBrowseLayoutMode = onCycleBrowseLayoutMode,
         sortOrder = sortOrder,
@@ -561,6 +464,7 @@ fun ConsoleDetailHeaderBar(
         onOpenSurpriseMe = onOpenSurpriseMe,
         activeCompletionFilterLabel = activeCompletionFilterLabel,
         onCycleCompletionFilter = onCycleCompletionFilter,
+        onOpenPageActions = onOpenPageActions,
         filterContent = filterContent,
         modifier = modifier
     )
@@ -570,7 +474,7 @@ fun ConsoleDetailHeaderBar(
 fun ConsolesCarouselView(
     consoles: List<ConsoleTileInfo>,
     highlightedConsoleId: String?,
-    allGamesCount: Int,
+    @Suppress("UNUSED_PARAMETER") allGamesCount: Int,
     isControllerMode: Boolean,
     onHighlightConsole: (String) -> Unit,
     onOpenConsole: (String) -> Unit,
@@ -581,9 +485,10 @@ fun ConsolesCarouselView(
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
     layoutMode: GameBrowseLayoutMode = GameBrowseLayoutMode.COVERFLOW_3D,
-    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     inConsolesFolder: Boolean = false,
     openedCategory: ConsoleCategory? = null,
+    topInsetOverride: Dp? = null,
     onNavigateBack: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
@@ -603,43 +508,60 @@ fun ConsolesCarouselView(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(24.dp),
+                    .padding(14.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF11151C),
+                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 520.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.FolderOpen,
-                        contentDescription = null,
-                        tint = accent,
-                        modifier = Modifier.size(48.dp)
-                    )
-                    Text(
-                        text = EMPTY_GAMES_MESSAGE,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = InfinityColors.TextPrimary,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.testTag("empty_games_message")
-                    )
-                    if (!isControllerMode) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ConsoleOsActionButton(
-                                label = "Open Settings",
-                                onClick = onOpenSettings,
-                                accent = accent,
-                                primary = true,
-                                leadingIcon = Icons.Rounded.FolderOpen,
-                                modifier = Modifier.testTag("empty_open_settings_button")
-                            )
-                            ConsoleOsActionButton(
-                                label = "RomM",
-                                onClick = onOpenRommServer,
-                                accent = accent,
-                                primary = false,
-                                leadingIcon = Icons.Rounded.CloudDownload
-                            )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SportsEsports,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = 0.72f),
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = EMPTY_GAMES_MESSAGE,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("empty_games_message")
+                        )
+                        Text(
+                            text = "Select your ROM folder in Settings or connect your RomM server to populate your library.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = InfinityColors.TextSecondary,
+                            textAlign = TextAlign.Center
+                        )
+                        if (!isControllerMode) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                ConsoleOsActionButton(
+                                    label = "Open Settings",
+                                    onClick = onOpenSettings,
+                                    accent = accent,
+                                    primary = true,
+                                    leadingIcon = Icons.Rounded.FolderOpen,
+                                    modifier = Modifier.testTag("empty_open_settings_button")
+                                )
+                                ConsoleOsActionButton(
+                                    label = "RomM Server",
+                                    onClick = onOpenRommServer,
+                                    accent = accent,
+                                    primary = false,
+                                    leadingIcon = Icons.Rounded.CloudDownload
+                                )
+                            }
                         }
                     }
                 }
@@ -657,6 +579,7 @@ fun ConsolesCarouselView(
             onOpenTile = onOpenConsole,
             activeBrandFilterId = activeBrandFilterId,
             onSelectBrandFilter = onSelectBrandFilter,
+            topInsetOverride = topInsetOverride,
             testTagPrefix = "local",
             modifier = Modifier
                 .weight(1f)
@@ -682,7 +605,6 @@ fun ConsoleShowcaseTopContent(
         modifier = modifier.fillMaxSize(),
         label = "consoleShowcaseCrossfade"
     ) { targetConsole ->
-        val platColor = DynamicPaletteExtractor.parseColorSafe(targetConsole.accentHex, accent)
         val platformEntity = if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM) {
             uiState.platforms.firstOrNull { it.platform.id == targetConsole.id }?.platform
         } else null
@@ -706,27 +628,19 @@ fun ConsoleShowcaseTopContent(
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .fillMaxSize()
-                        .clip(RoundedCornerShape(18.dp))
-                        .alpha(0.22f)
+                        .clip(RoundedCornerShape(16.dp))
+                        .alpha(0.18f)
                 )
             }
             Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = InfinityColors.ObsidianContainer.copy(alpha = 0.88f),
-                border = BorderStroke(1.5.dp, platColor.copy(alpha = 0.62f)),
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xFF11151C).copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(
-                                    platColor.copy(alpha = 0.16f),
-                                    InfinityColors.ObsidianContainer.copy(alpha = 0.92f)
-                                )
-                            )
-                        )
                         .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(20.dp)
@@ -741,8 +655,8 @@ fun ConsoleShowcaseTopContent(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
-                                color = platColor.copy(alpha = 0.24f),
-                                border = BorderStroke(1.dp, platColor.copy(alpha = 0.6f))
+                                color = Color.White.copy(alpha = 0.08f),
+                                border = BorderStroke(1.dp, InfinityColors.HairlineBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -761,37 +675,22 @@ fun ConsoleShowcaseTopContent(
                                         ConsoleTileKind.ROM_PLATFORM -> null
                                     }
                                     if (badgeIcon != null) {
-                                        Icon(badgeIcon, contentDescription = null, tint = platColor, modifier = Modifier.size(16.dp))
+                                        Icon(badgeIcon, contentDescription = null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.size(16.dp))
                                     }
                                     Text(
                                         text = targetConsole.shortName,
                                         style = MaterialTheme.typography.labelLarge,
-                                        fontWeight = FontWeight.Bold,
-                                        color = platColor
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InfinityColors.TextPrimary
                                     )
                                 }
                             }
-                            if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM) {
+                            if (targetConsole.kind == ConsoleTileKind.ROM_PLATFORM && targetConsole.releaseYear > 0) {
                                 Text(
                                     text = "${targetConsole.manufacturer} • ${targetConsole.releaseYear}",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = InfinityColors.TextSecondary
                                 )
-                            }
-                            if (targetConsole.usesDualScreen) {
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = InfinityColors.Success.copy(alpha = 0.18f),
-                                    border = BorderStroke(1.dp, InfinityColors.Success.copy(alpha = 0.5f))
-                                ) {
-                                    Text(
-                                        text = "DUAL-SCREEN",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = InfinityColors.Success,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp)
-                                    )
-                                }
                             }
                         }
 
@@ -805,26 +704,21 @@ fun ConsoleShowcaseTopContent(
 
                         val detailsLine = when (targetConsole.kind) {
                             ConsoleTileKind.ALL_GAMES_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • All games on your device"
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • All games on device"
                             ConsoleTileKind.FAVORITES_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Your favorited games"
+                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} games"} • Favorited games"
                             ConsoleTileKind.RECENT_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • Games you played recently"
+                                "${targetConsole.subtitle ?: ""} • Recently played"
                             ConsoleTileKind.COLLECTIONS_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • Your custom game lists"
-                            ConsoleTileKind.CONSOLES_FOLDER ->
-                                "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} total games on your device"
-                            ConsoleTileKind.CONSOLE_CATEGORY ->
-                                "${targetConsole.subtitle ?: ""} • ${targetConsole.gameCount} games • ${targetConsole.manufacturer}"
+                                "${targetConsole.subtitle ?: ""} • Custom collections"
                             ConsoleTileKind.ANDROID_GAMES ->
-                                "${targetConsole.gameCount} Android games • Open on Top or Bottom screen"
-                            ConsoleTileKind.CUSTOM_FOLDER ->
-                                "${targetConsole.subtitle ?: "${targetConsole.gameCount} apps"} • Custom App Folder"
+                                "${targetConsole.gameCount} Android games"
                             ConsoleTileKind.ROM_PLATFORM -> listOfNotNull(
-                                "${targetConsole.gameCount} games on device",
-                                if (targetConsole.totalPlaytimeSeconds > 0L) "Playtime: ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}" else null,
-                                defaultEmu?.let { "Player: ${it.name}" }
-                            ).joinToString("  •  ")
+                                "${targetConsole.gameCount} games",
+                                if (targetConsole.totalPlaytimeSeconds > 0L) "Played ${formatPlaytime(targetConsole.totalPlaytimeSeconds)}" else null,
+                                defaultEmu?.let { it.name }
+                            ).joinToString(" • ")
+                            else -> targetConsole.subtitle.orEmpty()
                         }
                         Text(
                             text = detailsLine,
@@ -834,21 +728,10 @@ fun ConsoleShowcaseTopContent(
 
                         if (!isControllerMode) {
                             Spacer(Modifier.height(4.dp))
-                            val openLabel = when (targetConsole.kind) {
-                                ConsoleTileKind.ALL_GAMES_FOLDER -> "Browse All Games"
-                                ConsoleTileKind.FAVORITES_FOLDER -> "Open Favorites"
-                                ConsoleTileKind.RECENT_FOLDER -> "Open Recent"
-                                ConsoleTileKind.COLLECTIONS_FOLDER -> "Browse Collections"
-                                ConsoleTileKind.CONSOLES_FOLDER -> "Open Consoles"
-                                ConsoleTileKind.CONSOLE_CATEGORY -> "Open ${targetConsole.displayName}"
-                                ConsoleTileKind.ANDROID_GAMES -> "Browse Android Games"
-                                ConsoleTileKind.CUSTOM_FOLDER -> "Browse ${targetConsole.displayName}"
-                                ConsoleTileKind.ROM_PLATFORM -> "Open ${targetConsole.shortName} Library"
-                            }
                             ConsoleOsActionButton(
-                                label = openLabel,
+                                label = "Open ${targetConsole.shortName}",
                                 onClick = { onOpenConsole(targetConsole.id) },
-                                accent = platColor,
+                                accent = accent,
                                 primary = true,
                                 trailingIcon = Icons.AutoMirrored.Rounded.ArrowForward
                             )
@@ -861,7 +744,6 @@ fun ConsoleShowcaseTopContent(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            val context = LocalContext.current
                             targetConsole.previewCovers.take(3).forEach { path ->
                                 val model = remember(path, context) {
                                     artworkImageRequest(context, path, 200, 280)
@@ -874,7 +756,7 @@ fun ConsoleShowcaseTopContent(
                                         modifier = Modifier
                                             .fillMaxHeight()
                                             .aspectRatio(0.70f)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(RoundedCornerShape(10.dp))
                                             .background(InfinityColors.SurfaceElevated)
                                     )
                                 }
@@ -917,12 +799,14 @@ fun GameListView(
         stageTestTag = "games_vertical_list",
         rowsPerPage = LOCKED_LIST_ROWS,
         contentPadding = PaddingValues(
-            start = UiTokens.GameListHorizontalInset,
-            end = 8.dp,
-            top = UiTokens.GameListVerticalPadding,
-            bottom = 10.dp
+            start = 10.dp,
+            end = 6.dp,
+            top = 3.dp,
+            bottom = 7.dp
         ),
-        rowSpacing = 6.dp,
+        rowSpacing = 5.dp,
+        isControllerMode = isControllerMode,
+        itemLabel = { it.title },
         onSelectIndex = { idx ->
             deduplicatedGames.getOrNull(idx)?.let { currentOnSelectGame(it.id) }
         },
@@ -938,7 +822,7 @@ fun GameListView(
         GameListRow(
             game = game,
             platformShortName = plat?.shortName ?: game.platformId.uppercase(),
-            platformAccentHex = plat?.accentHex ?: "#38BDF8",
+            platformAccentHex = plat?.accentHex ?: "#F8FAFC",
             isSelected = selected,
             isControllerMode = isControllerMode,
             compact = compact,
@@ -956,7 +840,7 @@ fun GameListView(
 fun GameListRow(
     game: GameEntity,
     platformShortName: String,
-    platformAccentHex: String,
+    @Suppress("UNUSED_PARAMETER") platformAccentHex: String,
     isSelected: Boolean,
     isControllerMode: Boolean,
     onClick: () -> Unit,
@@ -970,9 +854,6 @@ fun GameListRow(
     val context = LocalContext.current
     val density = LocalDensity.current
     val accent = LocalAccentColor.current
-    val platColor = remember(platformAccentHex, accent) {
-        DynamicPaletteExtractor.parseColorSafe(platformAccentHex, accent)
-    }
     val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
     val thumbWidth = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactWidth else UiTokens.GameListThumbWidth
     val thumbHeight = if (compact || fillLockedSlot) UiTokens.GameListThumbCompactHeight else UiTokens.GameListThumbHeight
@@ -987,10 +868,10 @@ fun GameListRow(
         isSelected = isSelected,
         isControllerMode = isControllerMode,
         accent = accent,
-        shape = RoundedCornerShape(10.dp),
-        focusedScale = if (fillLockedSlot) 1.008f else UiTokens.GameListFocusedScale,
-        containerColor = InfinityColors.ObsidianContainer.copy(alpha = 0.90f),
-        focusedContainerColor = InfinityColors.ObsidianElevated,
+        shape = RoundedCornerShape(12.dp),
+        focusedScale = if (fillLockedSlot) 1.012f else UiTokens.GameListFocusedScale,
+        containerColor = Color(0xFF10131B),
+        focusedContainerColor = Color(0xFF171D27),
         canAutoRequestFocus = false,
         bringIntoViewOnFocus = !fillLockedSlot,
         onFocused = onSelectFocus,
@@ -1018,22 +899,22 @@ fun GameListRow(
                     }
                 ),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Box(
                 modifier = if (fillLockedSlot) {
                     Modifier
                         .fillMaxHeight()
                         .aspectRatio(0.76f)
-                        .widthIn(min = 24.dp, max = 38.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(InfinityColors.ObsidianBase)
+                        .widthIn(min = 32.dp, max = 50.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xFF151922))
                 } else {
                     Modifier
                         .width(thumbWidth)
                         .height(thumbHeight)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(InfinityColors.ObsidianBase)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Color(0xFF151922))
                 },
                 contentAlignment = Alignment.Center
             ) {
@@ -1045,31 +926,17 @@ fun GameListRow(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    listOf(
-                                        platColor.copy(alpha = 0.30f),
-                                        InfinityColors.ObsidianContainer
-                                    )
-                                )
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = platformShortName,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = platColor,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                    }
+                    Text(
+                        text = platformShortName,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = InfinityMonoFont,
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TextMuted,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 3.dp)
+                    )
                 }
             }
 
@@ -1084,7 +951,7 @@ fun GameListRow(
                     Text(
                         text = game.title,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                         color = InfinityColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -1106,40 +973,33 @@ fun GameListRow(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(5.dp),
-                        color = platColor.copy(alpha = 0.20f),
-                        border = BorderStroke(1.dp, platColor.copy(alpha = 0.45f))
+                        color = Color.White.copy(alpha = 0.06f),
+                        border = BorderStroke(0.8.dp, InfinityColors.HairlineBorder)
                     ) {
                         Text(
                             text = platformShortName,
                             style = MaterialTheme.typography.labelSmall,
                             fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
-                            color = platColor,
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextSecondary,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                         )
                     }
                     val compStatus = remember(game.completionStatus) {
-                        com.infinityfe.app.data.prefs.GameCompletionStatus.fromRaw(game.completionStatus)
+                        GameCompletionStatus.fromRaw(game.completionStatus)
                     }
-                    if (compStatus != com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED) {
-                        val statusColor = when (compStatus) {
-                            com.infinityfe.app.data.prefs.GameCompletionStatus.PLAYING -> accent
-                            com.infinityfe.app.data.prefs.GameCompletionStatus.BEATEN -> InfinityColors.EnabledGreen
-                            com.infinityfe.app.data.prefs.GameCompletionStatus.COMPLETED_100 -> InfinityColors.TrophyGold
-                            com.infinityfe.app.data.prefs.GameCompletionStatus.DROPPED -> InfinityColors.TextMuted
-                            com.infinityfe.app.data.prefs.GameCompletionStatus.UNPLAYED -> accent
-                        }
+                    if (compStatus != GameCompletionStatus.UNPLAYED) {
                         Surface(
                             shape = RoundedCornerShape(5.dp),
-                            color = statusColor.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, statusColor.copy(alpha = 0.50f))
+                            color = Color.White.copy(alpha = 0.05f),
+                            border = BorderStroke(0.8.dp, InfinityColors.HairlineBorder)
                         ) {
                             Text(
                                 text = compStatus.shortBadge,
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
-                                fontWeight = FontWeight.Bold,
-                                color = statusColor,
+                                fontWeight = FontWeight.Medium,
+                                color = InfinityColors.TextSecondary,
                                 modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                             )
                         }
@@ -1169,7 +1029,7 @@ fun GameListRow(
             if (!isControllerMode) {
                 Surface(
                     shape = CircleShape,
-                    color = InfinityColors.ObsidianBase,
+                    color = Color(0xFF0C0F15),
                     border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                     modifier = Modifier
                         .size(32.dp)

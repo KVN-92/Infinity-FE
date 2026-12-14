@@ -86,11 +86,12 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.input.LiveControllerInputBus
+import com.infinityfe.app.ui.viewmodel.addSaveVaultFolderFromTreeUri
 import com.infinityfe.app.ui.viewmodel.exportKidsStatsExcelToUri
 import com.infinityfe.app.ui.viewmodel.exportSaveVaultZipToUri
 import com.infinityfe.app.ui.viewmodel.restoreSaveVaultZipFromUri
 import com.infinityfe.app.ui.viewmodel.setCustomMusicFolderFromTreeUri
-import com.infinityfe.app.ui.viewmodel.toggleGuestModeViaChord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -109,12 +110,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     private fun markInstanceAlive() {
         activeInstanceToken = instanceToken
+        activeSecondaryTaskId = taskId
         appContainer.dualScreenCoordinator.setSecondaryAlive(true)
     }
 
     private fun markInstanceNotAliveIfCurrent() {
         if (activeInstanceToken == instanceToken) {
             activeInstanceToken = 0L
+            activeSecondaryTaskId = -1
             appContainer.dualScreenCoordinator.setSecondaryAlive(false)
         }
     }
@@ -131,6 +134,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
     private var analogHoldJob: Job? = null
     private val favoriteHoldTracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
     private var favoriteHoldJob: Job? = null
+    private var confirmHoldJob: Job? = null
+    private var confirmHoldKeyCode: Int? = null
+    private var confirmHoldTriggeredPicker: Boolean = false
     private val consumedKeyCodes = mutableSetOf<Int>()
     private val heldKeyCodes = mutableSetOf<Int>()
     private var clearFocusAndKeyboard: (() -> Unit)? = null
@@ -245,6 +251,16 @@ class SecondaryDisplayActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         if (uri != null) {
             viewModel.restoreSaveVaultZipFromUri(uri)
+        }
+    }
+
+    private val pickSaveVaultFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            persistSafUriPermission(contentResolver, uri)
+            viewModel.addSaveVaultFolderFromTreeUri(uri)
         }
     }
 
@@ -414,11 +430,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     appContainer.systemPermissionsManager.openAllFilesAccessSettings(ctx, displayId)
                 }
             },
-            onRequestOverlayPermission = {
-                launchExternalSystemScreen { ctx, displayId ->
-                    appContainer.systemPermissionsManager.openOverlayPermissionSettings(ctx, displayId)
-                }
-            },
             onRequestUsageStatsPermission = {
                 launchExternalSystemScreen { ctx, displayId ->
                     appContainer.systemPermissionsManager.openUsageStatsSettings(ctx, displayId)
@@ -449,6 +460,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
             },
             onRestoreSaveVaultZip = {
                 launchExternalActivityResult(restoreSaveVaultLauncher, arrayOf("application/zip", "application/octet-stream", "*/*"))
+            },
+            onPickSaveVaultFolder = {
+                launchExternalActivityResult(pickSaveVaultFolderLauncher, null)
             },
             onExportKidsStatsExcel = {
                 val dateStamp = java.time.LocalDate.now().toString()
@@ -523,7 +537,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
                         secondaryAccentColorArgb = coord.secondaryAccentColorArgb,
                         backdropGlowColorArgb = coord.dynamicAccentColorArgb,
                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                        buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
+                        buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
+                        swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons
                     ) {
                         ProvideThorDisplayMetrics {
                         val secondaryRootFocusRequester = remember { FocusRequester() }
@@ -633,8 +648,10 @@ class SecondaryDisplayActivity : ComponentActivity() {
         super.onStop()
         cancelAllInputHolds()
         if (!isChangingConfigurations) {
+            // Keep secondaryActivityAlive = true while stopped underneath a foreground app on
+            // Display 1 so its task can be brought smoothly back to the front on Home press;
+            // alive state clears strictly on finish() or onDestroy().
             markInstanceResumed(false)
-            markInstanceNotAliveIfCurrent()
         }
     }
 
@@ -661,11 +678,25 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        LiveControllerInputBus.onKeyEvent(event)
         if (event.action == KeyEvent.ACTION_UP) {
             heldKeyCodes.remove(event.keyCode)
         } else if (event.action == KeyEvent.ACTION_DOWN) {
             heldKeyCodes.add(event.keyCode)
             UserInteractionThrottle.markNavigationBurst()
+        }
+        if (confirmHoldKeyCode == event.keyCode && event.action == KeyEvent.ACTION_UP) {
+            val wasTriggered = confirmHoldTriggeredPicker
+            cancelConfirmHold()
+            consumedKeyCodes.remove(event.keyCode)
+            if (!wasTriggered) {
+                clearFocusAndKeyboard?.invoke()
+                val handled = dispatchSecondaryAction(GamepadAction.CONFIRM)
+                if (handled) {
+                    performControllerFeedback(GamepadAction.CONFIRM)
+                }
+            }
+            return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X && event.action == KeyEvent.ACTION_UP) {
             consumedKeyCodes.remove(event.keyCode)
@@ -742,7 +773,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 return true
             }
             val secondaryOwnsTextEdit = shouldSecondaryOwnTextEdit(
-                isScreenSwapped = false,
                 activeTextEditId = state.coordinator.activeTextEditId,
                 appDrawerOnPrimaryTop = state.coordinator.appDrawerOnPrimaryTop
             )
@@ -769,17 +799,13 @@ class SecondaryDisplayActivity : ComponentActivity() {
         if (favoriteHoldTracker.isHolding() && event.keyCode != KeyEvent.KEYCODE_BUTTON_X) {
             cancelFavoriteHold()
         }
+        if (confirmHoldKeyCode != null && event.keyCode != confirmHoldKeyCode) {
+            cancelConfirmHold()
+        }
         if (isWelcomeWizardDevSkipChord(state, event, heldKeyCodes)) {
             cancelAllInputHolds()
             clearFocusAndKeyboard?.invoke()
             viewModel.devSkipSetupWizardToHome()
-            performControllerFeedback(GamepadAction.CONFIRM)
-            return true
-        }
-        if (isGuestModeToggleChord(state, event, heldKeyCodes)) {
-            cancelAllInputHolds()
-            clearFocusAndKeyboard?.invoke()
-            viewModel.toggleGuestModeViaChord()
             performControllerFeedback(GamepadAction.CONFIRM)
             return true
         }
@@ -830,6 +856,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
             }
         }
         analogRepeater.setDeadzone(settings.analogDeadzone)
+        if (analogRepeater.shouldSuppressSyntheticJoystickKey(event, nowMs = SystemClock.uptimeMillis())) {
+            return true
+        }
         val action = GamepadKeyMapper.mapKeyEvent(
             event = event,
             swapConfirmBack = settings.swapConfirmBackButtons
@@ -849,6 +878,25 @@ class SecondaryDisplayActivity : ComponentActivity() {
         ) {
             return true
         }
+        if (action == GamepadAction.CONFIRM) {
+            val holdGame = canHoldConfirmToPickEmulator(state)
+            if (holdGame != null) {
+                confirmHoldKeyCode = event.keyCode
+                confirmHoldTriggeredPicker = false
+                confirmHoldJob?.cancel()
+                confirmHoldJob = lifecycleScope.launch {
+                    delay(CONFIRM_HOLD_EMULATOR_PICKER_MS)
+                    val latestGame = canHoldConfirmToPickEmulator(viewModel.uiState.value)
+                    if (isActive && confirmHoldKeyCode == event.keyCode && latestGame?.id == holdGame.id) {
+                        confirmHoldTriggeredPicker = true
+                        clearFocusAndKeyboard?.invoke()
+                        viewModel.openEmulatorPickerForGame(holdGame.id)
+                        performControllerFeedback(GamepadAction.CONFIRM)
+                    }
+                }
+                return true
+            }
+        }
         if (action != GamepadAction.CONFIRM) {
             clearFocusAndKeyboard?.invoke()
         }
@@ -860,9 +908,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
             startKeyHoldRepeat(event.keyCode, action)
         }
         return shouldSecondaryConsumeControllerKey(
-            isScreenSwapped = false,
             isAlwaysConsumedControllerKey = isAlwaysConsumedHostControllerKey(event),
-            isConfirmAction = action == GamepadAction.CONFIRM,
             handled = handled
         )
     }
@@ -894,6 +940,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        LiveControllerInputBus.onMotionEvent(event)
         val state = viewModel.uiState.value
         if (!state.isHydrated) {
             cancelAnalogHold()
@@ -905,7 +952,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
         }
         val settings = state.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
+        val isJoystickMove = analogRepeater.isJoystickMoveEvent(event)
         val action = analogRepeater.onMotionEvent(event, nowMs = SystemClock.uptimeMillis())
+        if (analogRepeater.isStickDeflected()) {
+            cancelKeyHold()
+            cancelConfirmHold()
+        }
         if (analogRepeater.activeDirectionAction() != null) {
             startAnalogHoldPolling()
         } else {
@@ -922,6 +974,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
                     return true
                 }
             }
+        }
+        if (isJoystickMove && shouldConsumeAnalogDirection()) {
+            return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
@@ -962,6 +1017,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
         cancelKeyHold()
         cancelAnalogHold()
         cancelFavoriteHold()
+        cancelConfirmHold()
+    }
+
+    private fun cancelConfirmHold() {
+        confirmHoldJob?.cancel()
+        confirmHoldJob = null
+        confirmHoldKeyCode = null
+        confirmHoldTriggeredPicker = false
     }
 
     private fun cancelFavoriteHold() {
@@ -1057,6 +1120,9 @@ class SecondaryDisplayActivity : ComponentActivity() {
         @Volatile
         private var activeInstanceToken: Long = 0L
 
+        @Volatile
+        private var activeSecondaryTaskId: Int = -1
+
         const val EXTRA_TARGET_DISPLAY_ID = "com.infinityfe.app.extra.TARGET_DISPLAY_ID"
         const val EXTRA_HOST_DISPLAY_ID = "com.infinityfe.app.extra.HOST_DISPLAY_ID"
         const val EXTRA_FROM_PRIMARY_RESTORE = "com.infinityfe.app.extra.FROM_PRIMARY_RESTORE"
@@ -1071,7 +1137,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
             return try {
                 val explicitIntent = Intent(context, SecondaryDisplayActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)
                     putExtra(EXTRA_TARGET_DISPLAY_ID, displayId)
@@ -1092,11 +1158,17 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 val options = ActivityOptions.makeBasic()
                     .setLaunchDisplayId(displayId)
                     .toBundle()
+                val existingTaskId = activeSecondaryTaskId
+                if (existingTaskId > 0) {
+                    runCatching {
+                        am?.moveTaskToFront(existingTaskId, ActivityManager.MOVE_TASK_NO_USER_ACTION, options)
+                    }
+                }
                 context.startActivity(explicitIntent, options)
                 diagnostics?.info(
                     category = LogCategory.SYSTEM,
                     tag = "DualScreen",
-                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId)"
+                    message = "Launched SecondaryDisplayActivity on display $displayId (host=$hostDisplayId, taskId=$existingTaskId)"
                 )
                 true
             } catch (t: Throwable) {
@@ -1108,5 +1180,56 @@ class SecondaryDisplayActivity : ComponentActivity() {
                 false
             }
         }
+    }
+}
+
+/**
+ * Zero-UI `SECONDARY_HOME` relay activity registered under the exact `.SecondaryHomeLauncherAlias`
+ * component name so Android's secondary-display Home dispatcher always resolves and brings
+ * [SecondaryDisplayActivity] to the front of Display 1 while leaving Display 0 (Top screen) right
+ * where it was.
+ */
+class SecondaryHomeLauncherAlias : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        relaySecondaryHomeAndFinish()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        relaySecondaryHomeAndFinish()
+    }
+
+    private fun relaySecondaryHomeAndFinish() {
+        val container = (application as? InfinityApplication)?.container
+        if (container != null) {
+            container.displayTopologyManager.refresh()
+            val topology = container.displayTopologyManager.topology.value
+            val currentDisp = runCatching {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display?.displayId else null
+            }.getOrNull()
+            val targetDisplayId = topology.secondaryDisplay?.id
+                ?: currentDisp?.takeIf { it != Display.DEFAULT_DISPLAY && it != Display.INVALID_DISPLAY }
+            val primaryDisplayId = topology.primaryDisplay?.id ?: Display.DEFAULT_DISPLAY
+            container.dualScreenCoordinator.onHomeRestoreCompanionOnly()
+            if (targetDisplayId != null && targetDisplayId != Display.INVALID_DISPLAY) {
+                SecondaryDisplayActivity.launchOnDisplay(
+                    context = this,
+                    displayId = targetDisplayId,
+                    hostDisplayId = primaryDisplayId,
+                    diagnostics = container.diagnosticsLogStore
+                )
+            }
+            if (!container.isMainActivityResumed()) {
+                MainActivity.bringHomeToPrimaryDisplay(
+                    context = this,
+                    primaryDisplayId = primaryDisplayId,
+                    fromSecondaryHome = true,
+                    useHomeCategory = container.homeLauncherManager.isDefaultHomeLauncher()
+                )
+            }
+        }
+        finish()
     }
 }

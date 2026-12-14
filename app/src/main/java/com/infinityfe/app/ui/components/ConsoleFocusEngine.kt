@@ -152,19 +152,13 @@ fun ConsoleFocusItem(
             }
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                val haloStrength = lerpFloat(restingHaloAlpha, 0.26f, p)
+                val haloStrength = lerpFloat(restingHaloAlpha, 0.16f, p)
                 if (haloStrength > 0.01f) {
                     val outline = shape.createOutline(size, layoutDirection, this)
-                    val haloBrush = Brush.linearGradient(
-                        colors = listOf(
-                            accent.copy(alpha = haloStrength),
-                            secondaryAccent.copy(alpha = haloStrength * 0.82f)
-                        )
-                    )
                     drawOutline(
                         outline = outline,
-                        brush = haloBrush,
-                        style = Stroke(width = 4.5.dp.toPx())
+                        color = accent.copy(alpha = haloStrength),
+                        style = Stroke(width = 3.5.dp.toPx())
                     )
                 }
             }
@@ -187,14 +181,14 @@ fun ConsoleFocusItem(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val restingWidth = if (restingHaloAlpha > 0f) 1.15.dp.toPx() else 0.8.dp.toPx()
-                val borderW = lerpFloat(restingWidth, 1.85.dp.toPx(), p)
+                val restingWidth = if (restingHaloAlpha > 0f) 1.1.dp.toPx() else 0.8.dp.toPx()
+                val borderW = lerpFloat(restingWidth, 2.0.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
                     brush = Brush.verticalGradient(
                         colors = listOf(
                             lerp(resolvedRestingBorderColor, accent, p),
-                            lerp(resolvedRestingSecondaryBorderColor, lerp(accent, secondaryAccent, 0.35f), p)
+                            lerp(resolvedRestingSecondaryBorderColor, accent.copy(alpha = 0.88f), p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -461,19 +455,19 @@ fun InfinitySectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Canvas(modifier = Modifier.size(width = 4.dp, height = 18.dp)) {
+        Canvas(modifier = Modifier.size(width = 3.dp, height = 16.dp)) {
             drawRoundRect(
-                brush = Brush.verticalGradient(listOf(accent, secondaryAccent)),
+                color = accent.copy(alpha = 0.90f),
                 cornerRadius = CornerRadius(size.width / 2f, size.width / 2f)
             )
         }
 
         Text(
-            text = title.uppercase(),
+            text = title,
             style = MaterialTheme.typography.titleSmall.copy(
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.ExtraBold,
-                letterSpacing = 1.25.sp
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp
             ),
             color = InfinityColors.TextPrimary,
             maxLines = 1,
@@ -482,7 +476,7 @@ fun InfinitySectionHeader(
 
         if (!subtitle.isNullOrBlank()) {
             Text(
-                text = "• $subtitle",
+                text = "· $subtitle",
                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                 color = InfinityColors.TextSecondary,
                 maxLines = 1,
@@ -494,17 +488,9 @@ fun InfinitySectionHeader(
             modifier = Modifier
                 .weight(1f)
                 .padding(horizontal = 4.dp)
-                .height(2.dp)
+                .height(1.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(
-                            accent.copy(alpha = 0.90f),
-                            secondaryAccent.copy(alpha = 0.58f),
-                            accent.copy(alpha = 0.16f)
-                        )
-                    )
-                )
+                .background(InfinityColors.HairlineBorder)
         )
 
         if (!badgeText.isNullOrBlank()) {

@@ -1,13 +1,15 @@
 package com.infinityfe.app.data.backup
 
+import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
-import com.infinityfe.app.data.prefs.DualScreenPreset
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
+import com.infinityfe.app.data.prefs.UiSoundProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -20,32 +22,27 @@ class BackupBundleTest {
             secondaryRomRootPath = "/storage/1A2B-3C4D/ROMs_SD",
             rommDownloadTargetSlot = 2,
             mediaRootPath = "/storage/emulated/0/ES-DE/downloaded_media",
-            useSortedConsolesFolder = false,
             screenMode = ScreenMode.AUTO_DUAL,
-            dualScreenPreset = DualScreenPreset.LIBRARY_TOP_DETAILS_BOTTOM,
-            isScreenSwapped = true,
             preferredSecondaryDisplayId = 2,
             companionEnabled = true,
             autoYieldDualScreenEmulators = false,
             buttonGlyphStyle = ButtonGlyphStyle.NINTENDO,
-            buttonGlyphGeneration = ButtonGlyphGeneration.NINTENDO_GAMECUBE,
+            buttonGlyphGeneration = ButtonGlyphGeneration.NINTENDO_SWITCH,
+            uiSoundProfile = UiSoundProfile.STEAM_MATTE,
             dynamicAccentEnabled = false,
-            fixedAccentHex = "#22C55E",
+            fixedAccentHex = "#38BDF8",
             autoImportLocalMedia = true,
+            autoScrapeAfterScan = true,
+            hideRegionClones = true,
+            preferredRegionOrder = "USA,EUROPE,JAPAN,WORLD",
+            pauseDownloadsDuringGameplay = true,
+            globalSearchIncludeRomm = false,
             steamGridDbApiKey = "SECRET_SGDB_KEY_DO_NOT_EXPORT",
             screenScraperUser = "my_ss_user",
             screenScraperPassword = "SECRET_SS_PASS_DO_NOT_EXPORT",
             homeLauncherEnabled = true,
-            deckCompactListMode = true,
             showHiddenGames = true,
-            companionDimOled = true,
             companionTelemetryBarEnabled = false,
-            companionTelemetryShowTemp = true,
-            companionTelemetryShowFan = false,
-            companionTelemetryShowCpu = true,
-            companionTelemetryShowGpu = false,
-            companionTelemetryShowPower = true,
-            companionTelemetryShowRam = false,
             rommServerUrl = "http://192.168.1.50:3000",
             rommAuthMode = RommAuthMode.API_TOKEN,
             rommUsername = "kvn92",
@@ -85,6 +82,9 @@ class BackupBundleTest {
             gameUserStates = listOf(
                 BackupGameUserState(
                     uniqueKey = "snes:/sdcard/ROMs/snes/Chrono Trigger.sfc",
+                    platformId = "snes",
+                    fileName = "Chrono Trigger.sfc",
+                    fileSizeBytes = 4_194_304L,
                     isFavorite = true,
                     playtimeSeconds = 3600L,
                     launchCount = 4,
@@ -96,7 +96,14 @@ class BackupBundleTest {
                     name = "RPGs",
                     description = "All-time classics",
                     createdAt = 1764000000000L,
-                    gameUniqueKeys = listOf("snes:/sdcard/ROMs/snes/Chrono Trigger.sfc")
+                    gameUniqueKeys = listOf("snes:/sdcard/ROMs/snes/Chrono Trigger.sfc"),
+                    portableGameRefs = listOf(
+                        PortableCollectionGameRef(
+                            uniqueKey = "snes:/sdcard/ROMs/snes/Chrono Trigger.sfc",
+                            platformId = "snes",
+                            fileName = "Chrono Trigger.sfc"
+                        )
+                    )
                 )
             ),
             appPreferences = listOf(
@@ -109,7 +116,7 @@ class BackupBundleTest {
             appFolders = listOf(
                 BackupAppFolder(
                     name = "Streaming",
-                    accentHex = "#EC4899",
+                    accentHex = "#38BDF8",
                     sortOrder = 1,
                     createdAt = 1764000000000L,
                     packageNames = listOf("com.moonlight.app")
@@ -151,14 +158,13 @@ class BackupBundleTest {
         assertEquals("/storage/1A2B-3C4D/ROMs_SD", decoded.settings.secondaryRomRootPath)
         assertEquals(2, decoded.settings.rommDownloadTargetSlot)
         assertFalse(decoded.settings.companionTelemetryBarEnabled)
-        assertTrue(decoded.settings.companionTelemetryShowTemp)
-        assertFalse(decoded.settings.companionTelemetryShowFan)
-        assertTrue(decoded.settings.companionTelemetryShowCpu)
-        assertFalse(decoded.settings.companionTelemetryShowGpu)
-        assertTrue(decoded.settings.companionTelemetryShowPower)
-        assertFalse(decoded.settings.companionTelemetryShowRam)
+        assertEquals(UiSoundProfile.STEAM_MATTE.name, decoded.settings.uiSoundProfile)
+        assertTrue(decoded.settings.hideRegionClones)
+        assertEquals("USA,EUROPE,JAPAN,WORLD", decoded.settings.preferredRegionOrder)
+        assertTrue(decoded.settings.pauseDownloadsDuringGameplay)
+        assertFalse(decoded.settings.globalSearchIncludeRomm)
         assertEquals(settingsWithSecrets.buttonGlyphStyle.name, decoded.settings.buttonGlyphStyle)
-        assertEquals(ButtonGlyphGeneration.NINTENDO_GAMECUBE.name, decoded.settings.buttonGlyphGeneration)
+        assertEquals(ButtonGlyphGeneration.NINTENDO_SWITCH.name, decoded.settings.buttonGlyphGeneration)
         assertEquals("my_ss_user", decoded.settings.screenScraperUser)
         assertEquals("http://192.168.1.50:3000", decoded.settings.rommServerUrl)
         assertEquals("kvn92_ra", decoded.settings.raUsername)
@@ -169,20 +175,25 @@ class BackupBundleTest {
         assertEquals(1, decoded.platformOverrides.size)
         assertEquals("custom_eden", decoded.customEmulators.single().id)
         assertEquals("True ending run", decoded.gameUserStates.single().notes)
+        assertEquals("Chrono Trigger.sfc", decoded.gameUserStates.single().fileName)
         assertEquals("RPGs", decoded.collections.single().name)
         assertEquals("com.moonlight.app", decoded.appFolders.single().packageNames.single())
         assertEquals(42, decoded.plannedAchievements.single().achievementId)
     }
 
     @Test
-    fun `decodeBackupBundle handles legacy JSON without buttonGlyphGeneration cleanly`() {
+    fun `decodeBackupBundle handles legacy JSON with retired settings keys cleanly`() {
         val legacyJson = """
             {
               "schemaVersion": 1,
               "roomSchemaVersion": 6,
               "exportedAtEpochMs": 1765000000000,
               "settings": {
-                "buttonGlyphStyle": "PLAYSTATION"
+                "buttonGlyphStyle": "PLAYSTATION",
+                "isScreenSwapped": true,
+                "dualScreenPreset": "LIBRARY_TOP_DETAILS_BOTTOM",
+                "deckCompactListMode": true,
+                "companionTelemetryShowTemp": false
               }
             }
         """.trimIndent()
@@ -193,16 +204,42 @@ class BackupBundleTest {
         assertEquals(null, decoded.settings.secondaryRomRootPath)
         assertEquals(1, decoded.settings.rommDownloadTargetSlot)
         assertTrue(decoded.settings.companionTelemetryBarEnabled)
-        assertTrue(decoded.settings.companionTelemetryShowTemp)
-        assertTrue(decoded.settings.companionTelemetryShowFan)
-        assertTrue(decoded.settings.companionTelemetryShowCpu)
-        assertTrue(decoded.settings.companionTelemetryShowGpu)
-        assertTrue(decoded.settings.companionTelemetryShowPower)
-        assertTrue(decoded.settings.companionTelemetryShowRam)
         assertEquals(
             ButtonGlyphGeneration.PLAYSTATION_PS5,
             ButtonGlyphGeneration.resolveFor(ButtonGlyphStyle.PLAYSTATION, null)
         )
+    }
+
+    @Test
+    fun `PortableGameLookupIndex resolves moved games across Internal and MicroSD storage paths`() {
+        val movedToSdGame = GameEntity(
+            id = 77L,
+            platformId = "snes",
+            uniqueKey = "snes:/storage/9F3B-2210/ROMs/snes/Chrono Trigger.sfc",
+            title = "Chrono Trigger",
+            sortTitle = "Chrono Trigger",
+            romPath = "/storage/9F3B-2210/ROMs/snes/Chrono Trigger.sfc",
+            fileName = "Chrono Trigger.sfc",
+            fileSizeBytes = 4_194_304L
+        )
+        val index = PortableGameLookupIndex(listOf(movedToSdGame))
+
+        // 1. Explicit portable (platformId, fileName) match even when uniqueKey still points to old Internal path
+        val matchedExplicit = index.resolve(
+            uniqueKey = "snes:/storage/emulated/0/ROMs/snes/Chrono Trigger.sfc",
+            platformId = "snes",
+            fileName = "Chrono Trigger.sfc",
+            fileSizeBytes = 4_194_304L
+        )
+        assertNotNull(matchedExplicit)
+        assertEquals(77L, matchedExplicit?.id)
+
+        // 2. Legacy v1 uniqueKey without explicit platformId/fileName fields also resolves cleanly via URL-decoded tail
+        val matchedLegacy = index.resolve(
+            uniqueKey = "snes:content://com.android.externalstorage.documents/tree/primary%3AROMs/Chrono%20Trigger.sfc"
+        )
+        assertNotNull(matchedLegacy)
+        assertEquals(77L, matchedLegacy?.id)
     }
 
     @Test

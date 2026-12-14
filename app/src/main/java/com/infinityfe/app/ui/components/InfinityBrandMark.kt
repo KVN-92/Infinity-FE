@@ -18,7 +18,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -36,11 +35,7 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Shared flagship Infinity brand emblem renderer:
- * A continuous sculpted 3D Möbius ribbon rendered in two physical passes (under-crossing strand,
- * real clipped crossover occlusion shadow, and over-crossing strand) with variable ribbon twist
- * thickness, satin Cyan (#22D3EE) -> Indigo (#6366F1) -> Violet (#A855F7) facet shading, and a
- * crisp pearlescent specular highlight ridge—zero neon blur and zero fake background cutouts.
+ * Clean monochrome white sculpted Möbius Infinity brand mark without rainbow gradients.
  */
 internal fun DrawScope.drawSculptedMobiusInfinityMark(
     center: Offset,
@@ -54,45 +49,27 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
     val cx = center.x
     val cy = center.y
 
-    val cyanBright = Color(0xFF5CE9FF)
-    val cyanSatin = Color(0xFF22D3EE)
-    val cyanDeep = Color(0xFF0E87C9)
-    val indigoLight = Color(0xFF7B88FA)
-    val indigoSatin = Color(0xFF5A67E8)
-    val indigoDeep = Color(0xFF3941B4)
-    val violetBright = Color(0xFFD8A4FF)
-    val violetSatin = Color(0xFFA855F7)
-    val violetDeep = Color(0xFF6E2AC9)
+    val whiteBright = Color(0xFFFFFFFF)
+    val platinumSatin = Color(0xFFF1F5F9)
+    val silverMid = Color(0xFFCBD5E1)
+    val slateShadow = Color(0xFF94A3B8)
 
-    // Restrained satin ambient backdrop glow when enabled on hero/card surfaces
     if (showAmbientHalo && haloIntensity > 0.01f) {
-        val hAlpha = (0.17f * haloIntensity).coerceIn(0f, 0.30f)
+        val hAlpha = (0.12f * haloIntensity).coerceIn(0f, 0.22f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(cyanSatin.copy(alpha = hAlpha), Color.Transparent),
-                center = Offset(cx - markWidth * 0.23f, cy),
-                radius = markWidth * 0.38f
+                colors = listOf(whiteBright.copy(alpha = hAlpha), Color.Transparent),
+                center = Offset(cx, cy),
+                radius = markWidth * 0.48f
             ),
-            radius = markWidth * 0.38f,
-            center = Offset(cx - markWidth * 0.23f, cy)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(violetSatin.copy(alpha = hAlpha), Color.Transparent),
-                center = Offset(cx + markWidth * 0.23f, cy),
-                radius = markWidth * 0.38f
-            ),
-            radius = markWidth * 0.38f,
-            center = Offset(cx + markWidth * 0.23f, cy)
+            radius = markWidth * 0.48f,
+            center = Offset(cx, cy)
         )
     }
 
-    // Parametric full-bodied lemniscate geometry sized cleanly within [markWidth x markHeight]
-    // k = 0.42 produces lush, balanced loops matching the sculpted 3D Möbius launcher emblem.
     val k = 0.42f
     val maxRibbonHalf = (markHeight * 0.132f).coerceAtLeast(1.1f)
     val ampX = (markWidth * 0.5f - maxRibbonHalf * 1.18f).coerceAtLeast(markWidth * 0.28f)
-    // Peak |sin(t)*cos(t)/(1 + k*cos^2(t))| occurs near cos^2(t) = 1/(1 + sqrt(1+k)) ≈ 0.415 -> value ≈ 0.420
     val ampY = ((markHeight * 0.5f - maxRibbonHalf * 1.18f) / 0.422f).coerceAtLeast(markHeight * 0.52f)
 
     fun centerPoint(t: Double): Offset {
@@ -106,7 +83,7 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
     }
 
     fun ribbonHalfWidth(t: Double): Float {
-        val s2 = sin(t).let { (it * it).toFloat() } // 1 at outer loop crests, 0 at center crossover
+        val s2 = sin(t).let { (it * it).toFloat() }
         return maxRibbonHalf * (0.76f + 0.24f * s2)
     }
 
@@ -125,7 +102,6 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
         val tx = pNext.x - pPrev.x
         val ty = pNext.y - pPrev.y
         val len = hypot(tx, ty).coerceAtLeast(1e-4f)
-        // Normal oriented generally upward (sunlit top-left edge) across each strand
         var nx = ty / len
         var ny = -tx / len
         if (ny > 0f || (kotlin.math.abs(ny) < 0.08f && nx > 0f)) {
@@ -133,7 +109,6 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
             ny = -ny
         }
         val hw = ribbonHalfWidth(t)
-        // Subtle Möbius twist ridge shifts across the ribbon face as it orbits each loop
         val ridgeShift = (0.18f * cos(t).toFloat()) * hw
         return RibbonSample(
             center = p,
@@ -143,7 +118,11 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
         )
     }
 
-    fun buildRibbonPolygon(samples: List<RibbonSample>, topSelector: (RibbonSample) -> Offset, bottomSelector: (RibbonSample) -> Offset): Path {
+    fun buildRibbonPolygon(
+        samples: List<RibbonSample>,
+        topSelector: (RibbonSample) -> Offset,
+        bottomSelector: (RibbonSample) -> Offset
+    ): Path {
         val path = Path()
         if (samples.isEmpty()) return path
         val firstTop = topSelector(samples.first())
@@ -172,8 +151,7 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
         return path
     }
 
-    val steps = 76
-    // Under-strand: t in [0.46π .. 1.54π] (right crest -> bottom right -> center '\' under-bridge -> top left -> left crest)
+    val steps = 68
     val underStart = 0.46 * PI
     val underEnd = 1.54 * PI
     val underSamples = List(steps + 1) { idx ->
@@ -181,7 +159,6 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
         sampleAt(t)
     }
 
-    // Over-strand: t in [-0.54π .. +0.54π] (left crest -> bottom left -> center '/' over-bridge -> top right -> right crest)
     val overStart = -0.54 * PI
     val overEnd = 0.54 * PI
     val overSamples = List(steps + 1) { idx ->
@@ -192,140 +169,58 @@ internal fun DrawScope.drawSculptedMobiusInfinityMark(
     val leftEdgeX = cx - ampX - maxRibbonHalf
     val rightEdgeX = cx + ampX + maxRibbonHalf
 
-    val satinBaseBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to cyanDeep,
-            0.22f to cyanSatin,
-            0.50f to indigoDeep,
-            0.78f to violetDeep,
-            1.00f to violetSatin
-        ),
-        start = Offset(leftEdgeX, cy + markHeight * 0.22f),
+    val underBrush = Brush.linearGradient(
+        colors = listOf(silverMid, slateShadow, silverMid),
+        start = Offset(leftEdgeX, cy + markHeight * 0.20f),
         end = Offset(rightEdgeX, cy - markHeight * 0.16f)
     )
-
-    val satinLitFacetBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to cyanBright,
-            0.26f to cyanSatin,
-            0.50f to indigoLight,
-            0.76f to violetBright,
-            1.00f to violetSatin
-        ),
+    val litFacetBrush = Brush.linearGradient(
+        colors = listOf(whiteBright, platinumSatin, whiteBright),
         start = Offset(leftEdgeX, cy - markHeight * 0.28f),
         end = Offset(rightEdgeX, cy - markHeight * 0.08f)
     )
-
-    val overBaseBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to cyanSatin,
-            0.24f to lerp(cyanDeep, indigoSatin, 0.35f),
-            0.50f to indigoSatin,
-            0.78f to violetSatin,
-            1.00f to violetDeep
-        ),
-        start = Offset(leftEdgeX, cy + markHeight * 0.20f),
-        end = Offset(rightEdgeX, cy + markHeight * 0.05f)
+    val overBrush = Brush.linearGradient(
+        colors = listOf(platinumSatin, silverMid, platinumSatin),
+        start = Offset(leftEdgeX, cy + markHeight * 0.18f),
+        end = Offset(rightEdgeX, cy + markHeight * 0.04f)
     )
 
-    val specularBrush = Brush.linearGradient(
-        colorStops = arrayOf(
-            0.00f to Color.White.copy(alpha = 0.72f),
-            0.28f to cyanBright.copy(alpha = 0.62f),
-            0.52f to Color.White.copy(alpha = 0.55f),
-            0.80f to violetBright.copy(alpha = 0.72f),
-            1.00f to Color.White.copy(alpha = 0.50f)
-        ),
-        start = Offset(leftEdgeX, cy - markHeight * 0.3f),
-        end = Offset(rightEdgeX, cy - markHeight * 0.3f)
-    )
-
-    // ── PASS 1: Under-Crossing Sculpted Möbius Strand ─────────────────────────────
     val underFullPath = buildRibbonPolygon(underSamples, { it.upperEdge }, { it.lowerEdge })
     val underUpperFacetPath = buildRibbonPolygon(underSamples, { it.upperEdge }, { it.twistRidge })
-    val underSpecularPath = buildPolyline(underSamples) { it.upperEdge }
+    drawPath(path = underFullPath, brush = underBrush)
+    drawPath(path = underUpperFacetPath, brush = litFacetBrush, alpha = 0.90f)
 
-    drawPath(path = underFullPath, brush = satinBaseBrush)
-    drawPath(path = underUpperFacetPath, brush = satinLitFacetBrush, alpha = 0.88f)
-    drawPath(
-        path = underSpecularPath,
-        brush = specularBrush,
-        style = Stroke(
-            width = (maxRibbonHalf * 0.16f).coerceIn(0.75f, 2.2f),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-    )
-
-    // ── PASS 2: Real Clipped Crossover Occlusion Shadow (Strictly on Under-Strand) ─
     val overCenterBridgeSamples = overSamples.subList(steps / 4, (steps * 3) / 4 + 1)
     val overShadowAxis = buildPolyline(overCenterBridgeSamples) { it.center }
     clipPath(underFullPath) {
         drawPath(
             path = overShadowAxis,
-            color = Color(0xFF03050D).copy(alpha = 0.24f),
-            style = Stroke(width = maxRibbonHalf * 3.15f, cap = StrokeCap.Round)
-        )
-        drawPath(
-            path = overShadowAxis,
-            color = Color(0xFF03050D).copy(alpha = 0.42f),
-            style = Stroke(width = maxRibbonHalf * 2.40f, cap = StrokeCap.Round)
-        )
-        drawPath(
-            path = overShadowAxis,
-            color = Color(0xFF02040A).copy(alpha = 0.56f),
-            style = Stroke(width = maxRibbonHalf * 1.88f, cap = StrokeCap.Round)
+            color = Color(0xFF05070B).copy(alpha = 0.50f),
+            style = Stroke(width = maxRibbonHalf * 2.25f, cap = StrokeCap.Round)
         )
     }
 
-    // ── PASS 3: Over-Crossing Sculpted Möbius Strand + Twist Ridge + Specular Rim ─
     val overFullPath = buildRibbonPolygon(overSamples, { it.upperEdge }, { it.lowerEdge })
     val overUpperFacetPath = buildRibbonPolygon(overSamples, { it.upperEdge }, { it.twistRidge })
-    val overTwistRidgePath = buildPolyline(overSamples) { it.twistRidge }
     val overSpecularPath = buildPolyline(overSamples) { it.upperEdge }
-
-    drawPath(path = overFullPath, brush = overBaseBrush)
-    drawPath(path = overUpperFacetPath, brush = satinLitFacetBrush, alpha = 0.94f)
-
-    // Subtle sculpted 3D Möbius center bevel crease
-    drawPath(
-        path = overTwistRidgePath,
-        brush = Brush.horizontalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.34f),
-                indigoLight.copy(alpha = 0.24f),
-                Color.White.copy(alpha = 0.36f)
-            ),
-            startX = leftEdgeX,
-            endX = rightEdgeX
-        ),
-        style = Stroke(
-            width = (maxRibbonHalf * 0.13f).coerceIn(0.65f, 1.8f),
-            cap = StrokeCap.Round,
-            join = StrokeJoin.Round
-        )
-    )
-
-    // Crisp pearlescent top specular highlight rim
+    drawPath(path = overFullPath, brush = overBrush)
+    drawPath(path = overUpperFacetPath, brush = litFacetBrush, alpha = 0.96f)
     drawPath(
         path = overSpecularPath,
-        brush = specularBrush,
+        color = whiteBright.copy(alpha = 0.78f),
         style = Stroke(
-            width = (maxRibbonHalf * 0.18f).coerceIn(0.85f, 2.4f),
+            width = (maxRibbonHalf * 0.16f).coerceIn(0.8f, 2.2f),
             cap = StrokeCap.Round,
             join = StrokeJoin.Round
         )
     )
 }
 
-/**
- * Professional Sculpted Satin Möbius Infinity brand emblem in Cyan -> Indigo -> Violet.
- */
 @Composable
 fun InfinityBrandMark(
     modifier: Modifier = Modifier,
-    width: Dp = 38.dp,
-    height: Dp = 20.dp,
+    width: Dp = 32.dp,
+    height: Dp = 17.dp,
     @Suppress("UNUSED_PARAMETER") accent: Color = LocalAccentColor.current,
     showAmbientHalo: Boolean = false,
     contentDescriptionText: String? = "Infinity"
@@ -349,28 +244,16 @@ fun InfinityBrandMark(
     }
 }
 
-/**
- * Clean, authoritative modern geometric sans-serif "INFINITY" wordmark without sci-fi stencil
- * slices or trailing dual bars, rendered in bundled Outfit Bold with subtle satin Cyan-White-Violet polish.
- */
 @Composable
 fun InfinityStylizedWordmark(
     modifier: Modifier = Modifier,
-    letterHeight: Dp = 13.dp,
+    letterHeight: Dp = 12.dp,
     color: Color = Color.White,
-    @Suppress("UNUSED_PARAMETER") glowColor: Color = InfinityColors.DownloadsAccent,
-    contentDescriptionText: String? = "INFINITY"
+    @Suppress("UNUSED_PARAMETER") glowColor: Color = InfinityColors.SteamWhite,
+    contentDescriptionText: String? = "Infinity"
 ) {
     val density = LocalDensity.current
-    val fontSizeSp = with(density) { (letterHeight * 1.12f).toSp() }
-    val satinWordmarkBrush = Brush.horizontalGradient(
-        colors = listOf(
-            lerp(color, InfinityColors.HolographicCyan, 0.22f),
-            color,
-            lerp(color, InfinityColors.HolographicViolet, 0.24f)
-        )
-    )
-
+    val fontSizeSp = with(density) { (letterHeight * 1.08f).toSp() }
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier.semantics {
@@ -380,44 +263,44 @@ fun InfinityStylizedWordmark(
         }
     ) {
         Text(
-            text = "INFINITY",
+            text = "Infinity",
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
                 fontFamily = InfinityDisplayFont,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 fontSize = fontSizeSp,
                 lineHeight = fontSizeSp,
-                letterSpacing = 0.18.em,
-                brush = satinWordmarkBrush
+                letterSpacing = 0.04.em,
+                color = color
             )
         )
     }
 }
 
 /**
- * Paired Sculpted Möbius Infinity Emblem + clean modern geometric sans "INFINITY" wordmark.
+ * Clean monochrome white Infinity corner mark (no wordmark text by default).
  */
 @Composable
 fun InfinityBrandWordmark(
     compact: Boolean = false,
     accent: Color = LocalAccentColor.current,
-    showWordmark: Boolean = true,
+    showWordmark: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 9.dp),
         modifier = modifier
     ) {
         InfinityBrandMark(
-            width = if (compact) 32.dp else 38.dp,
-            height = if (compact) 17.dp else 20.dp,
+            width = if (compact) 28.dp else 32.dp,
+            height = if (compact) 15.dp else 17.dp,
             accent = accent
         )
         if (showWordmark) {
             InfinityStylizedWordmark(
-                letterHeight = if (compact) 11.dp else 13.dp,
+                letterHeight = if (compact) 11.dp else 12.dp,
                 glowColor = accent
             )
         }

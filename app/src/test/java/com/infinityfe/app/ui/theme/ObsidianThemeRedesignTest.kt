@@ -15,81 +15,79 @@ import org.junit.Test
 class ObsidianThemeRedesignTest {
 
     @Test
-    fun defaultAccentUsesHolographicCyanVioletAndAutoMode() {
-        assertEquals("#22D3EE", InfinityColors.DefaultAccentHex)
-        assertEquals(0xFF22D3EEL, InfinityColors.DefaultAccentArgb)
-        assertEquals(0xFFA855F7L, InfinityColors.DefaultSecondaryAccentArgb)
+    fun defaultAccentUsesCrispSteamOsWhiteAndSlateSecondary() {
+        assertEquals("#F8FAFC", InfinityColors.DefaultAccentHex)
+        assertEquals(0xFFF8FAFCL, InfinityColors.DefaultAccentArgb)
+        assertEquals(0xFFCBD5E1L, InfinityColors.DefaultSecondaryAccentArgb)
         assertEquals(InfinityColors.AUTO_PER_PAGE_ACCENT_HEX, AppSettings().fixedAccentHex)
         assertTrue(InfinityColors.isPerPageAuto(AppSettings().fixedAccentHex))
     }
 
     @Test
-    fun calibratedThemeSwatchesExposeSevenPresetsIncludingFivePageAuto() {
-        assertEquals(7, CYBERPUNK_THEME_SWATCHES.size)
-        assertEquals("AUTO" to "5-Page Auto Theme", CYBERPUNK_THEME_SWATCHES.first())
-        val labels = CYBERPUNK_THEME_SWATCHES.map { it.second }
+    fun calibratedSteamOsAccentSwatchesExposeFiveCleanPresets() {
+        assertEquals(5, STEAMOS_ACCENT_OPTIONS.size)
+        assertEquals(STEAMOS_ACCENT_OPTIONS, CYBERPUNK_THEME_SWATCHES)
+        assertEquals("#F8FAFC" to "SteamOS White", STEAMOS_ACCENT_OPTIONS.first())
+        val labels = STEAMOS_ACCENT_OPTIONS.map { it.second }
         assertEquals(
             listOf(
-                "5-Page Auto Theme",
-                "Holographic Cyan",
-                "RomM Purple",
-                "Trophy Gold",
-                "Downloads Emerald",
-                "Settings Cobalt",
-                "Plasma Magenta"
+                "SteamOS White",
+                "Deck Blue",
+                "Cool Slate",
+                "Muted Emerald",
+                "Warm Amber"
             ),
             labels
         )
-        CYBERPUNK_THEME_SWATCHES.drop(1).forEach { (hex, _) ->
+        STEAMOS_ACCENT_OPTIONS.forEach { (hex, _) ->
             assertTrue("Expected valid #RRGGBB hex for $hex", hex.matches(Regex("^#[0-9A-Fa-f]{6}$")))
         }
     }
 
     @Test
-    fun fiveFrontendPagesExposeDistinctThematicColorsAndSemanticStatusHighlights() {
-        assertEquals(0xFF22D3EEL, InfinityColors.sectionSignatureArgb(FrontendSection.LOCAL_LIBRARY))
-        assertEquals("Holographic Cyan", InfinityColors.sectionPalette(FrontendSection.LOCAL_LIBRARY).label)
-        assertEquals(0xFFA855F7L, InfinityColors.sectionSignatureArgb(FrontendSection.ROMM_SERVER))
-        assertEquals("RomM Purple", InfinityColors.sectionPalette(FrontendSection.ROMM_SERVER).label)
-        assertEquals(0xFFFBBF24L, InfinityColors.sectionSignatureArgb(FrontendSection.RETRO_ACHIEVEMENTS))
-        assertEquals("Trophy Gold", InfinityColors.sectionPalette(FrontendSection.RETRO_ACHIEVEMENTS).label)
-        assertEquals(0xFF10B981L, InfinityColors.sectionSignatureArgb(FrontendSection.DOWNLOADS))
-        assertEquals("Downloads Emerald", InfinityColors.sectionPalette(FrontendSection.DOWNLOADS).label)
-        assertEquals(0xFF3B82F6L, InfinityColors.sectionSignatureArgb(FrontendSection.SETTINGS))
-        assertEquals("Settings Cobalt", InfinityColors.sectionPalette(FrontendSection.SETTINGS).label)
+    fun fiveFrontendPagesShareUnifiedSteamOsWhiteChromeAndCohesiveMatteConsolePalettes() {
+        FrontendSection.entries.forEach { section ->
+            assertEquals(0xFFF8FAFCL, InfinityColors.sectionSignatureArgb(section))
+            assertEquals("SteamOS White", InfinityColors.sectionPalette(section).label)
+        }
 
-        val uniquePrimaries = FrontendSection.entries.map { InfinityColors.sectionSignatureArgb(it) }.toSet()
-        assertEquals(5, uniquePrimaries.size)
-        assertEquals(5, InfinityColors.PrismaticRibbonColors.size)
-        assertEquals(5, InfinityColors.PrismaticRibbonColors.toSet().size)
-
-        // Subtle semantic status highlight tokens for enabled toggles (green) and active selections (pale yellow)
+        // Semantic status tokens
         assertEquals(0xFF10B981L, InfinityColors.EnabledGreen.value.toLong() ushr 32)
-        assertEquals(0xFFFDE68AL, InfinityColors.ActiveSelectionPaleYellow.value.toLong() ushr 32)
+        assertEquals(0xFFF8FAFCL, InfinityColors.ActiveSelectionPaleYellow.value.toLong() ushr 32)
         assertNotEquals(InfinityColors.TextPrimary, InfinityColors.EnabledLabelTint)
-        assertNotEquals(InfinityColors.TextPrimary, InfinityColors.ActiveSelectionLabelTint)
+        assertEquals(InfinityColors.TextPrimary, InfinityColors.ActiveSelectionLabelTint)
 
-        val glassTopColors = listOf("ps2", "gc", "3ds", "psp", "switch", "n64")
-            .map { platformGlassPalette(it).topColor }
-            .toSet()
-        assertEquals(6, glassTopColors.size)
-        assertEquals(InfinityColors.HolographicCyan, InfinityColors.parseHexColorOrNull("#22D3EE"))
+        // Unified matte charcoal-slate console card palette (no rainbow per-console cards)
+        val defaultPalette = platformGlassPalette("snes")
+        assertEquals(InfinityColors.SteamWhite, defaultPalette.rimGlow)
+        assertEquals(InfinityColors.SteamWhite, InfinityColors.parseHexColorOrNull("#F8FAFC"))
     }
 
     @Test
-    fun settingsMatrixExposesSixCategoriesAndFiltersDockInSingleScreenMode() {
-        assertEquals(6, SettingsCategory.entries.size)
-        assertEquals(SettingsCategory.LIBRARY, SettingsCategory.entries.first())
-        assertEquals(SettingsCategory.ABOUT, SettingsCategory.entries.last())
-        assertEquals(21, SettingsSubcategory.entries.size)
+    fun directSevenTabSettingsTaxonomyExposesSevenCategoriesAndTenSubcategories() {
+        assertEquals(7, SettingsCategory.entries.size)
+        assertEquals(
+            listOf(
+                SettingsCategory.LIBRARY,
+                SettingsCategory.EMULATORS,
+                SettingsCategory.DISPLAY,
+                SettingsCategory.CONTROLS,
+                SettingsCategory.AUDIO,
+                SettingsCategory.ONLINE,
+                SettingsCategory.SYSTEM
+            ),
+            SettingsCategory.entries
+        )
+        assertEquals(10, SettingsSubcategory.entries.size)
 
         val expectedCounts = mapOf(
-            SettingsCategory.LIBRARY to 4,
-            SettingsCategory.DISPLAY to 3,
-            SettingsCategory.ACCOUNTS to 4,
-            SettingsCategory.EMULATORS to 4,
-            SettingsCategory.CONTROLS to 5,
-            SettingsCategory.ABOUT to 1
+            SettingsCategory.LIBRARY to 1,
+            SettingsCategory.EMULATORS to 1,
+            SettingsCategory.DISPLAY to 1,
+            SettingsCategory.CONTROLS to 2,
+            SettingsCategory.AUDIO to 1,
+            SettingsCategory.ONLINE to 1,
+            SettingsCategory.SYSTEM to 3
         )
         SettingsCategory.entries.forEach { category ->
             val expected = expectedCounts.getValue(category)
@@ -98,31 +96,19 @@ class ObsidianThemeRedesignTest {
                 expected,
                 category.subcategories.size
             )
-            assertEquals(
-                "Expected $expected unique subcategories in ${category.name}",
-                expected,
-                category.subcategories.toSet().size
-            )
+            assertEquals(category.subcategories.first(), category.primarySubcategory)
+            assertEquals(InfinityColors.SteamWhite, settingsCategoryAccentColor(category))
+            assertEquals(InfinityColors.SteamSlateSecondary, settingsCategorySecondaryColor(category))
         }
+
         val assigned = SettingsCategory.entries.flatMap { it.subcategories }.toSet()
-        assertEquals(21, assigned.size)
+        assertEquals(10, assigned.size)
         assertEquals(SettingsSubcategory.entries.toSet(), assigned)
 
-        // Dual-Screen exposes Bottom Dock; Single-Screen hides Dock category & search hits completely
-        assertEquals(3, SettingsCategory.DISPLAY.visibleSubcategories(includeDock = true).size)
-        assertEquals(2, SettingsCategory.DISPLAY.visibleSubcategories(includeDock = false).size)
-        org.junit.Assert.assertFalse(
-            SettingsCategory.DISPLAY.visibleSubcategories(includeDock = false)
-                .contains(SettingsSubcategory.SECONDARY_BOTTOM_DOCK)
-        )
-
-        val dockResultsDual = SettingsSubcategory.search("dock", includeDock = true)
-        assertTrue(dockResultsDual.contains(SettingsSubcategory.SECONDARY_BOTTOM_DOCK))
-        val dockResultsSingle = SettingsSubcategory.search("dock", includeDock = false)
-        assertTrue(dockResultsSingle.isEmpty())
-
-        val errorResults = SettingsSubcategory.search("error")
-        assertTrue(errorResults.contains(SettingsSubcategory.ABOUT_OVERVIEW))
+        assertTrue(SettingsSubcategory.search("dock").contains(SettingsSubcategory.DISPLAY_TAB))
+        assertTrue(SettingsSubcategory.search("error").contains(SettingsSubcategory.ABOUT_OVERVIEW))
+        assertTrue(SettingsSubcategory.search("region clones").contains(SettingsSubcategory.LIBRARY_TAB))
+        assertTrue(SettingsSubcategory.search("save vault").contains(SettingsSubcategory.SYSTEM_TAB))
     }
 
     @Test
@@ -153,18 +139,5 @@ class ObsidianThemeRedesignTest {
         com.infinityfe.app.ui.components.PasswordVisibilityRegistry.toggle(fieldId)
         org.junit.Assert.assertFalse(com.infinityfe.app.ui.components.PasswordVisibilityRegistry.isVisible(fieldId))
         com.infinityfe.app.ui.components.PasswordVisibilityRegistry.onFocusStateChanged(fieldId, active = false)
-    }
-
-    @Test
-    fun sixSettingsCategoriesExposeDistinctSignatureColorTriads() {
-        val primaries = SettingsCategory.entries.map { category ->
-            com.infinityfe.app.ui.components.categoryColorTriad(category).first
-        }
-        assertEquals(6, primaries.toSet().size)
-        SettingsCategory.entries.forEach { category ->
-            val (triadPrimary, triadSecondary, _) = com.infinityfe.app.ui.components.categoryColorTriad(category)
-            assertEquals("Category ${category.name} accent should match triad primary", triadPrimary, settingsCategoryAccentColor(category))
-            assertEquals("Category ${category.name} secondary should match triad secondary", triadSecondary, settingsCategorySecondaryColor(category))
-        }
     }
 }

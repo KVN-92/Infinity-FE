@@ -59,8 +59,7 @@ fun ConsoleCornerHud(
         blurRadius = 6f
     )
     val batteryTint = when {
-        telemetry.batteryPercent <= 15 -> InfinityColors.Danger
-        telemetry.isCharging -> InfinityColors.Success
+        telemetry.batteryPercent < 15 -> InfinityColors.Danger
         else -> Color.White.copy(alpha = 0.94f)
     }
 

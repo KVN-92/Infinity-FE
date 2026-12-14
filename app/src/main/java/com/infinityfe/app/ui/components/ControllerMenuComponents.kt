@@ -165,6 +165,7 @@ import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+import com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons
 import com.infinityfe.app.ui.theme.UiTokens
 import kotlinx.coroutines.delay
 
@@ -659,11 +660,14 @@ fun ConsoleActionBadge(
     modifier: Modifier = Modifier
 ) {
     val glyphGeneration = LocalButtonGlyphGeneration.current
-    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val glyphs = remember(glyphGeneration, swapConfirmBack) {
+        buttonGlyphsFor(glyphGeneration, swapConfirmBack = swapConfirmBack)
+    }
     val contentColor = if (solid) InfinityColors.TextPrimary else accent
     val trimmed = text.trim()
 
-    val parsedBadge = remember(trimmed, glyphGeneration) {
+    val parsedBadge = remember(trimmed, glyphGeneration, swapConfirmBack) {
         val (prefixLabel, body) = if (trimmed.startsWith("EDITING • ")) {
             "EDITING • " to trimmed.removePrefix("EDITING • ").trimStart()
         } else {
@@ -718,14 +722,14 @@ fun ConsoleActionBadge(
                         softWrap = false
                     )
                 }
-                val isHardwareGlyph = resolveButtonGlyphRole(glyphKey, glyphGeneration) != ButtonGlyphRole.OTHER
+                val isHardwareGlyph = resolveButtonGlyphRole(glyphKey, glyphGeneration, swapConfirmBack = swapConfirmBack) != ButtonGlyphRole.OTHER
                 if (isHardwareGlyph) {
                     ButtonGlyphCap(
                         key = glyphKey,
                         generation = glyphGeneration,
                         accent = accent,
                         highlighted = solid,
-                        capSize = 15.dp,
+                        capSize = 19.5.dp,
                         compact = true
                     )
                 } else {
@@ -910,6 +914,7 @@ fun ConsoleActionRow(
     subtitle: String? = null,
     valueBadge: String? = null,
     icon: ImageVector? = null,
+    iconOverlayButtonGlyph: String? = null,
     isFocused: Boolean = false,
     enabled: Boolean = true,
     isDestructive: Boolean = false,
@@ -921,7 +926,9 @@ fun ConsoleActionRow(
     modifier: Modifier = Modifier
 ) {
     val effectiveTint = if (isDestructive) InfinityColors.Danger else accent
-    val resolvedActionBadgeLabel = actionBadgeLabel ?: "${buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm} Open"
+    val glyphGen = LocalButtonGlyphGeneration.current
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val resolvedActionBadgeLabel = actionBadgeLabel ?: "${buttonGlyphsFor(glyphGen, swapConfirmBack = swapConfirmBack).confirm} Open"
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = effectiveTint,
@@ -939,17 +946,31 @@ fun ConsoleActionRow(
                 .heightIn(min = UiTokens.SettingsItemMinHeight)
                 .padding(horizontal = UiTokens.SettingsItemHorizontalPadding, vertical = UiTokens.SettingsItemVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (icon != null) {
-                InfinityIconBadge(
-                    icon = icon,
-                    accent = effectiveTint,
-                    isFocused = isFocused,
-                    size = 34.dp,
-                    iconSize = 18.dp,
-                    shape = RoundedCornerShape(9.dp)
-                )
+                Box(modifier = Modifier.size(38.dp)) {
+                    InfinityIconBadge(
+                        icon = icon,
+                        accent = effectiveTint,
+                        isFocused = isFocused,
+                        size = 36.dp,
+                        iconSize = 18.dp,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.align(Alignment.TopStart)
+                    )
+                    if (!iconOverlayButtonGlyph.isNullOrBlank()) {
+                        ButtonGlyphCap(
+                            key = iconOverlayButtonGlyph,
+                            generation = glyphGen,
+                            accent = effectiveTint,
+                            highlighted = true,
+                            capSize = 15.dp,
+                            compact = true,
+                            modifier = Modifier.align(Alignment.BottomEnd)
+                        )
+                    }
+                }
             }
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -1082,7 +1103,8 @@ fun ConsoleToggleRow(
     bringIntoViewOnFocus: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current, swapConfirmBack = swapConfirmBack).confirm
     ConsoleFocusRowShell(
         isFocused = isFocused,
         accent = accent,
@@ -2340,7 +2362,7 @@ fun ControllerSearchBar(
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
+    val glyphs = buttonGlyphsFor(glyphGeneration, swapConfirmBack = LocalSwapConfirmBackButtons.current)
     val isEditing = activeTextEditId == fieldId
     val focusRequester = remember(fieldId) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -2582,14 +2604,16 @@ fun ConsoleModalBackdrop(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onTouchInput: () -> Unit = {},
-    maxWidthDp: Int = 560,
-    maxHeightFraction: Float = 0.90f,
+    maxWidthDp: Int = 620,
+    maxHeightFraction: Float = 0.92f,
+    fullScreen: Boolean = false,
     animateOnMount: Boolean = true,
     content: @Composable BoxScope.() -> Unit
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
     val visibleState = remember { MutableTransitionState(!animateOnMount).apply { targetState = true } }
+    BackHandler(onBack = onDismiss)
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -2601,7 +2625,10 @@ fun ConsoleModalBackdrop(
                 onTouchInput()
                 onDismiss()
             }
-            .padding(horizontal = 20.dp, vertical = 14.dp),
+            .padding(
+                horizontal = if (fullScreen) 0.dp else 14.dp,
+                vertical = if (fullScreen) 0.dp else 10.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         AnimatedVisibility(
@@ -2609,49 +2636,59 @@ fun ConsoleModalBackdrop(
             enter = ConsoleMotion.modalEnterTransition(),
             exit = ConsoleMotion.modalExitTransition()
         ) {
-            val modalShape = RoundedCornerShape(14.dp)
+            val modalShape = RoundedCornerShape(if (fullScreen) 0.dp else 16.dp)
             Box(
-                modifier = Modifier
-                    .fillMaxWidth(0.94f)
-                    .widthIn(max = maxWidthDp.dp)
-                    .heightIn(max = 600.dp)
-                    .fillMaxHeight(maxHeightFraction)
-                    .drawBehind {
-                        val outline = modalShape.createOutline(size, layoutDirection, this)
-                        drawOutline(
-                            outline = outline,
+                modifier = if (fullScreen) {
+                    Modifier
+                        .fillMaxSize()
+                        .background(InfinityColors.OledBlack)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                } else {
+                    Modifier
+                        .fillMaxWidth(0.96f)
+                        .widthIn(max = maxWidthDp.dp)
+                        .heightIn(max = 680.dp)
+                        .fillMaxHeight(maxHeightFraction)
+                        .drawBehind {
+                            val outline = modalShape.createOutline(size, layoutDirection, this)
+                            drawOutline(
+                                outline = outline,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        accent.copy(alpha = 0.24f),
+                                        secondaryAccent.copy(alpha = 0.20f)
+                                    )
+                                ),
+                                style = Stroke(width = 5.5.dp.toPx())
+                            )
+                        }
+                        .clip(modalShape)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    InfinityColors.tintedGlassTop(accent, focused = true).copy(alpha = 0.96f),
+                                    InfinityColors.ModalSurfaceBottom
+                                )
+                            )
+                        )
+                        .border(
+                            width = 1.4.dp,
                             brush = Brush.linearGradient(
                                 colors = listOf(
-                                    accent.copy(alpha = 0.22f),
-                                    secondaryAccent.copy(alpha = 0.18f)
+                                    accent.copy(alpha = 0.85f),
+                                    secondaryAccent.copy(alpha = 0.64f)
                                 )
                             ),
-                            style = Stroke(width = 5.dp.toPx())
+                            shape = modalShape
                         )
-                    }
-                    .clip(modalShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                InfinityColors.tintedGlassTop(accent, focused = true).copy(alpha = 0.96f),
-                                InfinityColors.ModalSurfaceBottom
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.4.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.82f),
-                                secondaryAccent.copy(alpha = 0.62f)
-                            )
-                        ),
-                        shape = modalShape
-                    )
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {}
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {}
+                }
             ) {
                 Box(modifier = Modifier.fillMaxSize(), content = content)
             }
@@ -2663,7 +2700,9 @@ data class ConsoleOptionItem(
     val id: String,
     val label: String,
     val subtitle: String? = null,
-    val isDestructive: Boolean = false
+    val isDestructive: Boolean = false,
+    val icon: ImageVector? = null,
+    val assignedButtonGlyph: String? = null
 )
 
 @Composable
@@ -2681,13 +2720,13 @@ fun ConsoleOptionsOverlay(
     animateOnMount: Boolean = true
 ) {
     val accent = LocalAccentColor.current
-    val secondaryAccent = LocalSecondaryAccentColor.current
     val glyphGeneration = if (buttonGlyphStyle == LocalButtonGlyphStyle.current) {
         LocalButtonGlyphGeneration.current
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val glyphs = buttonGlyphsFor(glyphGeneration, swapConfirmBack = swapConfirmBack)
     val visibleState = remember { MutableTransitionState(!animateOnMount).apply { targetState = true } }
     Box(
         modifier = modifier
@@ -2700,7 +2739,7 @@ fun ConsoleOptionsOverlay(
                 onTouchInput()
                 onDismiss()
             }
-            .padding(18.dp),
+            .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
         AnimatedVisibility(
@@ -2711,38 +2750,20 @@ fun ConsoleOptionsOverlay(
             val modalShape = RoundedCornerShape(14.dp)
             Box(
                 modifier = Modifier
-                    .widthIn(max = 460.dp)
+                    .widthIn(max = 500.dp)
                     .fillMaxWidth()
-                    .drawBehind {
-                        val outline = modalShape.createOutline(size, layoutDirection, this)
-                        drawOutline(
-                            outline = outline,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    accent.copy(alpha = 0.22f),
-                                    secondaryAccent.copy(alpha = 0.18f)
-                                )
-                            ),
-                            style = Stroke(width = 5.dp.toPx())
-                        )
-                    }
                     .clip(modalShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.tintedGlassTop(accent, focused = true).copy(alpha = 0.96f),
+                                InfinityColors.ModalSurfaceTop,
                                 InfinityColors.ModalSurfaceBottom
                             )
                         )
                     )
                     .border(
-                        width = 1.4.dp,
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                accent.copy(alpha = 0.82f),
-                                secondaryAccent.copy(alpha = 0.62f)
-                            )
-                        ),
+                        width = 1.dp,
+                        color = InfinityColors.HairlineTopRim,
                         shape = modalShape
                     )
                     .clickable(
@@ -2752,19 +2773,21 @@ fun ConsoleOptionsOverlay(
                     .testTag("console_options_overlay")
             ) {
                 Column(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TextPrimary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -2773,40 +2796,49 @@ fun ConsoleOptionsOverlay(
                             if (!subtitle.isNullOrBlank()) {
                                 Text(
                                     text = subtitle,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = accent,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = InfinityColors.TextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
-                        if (!isControllerMode) {
-                            IconButton(
-                                onClick = {
-                                    onTouchInput()
-                                    onDismiss()
-                                },
-                                modifier = Modifier
-                                    .size(30.dp)
-                                    .focusProperties { canFocus = false }
-                            ) {
-                                Icon(Icons.Rounded.Close, contentDescription = "Close", tint = InfinityColors.TextSecondary)
-                            }
+                        IconButton(
+                            onClick = {
+                                onTouchInput()
+                                onDismiss()
+                            },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .focusProperties { canFocus = false }
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close",
+                                tint = InfinityColors.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
+
+                    HorizontalDivider(color = InfinityColors.HairlineBorder, thickness = 0.75.dp)
 
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
+                            .heightIn(max = 360.dp)
                             .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         options.forEachIndexed { idx, opt ->
                             val focused = isControllerMode && idx == focusedIndex.coerceIn(0, (options.size - 1).coerceAtLeast(0))
+                            val secondaryBadge = opt.assignedButtonGlyph?.takeIf { it.isNotBlank() }?.let { "$it Key" }
                             ConsoleActionRow(
                                 title = opt.label,
                                 subtitle = opt.subtitle,
+                                icon = opt.icon,
+                                iconOverlayButtonGlyph = opt.assignedButtonGlyph,
+                                secondaryBadgeLabel = secondaryBadge,
                                 isFocused = focused,
                                 isDestructive = opt.isDestructive,
                                 accent = accent,
@@ -2818,18 +2850,9 @@ fun ConsoleOptionsOverlay(
                             )
                         }
                     }
-
-                    if (isControllerMode) {
-                        ButtonPromptBar(
-                            prompts = listOf(
-                                ButtonPrompt(glyphs.confirm, "Select", highlighted = true),
-                                ButtonPrompt("D-Pad", "Choose"),
-                                ButtonPrompt(glyphs.back, "Close")
-                            )
-                        )
-                    }
                 }
             }
         }
     }
 }
+

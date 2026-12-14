@@ -17,6 +17,7 @@ enum class GameSortOrder(val label: String) {
     TITLE_ASC("Title A–Z"),
     TITLE_DESC("Title Z–A"),
     RECENTLY_PLAYED("Recently Played"),
+    RECENTLY_ADDED("Recently Added"),
     MOST_PLAYED("Most Played"),
     RELEASE_DATE("Release Date");
 
@@ -25,6 +26,7 @@ enum class GameSortOrder(val label: String) {
             TITLE_ASC,
             TITLE_DESC,
             RECENTLY_PLAYED,
+            RECENTLY_ADDED,
             RELEASE_DATE
         )
 
@@ -158,7 +160,8 @@ enum class PageOptionsMenuKind {
     ROMM,
     RETRO_ACHIEVEMENTS,
     DOWNLOADS,
-    ANDROID_FOLDER
+    ANDROID_FOLDER,
+    SETTINGS
 }
 
 enum class ModalGamepadCommand {
@@ -198,20 +201,6 @@ enum class WizardTransitionPhase {
     INTRO,
     OUTRO
 }
-
-enum class RouletteScope(val label: String) {
-    CURRENT_VIEW("Current View"),
-    UNPLAYED("Unplayed Backlog"),
-    FAVORITES("Favorites"),
-    ALL_GAMES("All Games")
-}
-
-data class RouletteModalState(
-    val scope: RouletteScope = RouletteScope.CURRENT_VIEW,
-    val candidateIds: List<Long> = emptyList(),
-    val pickedGameId: Long? = null,
-    val spinNonce: Int = 0
-)
 
 data class LaunchIgnitionOverlayState(
     val gameId: Long,
@@ -386,11 +375,15 @@ data class DualScreenUiState(
     val launchIgnitionOverlay: LaunchIgnitionOverlayState? = null,
     val preLaunchPrompt: PreLaunchPromptState? = null,
     val preLaunchPromptFocusIndex: Int = 0,
-    val launchCommandInspection: com.infinityfe.app.emulator.LaunchCommandInspection? = null,
-    val rouletteModalState: RouletteModalState? = null,
+    val standaloneZipExtractProgressPercent: Int? = null,
+    val quickCollectionPickerGameId: Long? = null,
+    val rommOptionsRomId: Int? = null,
+    val rommOptionsFocusIndex: Int = 0,
+    val isHiddenGamesModalOpen: Boolean = false,
+    val downloadCompletionToastMessage: String? = null,
     val pinModalRequest: ParentalPinModalRequest? = null,
     val isAmoledBlackoutActive: Boolean = false,
-    val sessionBreakReminderVisible: Boolean = false,
+    val isManualCompanionBlackoutActive: Boolean = false,
     val isCompanionBlackout: Boolean = false,
     val secondaryActivityAlive: Boolean = false,
     val secondaryActivityResumed: Boolean = false,
@@ -413,9 +406,9 @@ data class DualScreenUiState(
     val appDrawerActionMenuSlotIndex: Int? = null,
     val appDrawerActionMenuFocusIndex: Int = 0,
     val appDrawerAssigningDockSlot: Int? = null,
-    val unifiedAccentColorArgb: Long = 0xFF22D3EEL,
-    val secondaryAccentColorArgb: Long = 0xFFA855F7L,
-    val dynamicAccentColorArgb: Long = 0xFF22D3EEL,
+    val unifiedAccentColorArgb: Long = 0xFFF8FAFCL,
+    val secondaryAccentColorArgb: Long = 0xFF94A3B8L,
+    val dynamicAccentColorArgb: Long = 0xFF64748BL,
     val favoriteHoldOverlay: FavoriteHoldOverlayState? = null,
     val isPortraitTestMode: Boolean = false,
     val focusedEmulatorPickerTitle: String? = null,

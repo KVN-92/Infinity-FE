@@ -30,9 +30,10 @@ const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 const val DEFAULT_UI_SOUND_VOLUME = 0.55f
 const val DEFAULT_HAPTIC_VIBRATION_STRENGTH = 0.70f
 const val DEFAULT_MUSIC_VOLUME = 0.45f
-const val DEFAULT_HOME_MUSIC_ENABLED = true
 const val DEFAULT_KID_MUSIC_ENABLED = true
 const val DEFAULT_KID_MUSIC_VOLUME = 0.25f
+const val DEFAULT_ANALOG_DEADZONE = 0.55f
+const val DEFAULT_STEAM_ACCENT_HEX = "#F8FAFC"
 
 fun normalizeBottomDockSlotCount(count: Int): Int =
     count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -108,18 +109,20 @@ enum class ScreenMode {
     FORCE_SINGLE
 }
 
-enum class DualScreenPreset {
-    SHOWCASE_TOP_DECK_BOTTOM,
-    LIBRARY_TOP_DETAILS_BOTTOM
-}
-
 enum class ButtonGlyphStyle {
+    GENERIC,
     XBOX,
     PLAYSTATION,
-    NINTENDO,
-    GENERIC
+    NINTENDO
 }
 
+/**
+ * Clean 4-style controller button legend catalog:
+ * - [GENERIC_NEUTRAL]: Physical AYN Thor / Odin dark-matte dome caps (`A/B/X/Y · L1/R1 · L2/R2`)
+ * - [XBOX_SERIES]: Modern Xbox (`A/B/X/Y · LB/RB · LT/RT`)
+ * - [PLAYSTATION_PS5]: Modern PlayStation (`✕/○/□/△ · L1/R1 · L2/R2`)
+ * - [NINTENDO_SWITCH]: Nintendo Switch (`B/A/Y/X · L/R · ZL/ZR`)
+ */
 enum class ButtonGlyphGeneration(
     val style: ButtonGlyphStyle,
     val displayName: String,
@@ -127,121 +130,44 @@ enum class ButtonGlyphGeneration(
     val eraTag: String,
     val paletteSummary: String
 ) {
-    // Xbox eras
-    XBOX_ORIGINAL(
-        style = ButtonGlyphStyle.XBOX,
-        displayName = "Original Xbox",
-        shortLabel = "OG Xbox",
-        eraTag = "Duke / S · 2001",
-        paletteSummary = "Deep Emerald Jewels & BLK/WHT"
-    ),
-    XBOX_360(
-        style = ButtonGlyphStyle.XBOX,
-        displayName = "Xbox 360",
-        shortLabel = "360",
-        eraTag = "360 · 2005",
-        paletteSummary = "Glossy Silver-Rim Jewels & LB/RB"
+    GENERIC_NEUTRAL(
+        style = ButtonGlyphStyle.GENERIC,
+        displayName = "AYN Handheld",
+        shortLabel = "AYN",
+        eraTag = "AYN Matte",
+        paletteSummary = "Matte Slate Dome Caps & L1/R1"
     ),
     XBOX_SERIES(
         style = ButtonGlyphStyle.XBOX,
-        displayName = "Xbox One / Series",
-        shortLabel = "Series X|S",
-        eraTag = "Modern · 2013+",
-        paletteSummary = "Matte Obsidian Keycaps & View/Menu"
-    ),
-
-    // PlayStation eras
-    PLAYSTATION_PS1_PS2(
-        style = ButtonGlyphStyle.PLAYSTATION,
-        displayName = "PS1 / PS2 Classic",
-        shortLabel = "PS1/PS2",
-        eraTag = "DualShock · 1994",
-        paletteSummary = "Matte Slate Caps & Select/Start"
-    ),
-    PLAYSTATION_PS3_PS4(
-        style = ButtonGlyphStyle.PLAYSTATION,
-        displayName = "PS3 / PS4 DualShock",
-        shortLabel = "PS3/PS4",
-        eraTag = "DualShock 3/4 · 2006",
-        paletteSummary = "Glossy Obsidian Glass & Share/Opt"
+        displayName = "Xbox",
+        shortLabel = "Xbox",
+        eraTag = "Modern Xbox",
+        paletteSummary = "Color ABXY & LB/RB"
     ),
     PLAYSTATION_PS5(
         style = ButtonGlyphStyle.PLAYSTATION,
-        displayName = "PS5 DualSense",
-        shortLabel = "PS5",
-        eraTag = "DualSense · 2020",
-        paletteSummary = "Frosted Crystal Ice & Create/Opt"
-    ),
-
-    // Nintendo eras
-    NINTENDO_NES(
-        style = ButtonGlyphStyle.NINTENDO,
-        displayName = "NES",
-        shortLabel = "NES",
-        eraTag = "NES / Famicom · 1983",
-        paletteSummary = "Beveled Pad & Crimson B/A"
-    ),
-    NINTENDO_SNES_JP(
-        style = ButtonGlyphStyle.NINTENDO,
-        displayName = "SNES (JP / EU 4-Color)",
-        shortLabel = "SNES JP",
-        eraTag = "Super Famicom · 1990",
-        paletteSummary = "4-Color B/A/Y/X & Warm Grey L/R"
-    ),
-    NINTENDO_SNES_US(
-        style = ButtonGlyphStyle.NINTENDO,
-        displayName = "SNES (US Purple)",
-        shortLabel = "SNES US",
-        eraTag = "Super NES NA · 1991",
-        paletteSummary = "Deep Violet B/A & Concave Lilac Y/X"
-    ),
-    NINTENDO_N64(
-        style = ButtonGlyphStyle.NINTENDO,
-        displayName = "Nintendo 64",
-        shortLabel = "N64",
-        eraTag = "N64 · 1996",
-        paletteSummary = "Cobalt A · Green B · Gold C-Buttons"
-    ),
-    NINTENDO_GAMECUBE(
-        style = ButtonGlyphStyle.NINTENDO,
-        displayName = "GameCube",
-        shortLabel = "GameCube",
-        eraTag = "GCN · 2001",
-        paletteSummary = "Emerald A · Ruby B · Kidney X/Y"
-    ),
-    NINTENDO_WII(
-        style = ButtonGlyphStyle.NINTENDO,
-        displayName = "Wii",
-        shortLabel = "Wii",
-        eraTag = "Wii Classic · 2006",
-        paletteSummary = "Pearl White & Cyan Backlit Rim"
+        displayName = "PlayStation",
+        shortLabel = "PlayStation",
+        eraTag = "DualSense",
+        paletteSummary = "Monochrome Shapes & L1/R1"
     ),
     NINTENDO_SWITCH(
         style = ButtonGlyphStyle.NINTENDO,
         displayName = "Nintendo Switch",
         shortLabel = "Switch",
-        eraTag = "Switch · 2017",
-        paletteSummary = "Crisp Monochrome White on Slate"
-    ),
-
-    // Generic neutral
-    GENERIC_NEUTRAL(
-        style = ButtonGlyphStyle.GENERIC,
-        displayName = "Generic Neutral",
-        shortLabel = "Neutral",
-        eraTag = "Universal",
-        paletteSummary = "Neutral OLED Slate Capsules"
+        eraTag = "Switch",
+        paletteSummary = "Crisp White BAYX & L/R"
     );
 
     companion object {
         fun generationsFor(style: ButtonGlyphStyle): List<ButtonGlyphGeneration> =
-            entries.filter { it.style == style }
+            listOf(defaultFor(style))
 
         fun defaultFor(style: ButtonGlyphStyle): ButtonGlyphGeneration = when (style) {
+            ButtonGlyphStyle.GENERIC -> GENERIC_NEUTRAL
             ButtonGlyphStyle.XBOX -> XBOX_SERIES
             ButtonGlyphStyle.PLAYSTATION -> PLAYSTATION_PS5
             ButtonGlyphStyle.NINTENDO -> NINTENDO_SWITCH
-            ButtonGlyphStyle.GENERIC -> GENERIC_NEUTRAL
         }
 
         fun resolveFor(
@@ -254,21 +180,28 @@ enum class ButtonGlyphGeneration(
                 defaultFor(style)
             }
         }
+
+        fun fromRawOrLegacy(
+            raw: String?,
+            fallbackStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC
+        ): ButtonGlyphGeneration {
+            val clean = raw?.trim()?.uppercase().orEmpty()
+            if (clean.isEmpty()) return defaultFor(fallbackStyle)
+            entries.firstOrNull { it.name == clean }?.let { return it }
+            return when {
+                clean.startsWith("XBOX_") -> XBOX_SERIES
+                clean.startsWith("PLAYSTATION_") -> PLAYSTATION_PS5
+                clean.startsWith("NINTENDO_") -> NINTENDO_SWITCH
+                clean.startsWith("GENERIC") -> GENERIC_NEUTRAL
+                else -> defaultFor(fallbackStyle)
+            }
+        }
     }
 }
 
 enum class RommAuthMode {
     CREDENTIALS,
     API_TOKEN
-}
-
-enum class CompanionTelemetryMetric {
-    TEMP,
-    FAN,
-    CPU,
-    GPU,
-    POWER,
-    RAM
 }
 
 data class AppSettings(
@@ -279,42 +212,35 @@ data class AppSettings(
     val rommDownloadTargetSlot: Int = 1,
     val mediaRootPath: String? = null,
     val mediaRootTreeUri: String? = null,
-    val useSortedConsolesFolder: Boolean = true,
     val screenMode: ScreenMode = ScreenMode.AUTO_DUAL,
-    val dualScreenPreset: DualScreenPreset = DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
-    val isScreenSwapped: Boolean = false,
     val preferredSecondaryDisplayId: Int? = null,
     val companionEnabled: Boolean = true,
     val autoYieldDualScreenEmulators: Boolean = true,
     val confirmGameSwitch: Boolean = true,
-    val buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
+    val buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
-    val hapticFeedbackEnabled: Boolean = true,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
+    val uiSoundProfile: UiSoundProfile = UiSoundProfile.STEAM_MATTE,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
-    val homeMusicEnabled: Boolean = DEFAULT_HOME_MUSIC_ENABLED,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
     val kidMusicVolume: Float = DEFAULT_KID_MUSIC_VOLUME,
-    val analogDeadzone: Float = 0.55f,
+    val analogDeadzone: Float = DEFAULT_ANALOG_DEADZONE,
     val dynamicAccentEnabled: Boolean = true,
-    val fixedAccentHex: String = "AUTO",
+    val fixedAccentHex: String = DEFAULT_STEAM_ACCENT_HEX,
     val autoImportLocalMedia: Boolean = true,
+    val autoScrapeAfterScan: Boolean = true,
+    val hideRegionClones: Boolean = false,
+    val preferredRegionOrder: String = DEFAULT_PREFERRED_REGION_ORDER,
+    val pauseDownloadsDuringGameplay: Boolean = false,
+    val globalSearchIncludeRomm: Boolean = true,
     val steamGridDbApiKey: String = "",
     val screenScraperUser: String = "",
     val screenScraperPassword: String = "",
     val homeLauncherEnabled: Boolean = false,
-    val deckCompactListMode: Boolean = false,
     val showHiddenGames: Boolean = false,
-    val companionDimOled: Boolean = false,
     val companionTelemetryBarEnabled: Boolean = true,
-    val companionTelemetryShowTemp: Boolean = true,
-    val companionTelemetryShowFan: Boolean = true,
-    val companionTelemetryShowCpu: Boolean = true,
-    val companionTelemetryShowGpu: Boolean = true,
-    val companionTelemetryShowPower: Boolean = true,
-    val companionTelemetryShowRam: Boolean = true,
     val rommServerUrl: String = "",
     val rommAuthMode: RommAuthMode = RommAuthMode.CREDENTIALS,
     val rommUsername: String = "",
@@ -337,18 +263,25 @@ data class AppSettings(
     val pinCooldownUntilEpochMs: Long = 0L,
     val guestModeLocked: Boolean = false,
     val consoleBrowseMemory: Map<String, ConsoleBrowseMemory> = emptyMap(),
+    val walkthroughGuides: Map<Long, WalkthroughGuideEntry> = emptyMap(),
     val launchZoomAnimationEnabled: Boolean = true,
     val homeMusicSource: HomeMusicSource = HomeMusicSource.BUILT_IN_SYNTH,
     val customMusicFolderPath: String? = null,
     val amoledSaverTimeoutMinutes: Int = 5,
-    val nightModeDimEnabled: Boolean = false,
-    val sessionBreakTimerMinutes: Int = 0,
     val saveVaultFoldersCsv: String = "",
     val lastFolderDeltaFingerprint: String = "",
     val onboardingComplete: Boolean = false
 ) {
     val resolvedGlyphGeneration: ButtonGlyphGeneration
         get() = ButtonGlyphGeneration.resolveFor(buttonGlyphStyle, buttonGlyphGeneration)
+
+    /** 0% slider = Off (eliminates redundant separate On/Off toggle rows). */
+    val hapticFeedbackEnabled: Boolean
+        get() = hapticVibrationStrength > 0.005f
+
+    /** 0% slider = Off (eliminates redundant separate On/Off toggle rows). */
+    val homeMusicEnabled: Boolean
+        get() = musicVolume > 0.005f
 
     val hasSecondaryRomRoot: Boolean
         get() = !secondaryRomRootPath.isNullOrBlank() || !secondaryRomRootTreeUri.isNullOrBlank()
@@ -363,10 +296,13 @@ data class AppSettings(
         get() = if (isChildModeActive) childProfiles.getOrNull(activeChildProfileIndex) else null
 
     val effectiveNightModeDim: Boolean
-        get() = nightModeDimEnabled || (activeChildProfile?.nightDimEnabled == true)
+        get() = activeChildProfile?.nightDimEnabled == true
 
     val isDestructiveActionsLocked: Boolean
         get() = isChildModeActive || guestModeLocked
+
+    val saveVaultExtraFolders: List<String>
+        get() = parseCsvPaths(saveVaultFoldersCsv)
 }
 
 sealed interface PinVerifyOutcome {
@@ -389,10 +325,7 @@ class SettingsRepository(
         val ROMM_DOWNLOAD_TARGET_SLOT = intPreferencesKey("romm_download_target_slot")
         val MEDIA_ROOT_PATH = stringPreferencesKey("media_root_path")
         val MEDIA_ROOT_TREE_URI = stringPreferencesKey("media_root_tree_uri")
-        val USE_SORTED_CONSOLES_FOLDER = booleanPreferencesKey("use_sorted_consoles_folder")
         val SCREEN_MODE = stringPreferencesKey("screen_mode")
-        val DUAL_SCREEN_PRESET = stringPreferencesKey("dual_screen_preset")
-        val IS_SCREEN_SWAPPED = booleanPreferencesKey("is_screen_swapped")
         val PREFERRED_SECONDARY_DISPLAY_ID = intPreferencesKey("preferred_secondary_display_id")
         val COMPANION_ENABLED = booleanPreferencesKey("companion_enabled")
         val AUTO_YIELD_DUAL_SCREEN_EMULATORS = booleanPreferencesKey("auto_yield_dual_screen_emulators")
@@ -400,31 +333,27 @@ class SettingsRepository(
         val BUTTON_GLYPH_STYLE = stringPreferencesKey("button_glyph_style")
         val BUTTON_GLYPH_GENERATION = stringPreferencesKey("button_glyph_generation")
         val SWAP_CONFIRM_BACK_BUTTONS = booleanPreferencesKey("swap_confirm_back_buttons")
-        val HAPTIC_FEEDBACK_ENABLED = booleanPreferencesKey("haptic_feedback_enabled")
         val HAPTIC_VIBRATION_STRENGTH = floatPreferencesKey("haptic_vibration_strength")
+        val UI_SOUND_PROFILE = stringPreferencesKey("ui_sound_profile")
         val UI_SOUND_VOLUME = floatPreferencesKey("ui_sound_volume")
         val MUSIC_VOLUME = floatPreferencesKey("music_volume")
-        val HOME_MUSIC_ENABLED = booleanPreferencesKey("home_music_enabled")
         val KID_MUSIC_ENABLED = booleanPreferencesKey("kid_music_enabled")
         val KID_MUSIC_VOLUME = floatPreferencesKey("kid_music_volume")
         val ANALOG_DEADZONE = floatPreferencesKey("analog_deadzone")
         val DYNAMIC_ACCENT_ENABLED = booleanPreferencesKey("dynamic_accent_enabled")
         val FIXED_ACCENT_HEX = stringPreferencesKey("fixed_accent_hex")
         val AUTO_IMPORT_LOCAL_MEDIA = booleanPreferencesKey("auto_import_local_media")
+        val AUTO_SCRAPE_AFTER_SCAN = booleanPreferencesKey("auto_scrape_after_scan")
+        val HIDE_REGION_CLONES = booleanPreferencesKey("hide_region_clones")
+        val PREFERRED_REGION_ORDER = stringPreferencesKey("preferred_region_order")
+        val PAUSE_DOWNLOADS_DURING_GAMEPLAY = booleanPreferencesKey("pause_downloads_during_gameplay")
+        val GLOBAL_SEARCH_INCLUDE_ROMM = booleanPreferencesKey("global_search_include_romm")
         val STEAM_GRID_DB_KEY = stringPreferencesKey("steam_grid_db_key")
         val SCREEN_SCRAPER_USER = stringPreferencesKey("screen_scraper_user")
         val SCREEN_SCRAPER_PASS = stringPreferencesKey("screen_scraper_pass")
         val HOME_LAUNCHER_ENABLED = booleanPreferencesKey("home_launcher_enabled")
-        val DECK_COMPACT_LIST_MODE = booleanPreferencesKey("deck_compact_list_mode")
         val SHOW_HIDDEN_GAMES = booleanPreferencesKey("show_hidden_games")
-        val COMPANION_DIM_OLED = booleanPreferencesKey("companion_dim_oled")
         val COMPANION_TELEMETRY_BAR_ENABLED = booleanPreferencesKey("companion_telemetry_bar_enabled")
-        val COMPANION_TELEMETRY_SHOW_TEMP = booleanPreferencesKey("companion_telemetry_show_temp")
-        val COMPANION_TELEMETRY_SHOW_FAN = booleanPreferencesKey("companion_telemetry_show_fan")
-        val COMPANION_TELEMETRY_SHOW_CPU = booleanPreferencesKey("companion_telemetry_show_cpu")
-        val COMPANION_TELEMETRY_SHOW_GPU = booleanPreferencesKey("companion_telemetry_show_gpu")
-        val COMPANION_TELEMETRY_SHOW_POWER = booleanPreferencesKey("companion_telemetry_show_power")
-        val COMPANION_TELEMETRY_SHOW_RAM = booleanPreferencesKey("companion_telemetry_show_ram")
         val ROMM_SERVER_URL = stringPreferencesKey("romm_server_url")
         val ROMM_AUTH_MODE = stringPreferencesKey("romm_auth_mode")
         val ROMM_USERNAME = stringPreferencesKey("romm_username")
@@ -447,15 +376,33 @@ class SettingsRepository(
         val PIN_COOLDOWN_UNTIL_MS = longPreferencesKey("pin_cooldown_until_ms")
         val GUEST_MODE_LOCKED = booleanPreferencesKey("guest_mode_locked")
         val CONSOLE_BROWSE_MEMORY = stringPreferencesKey("console_browse_memory")
+        val WALKTHROUGH_GUIDES_ENCODED = stringPreferencesKey("walkthrough_guides_encoded")
         val LAUNCH_ZOOM_ANIMATION_ENABLED = booleanPreferencesKey("launch_zoom_animation_enabled")
         val HOME_MUSIC_SOURCE = stringPreferencesKey("home_music_source")
         val CUSTOM_MUSIC_FOLDER_PATH = stringPreferencesKey("custom_music_folder_path")
         val AMOLED_SAVER_TIMEOUT_MINUTES = intPreferencesKey("amoled_saver_timeout_minutes")
-        val NIGHT_MODE_DIM_ENABLED = booleanPreferencesKey("night_mode_dim_enabled")
-        val SESSION_BREAK_TIMER_MINUTES = intPreferencesKey("session_break_timer_minutes")
         val SAVE_VAULT_FOLDERS_CSV = stringPreferencesKey("save_vault_folders_csv")
         val LAST_FOLDER_DELTA_FINGERPRINT = stringPreferencesKey("last_folder_delta_fingerprint")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+
+        // Retired legacy keys purged on reset/migration
+        val LEGACY_PURGED_KEYS: List<Preferences.Key<*>> = listOf(
+            booleanPreferencesKey("use_sorted_consoles_folder"),
+            stringPreferencesKey("dual_screen_preset"),
+            booleanPreferencesKey("is_screen_swapped"),
+            booleanPreferencesKey("haptic_feedback_enabled"),
+            booleanPreferencesKey("home_music_enabled"),
+            booleanPreferencesKey("deck_compact_list_mode"),
+            booleanPreferencesKey("companion_dim_oled"),
+            booleanPreferencesKey("companion_telemetry_show_temp"),
+            booleanPreferencesKey("companion_telemetry_show_fan"),
+            booleanPreferencesKey("companion_telemetry_show_cpu"),
+            booleanPreferencesKey("companion_telemetry_show_gpu"),
+            booleanPreferencesKey("companion_telemetry_show_power"),
+            booleanPreferencesKey("companion_telemetry_show_ram"),
+            booleanPreferencesKey("night_mode_dim_enabled"),
+            intPreferencesKey("session_break_timer_minutes")
+        )
 
         val SECRET_KEYS: List<Preferences.Key<String>> = listOf(
             STEAM_GRID_DB_KEY,
@@ -496,6 +443,16 @@ class SettingsRepository(
         context.dataStore.data,
         context.credentialsDataStore.data
     ) { prefs, creds ->
+        val resolvedStyle = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
+            runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
+        } ?: ButtonGlyphStyle.GENERIC
+        val resolvedGen = ButtonGlyphGeneration.resolveFor(
+            style = resolvedStyle,
+            generation = ButtonGlyphGeneration.fromRawOrLegacy(
+                raw = prefs[Keys.BUTTON_GLYPH_GENERATION],
+                fallbackStyle = resolvedStyle
+            )
+        )
         AppSettings(
             romRootPath = prefs[Keys.ROM_ROOT_PATH],
             romRootTreeUri = prefs[Keys.ROM_ROOT_TREE_URI],
@@ -504,56 +461,40 @@ class SettingsRepository(
             rommDownloadTargetSlot = (prefs[Keys.ROMM_DOWNLOAD_TARGET_SLOT] ?: 1).coerceIn(1, 2),
             mediaRootPath = prefs[Keys.MEDIA_ROOT_PATH],
             mediaRootTreeUri = prefs[Keys.MEDIA_ROOT_TREE_URI],
-            useSortedConsolesFolder = prefs[Keys.USE_SORTED_CONSOLES_FOLDER] ?: true,
             screenMode = prefs[Keys.SCREEN_MODE]?.let {
                 runCatching { ScreenMode.valueOf(it) }.getOrNull()
             } ?: ScreenMode.AUTO_DUAL,
-            dualScreenPreset = prefs[Keys.DUAL_SCREEN_PRESET]?.let {
-                runCatching { DualScreenPreset.valueOf(it) }.getOrNull()
-            } ?: DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM,
-            isScreenSwapped = prefs[Keys.IS_SCREEN_SWAPPED] ?: false,
             preferredSecondaryDisplayId = prefs[Keys.PREFERRED_SECONDARY_DISPLAY_ID]?.takeIf { it >= 0 },
             companionEnabled = prefs[Keys.COMPANION_ENABLED] ?: true,
             autoYieldDualScreenEmulators = prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] ?: true,
             confirmGameSwitch = prefs[Keys.CONFIRM_GAME_SWITCH] ?: true,
-            buttonGlyphStyle = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
-                runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
-            } ?: ButtonGlyphStyle.XBOX,
-            buttonGlyphGeneration = run {
-                val style = prefs[Keys.BUTTON_GLYPH_STYLE]?.let {
-                    runCatching { ButtonGlyphStyle.valueOf(it) }.getOrNull()
-                } ?: ButtonGlyphStyle.XBOX
-                val rawGen = prefs[Keys.BUTTON_GLYPH_GENERATION]?.let {
-                    runCatching { ButtonGlyphGeneration.valueOf(it) }.getOrNull()
-                }
-                ButtonGlyphGeneration.resolveFor(style, rawGen)
-            },
+            buttonGlyphStyle = resolvedStyle,
+            buttonGlyphGeneration = resolvedGen,
             swapConfirmBackButtons = prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] ?: false,
-            hapticFeedbackEnabled = prefs[Keys.HAPTIC_FEEDBACK_ENABLED] ?: true,
             hapticVibrationStrength = (prefs[Keys.HAPTIC_VIBRATION_STRENGTH] ?: DEFAULT_HAPTIC_VIBRATION_STRENGTH).coerceIn(0f, 1f),
+            uiSoundProfile = UiSoundProfile.fromRaw(prefs[Keys.UI_SOUND_PROFILE]),
             uiSoundVolume = (prefs[Keys.UI_SOUND_VOLUME] ?: DEFAULT_UI_SOUND_VOLUME).coerceIn(0f, 1f),
             musicVolume = (prefs[Keys.MUSIC_VOLUME] ?: DEFAULT_MUSIC_VOLUME).coerceIn(0f, 1f),
-            homeMusicEnabled = prefs[Keys.HOME_MUSIC_ENABLED] ?: DEFAULT_HOME_MUSIC_ENABLED,
             kidMusicEnabled = prefs[Keys.KID_MUSIC_ENABLED] ?: DEFAULT_KID_MUSIC_ENABLED,
             kidMusicVolume = (prefs[Keys.KID_MUSIC_VOLUME] ?: DEFAULT_KID_MUSIC_VOLUME).coerceIn(0f, 1f),
-            analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: 0.55f).coerceIn(0.20f, 0.85f),
+            analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: DEFAULT_ANALOG_DEADZONE).coerceIn(0.20f, 0.85f),
             dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
-            fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX] ?: "AUTO",
+            fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX]
+                ?.takeIf { it.isNotBlank() && !it.equals("AUTO", ignoreCase = true) }
+                ?: DEFAULT_STEAM_ACCENT_HEX,
             autoImportLocalMedia = prefs[Keys.AUTO_IMPORT_LOCAL_MEDIA] ?: true,
+            autoScrapeAfterScan = prefs[Keys.AUTO_SCRAPE_AFTER_SCAN] ?: true,
+            hideRegionClones = prefs[Keys.HIDE_REGION_CLONES] ?: false,
+            preferredRegionOrder = prefs[Keys.PREFERRED_REGION_ORDER]?.takeIf { it.isNotBlank() }
+                ?: DEFAULT_PREFERRED_REGION_ORDER,
+            pauseDownloadsDuringGameplay = prefs[Keys.PAUSE_DOWNLOADS_DURING_GAMEPLAY] ?: false,
+            globalSearchIncludeRomm = prefs[Keys.GLOBAL_SEARCH_INCLUDE_ROMM] ?: true,
             steamGridDbApiKey = readSecret(creds, prefs, Keys.STEAM_GRID_DB_KEY),
             screenScraperUser = prefs[Keys.SCREEN_SCRAPER_USER] ?: "",
             screenScraperPassword = readSecret(creds, prefs, Keys.SCREEN_SCRAPER_PASS),
             homeLauncherEnabled = prefs[Keys.HOME_LAUNCHER_ENABLED] ?: false,
-            deckCompactListMode = prefs[Keys.DECK_COMPACT_LIST_MODE] ?: false,
             showHiddenGames = prefs[Keys.SHOW_HIDDEN_GAMES] ?: false,
-            companionDimOled = prefs[Keys.COMPANION_DIM_OLED] ?: false,
             companionTelemetryBarEnabled = prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] ?: true,
-            companionTelemetryShowTemp = prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] ?: true,
-            companionTelemetryShowFan = prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] ?: true,
-            companionTelemetryShowCpu = prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] ?: true,
-            companionTelemetryShowGpu = prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] ?: true,
-            companionTelemetryShowPower = prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] ?: true,
-            companionTelemetryShowRam = prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] ?: true,
             rommServerUrl = prefs[Keys.ROMM_SERVER_URL] ?: "",
             rommAuthMode = prefs[Keys.ROMM_AUTH_MODE]?.let {
                 runCatching { RommAuthMode.valueOf(it) }.getOrNull()
@@ -584,14 +525,12 @@ class SettingsRepository(
             pinCooldownUntilEpochMs = (prefs[Keys.PIN_COOLDOWN_UNTIL_MS] ?: 0L).coerceAtLeast(0L),
             guestModeLocked = prefs[Keys.GUEST_MODE_LOCKED] ?: false,
             consoleBrowseMemory = parseConsoleBrowseMemoryMap(prefs[Keys.CONSOLE_BROWSE_MEMORY]),
+            walkthroughGuides = parseWalkthroughGuideMap(prefs[Keys.WALKTHROUGH_GUIDES_ENCODED]),
             launchZoomAnimationEnabled = prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] ?: true,
             homeMusicSource = HomeMusicSource.fromRaw(prefs[Keys.HOME_MUSIC_SOURCE]),
             customMusicFolderPath = prefs[Keys.CUSTOM_MUSIC_FOLDER_PATH]?.takeIf { it.isNotBlank() },
             amoledSaverTimeoutMinutes = (prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] ?: 5)
                 .let { if (it in setOf(0, 3, 5, 10)) it else 5 },
-            nightModeDimEnabled = prefs[Keys.NIGHT_MODE_DIM_ENABLED] ?: false,
-            sessionBreakTimerMinutes = (prefs[Keys.SESSION_BREAK_TIMER_MINUTES] ?: 0)
-                .let { if (it in setOf(0, 30, 45, 60, 90)) it else 0 },
             saveVaultFoldersCsv = prefs[Keys.SAVE_VAULT_FOLDERS_CSV] ?: "",
             lastFolderDeltaFingerprint = prefs[Keys.LAST_FOLDER_DELTA_FINGERPRINT] ?: "",
             onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false
@@ -628,20 +567,8 @@ class SettingsRepository(
         }
     }
 
-    suspend fun setUseSortedConsolesFolder(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.USE_SORTED_CONSOLES_FOLDER] = enabled }
-    }
-
     suspend fun setScreenMode(mode: ScreenMode) {
         context.dataStore.edit { it[Keys.SCREEN_MODE] = mode.name }
-    }
-
-    suspend fun setDualScreenPreset(preset: DualScreenPreset) {
-        context.dataStore.edit { it[Keys.DUAL_SCREEN_PRESET] = preset.name }
-    }
-
-    suspend fun setScreenSwapped(swapped: Boolean) {
-        context.dataStore.edit { it[Keys.IS_SCREEN_SWAPPED] = swapped }
     }
 
     suspend fun setPreferredSecondaryDisplayId(displayId: Int?) {
@@ -669,12 +596,7 @@ class SettingsRepository(
     suspend fun setButtonGlyphStyle(style: ButtonGlyphStyle) {
         context.dataStore.edit { prefs ->
             prefs[Keys.BUTTON_GLYPH_STYLE] = style.name
-            val currentGen = prefs[Keys.BUTTON_GLYPH_GENERATION]?.let {
-                runCatching { ButtonGlyphGeneration.valueOf(it) }.getOrNull()
-            }
-            if (currentGen == null || currentGen.style != style) {
-                prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.defaultFor(style).name
-            }
+            prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.defaultFor(style).name
         }
     }
 
@@ -689,16 +611,15 @@ class SettingsRepository(
         context.dataStore.edit { it[Keys.SWAP_CONFIRM_BACK_BUTTONS] = enabled }
     }
 
-    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.HAPTIC_FEEDBACK_ENABLED] = enabled }
-    }
-
     suspend fun setHapticVibrationStrength(strength: Float) {
         val clamped = strength.coerceIn(0f, 1f)
         context.dataStore.edit {
             it[Keys.HAPTIC_VIBRATION_STRENGTH] = clamped
-            it[Keys.HAPTIC_FEEDBACK_ENABLED] = clamped > 0.005f
         }
+    }
+
+    suspend fun setUiSoundProfile(profile: UiSoundProfile) {
+        context.dataStore.edit { it[Keys.UI_SOUND_PROFILE] = profile.name }
     }
 
     suspend fun setUiSoundVolume(volume: Float) {
@@ -709,10 +630,6 @@ class SettingsRepository(
     suspend fun setMusicVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
         context.dataStore.edit { it[Keys.MUSIC_VOLUME] = clamped }
-    }
-
-    suspend fun setHomeMusicEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.HOME_MUSIC_ENABLED] = enabled }
     }
 
     suspend fun setKidMusicEnabled(enabled: Boolean) {
@@ -734,11 +651,34 @@ class SettingsRepository(
     }
 
     suspend fun setFixedAccentHex(hex: String) {
-        context.dataStore.edit { it[Keys.FIXED_ACCENT_HEX] = hex }
+        val normalized = hex.trim().takeIf { it.isNotEmpty() && !it.equals("AUTO", ignoreCase = true) }
+            ?: DEFAULT_STEAM_ACCENT_HEX
+        context.dataStore.edit { it[Keys.FIXED_ACCENT_HEX] = normalized }
     }
 
     suspend fun setAutoImportLocalMedia(enabled: Boolean) {
         context.dataStore.edit { it[Keys.AUTO_IMPORT_LOCAL_MEDIA] = enabled }
+    }
+
+    suspend fun setAutoScrapeAfterScan(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.AUTO_SCRAPE_AFTER_SCAN] = enabled }
+    }
+
+    suspend fun setHideRegionClones(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.HIDE_REGION_CLONES] = enabled }
+    }
+
+    suspend fun setPreferredRegionOrder(orderCsv: String) {
+        val safe = orderCsv.trim().ifBlank { DEFAULT_PREFERRED_REGION_ORDER }
+        context.dataStore.edit { it[Keys.PREFERRED_REGION_ORDER] = safe }
+    }
+
+    suspend fun setPauseDownloadsDuringGameplay(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.PAUSE_DOWNLOADS_DURING_GAMEPLAY] = enabled }
+    }
+
+    suspend fun setGlobalSearchIncludeRomm(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.GLOBAL_SEARCH_INCLUDE_ROMM] = enabled }
     }
 
     suspend fun setScraperCredentials(
@@ -761,32 +701,12 @@ class SettingsRepository(
         context.dataStore.edit { it[Keys.HOME_LAUNCHER_ENABLED] = enabled }
     }
 
-    suspend fun setDeckCompactListMode(compact: Boolean) {
-        context.dataStore.edit { it[Keys.DECK_COMPACT_LIST_MODE] = compact }
-    }
-
     suspend fun setShowHiddenGames(show: Boolean) {
         context.dataStore.edit { it[Keys.SHOW_HIDDEN_GAMES] = show }
     }
 
-    suspend fun setCompanionDimOled(dim: Boolean) {
-        context.dataStore.edit { it[Keys.COMPANION_DIM_OLED] = dim }
-    }
-
     suspend fun setCompanionTelemetryBarEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = enabled }
-    }
-
-    suspend fun setCompanionTelemetryMetricEnabled(metric: CompanionTelemetryMetric, enabled: Boolean) {
-        val key = when (metric) {
-            CompanionTelemetryMetric.TEMP -> Keys.COMPANION_TELEMETRY_SHOW_TEMP
-            CompanionTelemetryMetric.FAN -> Keys.COMPANION_TELEMETRY_SHOW_FAN
-            CompanionTelemetryMetric.CPU -> Keys.COMPANION_TELEMETRY_SHOW_CPU
-            CompanionTelemetryMetric.GPU -> Keys.COMPANION_TELEMETRY_SHOW_GPU
-            CompanionTelemetryMetric.POWER -> Keys.COMPANION_TELEMETRY_SHOW_POWER
-            CompanionTelemetryMetric.RAM -> Keys.COMPANION_TELEMETRY_SHOW_RAM
-        }
-        context.dataStore.edit { it[key] = enabled }
     }
 
     suspend fun setRommConfig(
@@ -1037,7 +957,8 @@ class SettingsRepository(
     suspend fun updateConsoleBrowseMemory(
         consoleId: String,
         layoutModeName: String? = null,
-        sortOrderName: String? = null
+        sortOrderName: String? = null,
+        lastGameId: Long? = null
     ) {
         val cleanId = consoleId.trim()
         if (cleanId.isEmpty()) return
@@ -1046,10 +967,43 @@ class SettingsRepository(
             val prev = map[cleanId] ?: ConsoleBrowseMemory()
             val updated = ConsoleBrowseMemory(
                 layoutModeName = layoutModeName ?: prev.layoutModeName,
-                sortOrderName = sortOrderName ?: prev.sortOrderName
+                sortOrderName = sortOrderName ?: prev.sortOrderName,
+                lastGameId = lastGameId ?: prev.lastGameId
             )
             map[cleanId] = updated
             prefs[Keys.CONSOLE_BROWSE_MEMORY] = encodeConsoleBrowseMemoryMap(map)
+        }
+    }
+
+    suspend fun setWalkthroughGuide(
+        gameId: Long,
+        uri: String?,
+        scrollOffset: Int = 0
+    ) {
+        if (gameId <= 0L) return
+        context.dataStore.edit { prefs ->
+            val map = parseWalkthroughGuideMap(prefs[Keys.WALKTHROUGH_GUIDES_ENCODED]).toMutableMap()
+            if (uri.isNullOrBlank()) {
+                map.remove(gameId)
+            } else {
+                map[gameId] = WalkthroughGuideEntry(uri = uri.trim(), scrollOffset = scrollOffset.coerceAtLeast(0))
+            }
+            val encoded = encodeWalkthroughGuideMap(map)
+            if (encoded.isEmpty()) {
+                prefs.remove(Keys.WALKTHROUGH_GUIDES_ENCODED)
+            } else {
+                prefs[Keys.WALKTHROUGH_GUIDES_ENCODED] = encoded
+            }
+        }
+    }
+
+    suspend fun updateWalkthroughGuideScroll(gameId: Long, scrollOffset: Int) {
+        if (gameId <= 0L) return
+        context.dataStore.edit { prefs ->
+            val map = parseWalkthroughGuideMap(prefs[Keys.WALKTHROUGH_GUIDES_ENCODED]).toMutableMap()
+            val existing = map[gameId] ?: return@edit
+            map[gameId] = existing.copy(scrollOffset = scrollOffset.coerceAtLeast(0))
+            prefs[Keys.WALKTHROUGH_GUIDES_ENCODED] = encodeWalkthroughGuideMap(map)
         }
     }
 
@@ -1076,17 +1030,30 @@ class SettingsRepository(
         context.dataStore.edit { it[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = safe }
     }
 
-    suspend fun setNightModeDimEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[Keys.NIGHT_MODE_DIM_ENABLED] = enabled }
-    }
-
-    suspend fun setSessionBreakTimerMinutes(minutes: Int) {
-        val safe = if (minutes in setOf(0, 30, 45, 60, 90)) minutes else 0
-        context.dataStore.edit { it[Keys.SESSION_BREAK_TIMER_MINUTES] = safe }
-    }
-
     suspend fun setSaveVaultFoldersCsv(pathsCsv: String) {
         context.dataStore.edit { it[Keys.SAVE_VAULT_FOLDERS_CSV] = pathsCsv.trim() }
+    }
+
+    suspend fun addSaveVaultFolder(pathOrUri: String) {
+        val clean = pathOrUri.trim()
+        if (clean.isEmpty()) return
+        context.dataStore.edit { prefs ->
+            val updated = (parseCsvPaths(prefs[Keys.SAVE_VAULT_FOLDERS_CSV]) + clean).distinct()
+            prefs[Keys.SAVE_VAULT_FOLDERS_CSV] = encodeCsvPaths(updated)
+        }
+    }
+
+    suspend fun removeSaveVaultFolder(pathOrUri: String) {
+        val clean = pathOrUri.trim()
+        context.dataStore.edit { prefs ->
+            val updated = parseCsvPaths(prefs[Keys.SAVE_VAULT_FOLDERS_CSV])
+                .filterNot { it.equals(clean, ignoreCase = true) }
+            if (updated.isEmpty()) {
+                prefs.remove(Keys.SAVE_VAULT_FOLDERS_CSV)
+            } else {
+                prefs[Keys.SAVE_VAULT_FOLDERS_CSV] = encodeCsvPaths(updated)
+            }
+        }
     }
 
     suspend fun setLastFolderDeltaFingerprint(fingerprint: String) {
@@ -1121,9 +1088,11 @@ class SettingsRepository(
             }
         }
 
-        if (legacyKeysToRemove) {
+        val hasLegacyDeadKeys = Keys.LEGACY_PURGED_KEYS.any { legacyPrefs.contains(it) }
+        if (legacyKeysToRemove || hasLegacyDeadKeys) {
             context.dataStore.edit { prefs ->
                 Keys.SECRET_KEYS.forEach { prefs.remove(it) }
+                Keys.LEGACY_PURGED_KEYS.forEach { prefs.remove(it) }
             }
         }
 
@@ -1132,6 +1101,8 @@ class SettingsRepository(
 
     suspend fun applyNonSecretBackup(snapshot: BackupSettingsSnapshot) {
         context.dataStore.edit { prefs ->
+            Keys.LEGACY_PURGED_KEYS.forEach { prefs.remove(it) }
+
             if (!snapshot.romRootPath.isNullOrBlank()) {
                 prefs[Keys.ROM_ROOT_PATH] = snapshot.romRootPath
             }
@@ -1146,12 +1117,8 @@ class SettingsRepository(
             if (!snapshot.mediaRootPath.isNullOrBlank()) {
                 prefs[Keys.MEDIA_ROOT_PATH] = snapshot.mediaRootPath
             }
-            prefs[Keys.USE_SORTED_CONSOLES_FOLDER] = snapshot.useSortedConsolesFolder
             prefs[Keys.SCREEN_MODE] = runCatching { ScreenMode.valueOf(snapshot.screenMode).name }
                 .getOrDefault(ScreenMode.AUTO_DUAL.name)
-            prefs[Keys.DUAL_SCREEN_PRESET] = runCatching { DualScreenPreset.valueOf(snapshot.dualScreenPreset).name }
-                .getOrDefault(DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM.name)
-            prefs[Keys.IS_SCREEN_SWAPPED] = snapshot.isScreenSwapped
             val displayId = snapshot.preferredSecondaryDisplayId
             if (displayId != null && displayId >= 0) {
                 prefs[Keys.PREFERRED_SECONDARY_DISPLAY_ID] = displayId
@@ -1162,39 +1129,36 @@ class SettingsRepository(
             prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = snapshot.autoYieldDualScreenEmulators
             prefs[Keys.CONFIRM_GAME_SWITCH] = snapshot.confirmGameSwitch
             val restoredStyle = runCatching { ButtonGlyphStyle.valueOf(snapshot.buttonGlyphStyle) }
-                .getOrDefault(ButtonGlyphStyle.XBOX)
-            val restoredGeneration = snapshot.buttonGlyphGeneration
-                .takeIf { it.isNotBlank() }
-                ?.let { runCatching { ButtonGlyphGeneration.valueOf(it) }.getOrNull() }
-                .let { ButtonGlyphGeneration.resolveFor(restoredStyle, it) }
+                .getOrDefault(ButtonGlyphStyle.GENERIC)
+            val restoredGeneration = ButtonGlyphGeneration.resolveFor(
+                style = restoredStyle,
+                generation = ButtonGlyphGeneration.fromRawOrLegacy(snapshot.buttonGlyphGeneration, restoredStyle)
+            )
             prefs[Keys.BUTTON_GLYPH_STYLE] = restoredStyle.name
             prefs[Keys.BUTTON_GLYPH_GENERATION] = restoredGeneration.name
             prefs[Keys.SWAP_CONFIRM_BACK_BUTTONS] = snapshot.swapConfirmBackButtons
-            prefs[Keys.HAPTIC_FEEDBACK_ENABLED] = snapshot.hapticFeedbackEnabled
             prefs[Keys.HAPTIC_VIBRATION_STRENGTH] = snapshot.hapticVibrationStrength.coerceIn(0f, 1f)
+            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.fromRaw(snapshot.uiSoundProfile).name
             prefs[Keys.UI_SOUND_VOLUME] = snapshot.uiSoundVolume.coerceIn(0f, 1f)
             prefs[Keys.MUSIC_VOLUME] = snapshot.musicVolume.coerceIn(0f, 1f)
-            prefs[Keys.HOME_MUSIC_ENABLED] = snapshot.homeMusicEnabled
             prefs[Keys.KID_MUSIC_ENABLED] = snapshot.kidMusicEnabled
             prefs[Keys.KID_MUSIC_VOLUME] = snapshot.kidMusicVolume.coerceIn(0f, 1f)
             prefs[Keys.ANALOG_DEADZONE] = snapshot.analogDeadzone.coerceIn(0.20f, 0.85f)
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = snapshot.dynamicAccentEnabled
-            if (snapshot.fixedAccentHex.isNotBlank()) {
-                prefs[Keys.FIXED_ACCENT_HEX] = snapshot.fixedAccentHex
-            }
+            val restoredAccent = snapshot.fixedAccentHex
+                .takeIf { it.isNotBlank() && !it.equals("AUTO", ignoreCase = true) }
+                ?: DEFAULT_STEAM_ACCENT_HEX
+            prefs[Keys.FIXED_ACCENT_HEX] = restoredAccent
             prefs[Keys.AUTO_IMPORT_LOCAL_MEDIA] = snapshot.autoImportLocalMedia
+            prefs[Keys.AUTO_SCRAPE_AFTER_SCAN] = snapshot.autoScrapeAfterScan
+            prefs[Keys.HIDE_REGION_CLONES] = snapshot.hideRegionClones
+            prefs[Keys.PREFERRED_REGION_ORDER] = snapshot.preferredRegionOrder.ifBlank { DEFAULT_PREFERRED_REGION_ORDER }
+            prefs[Keys.PAUSE_DOWNLOADS_DURING_GAMEPLAY] = snapshot.pauseDownloadsDuringGameplay
+            prefs[Keys.GLOBAL_SEARCH_INCLUDE_ROMM] = snapshot.globalSearchIncludeRomm
             prefs[Keys.SCREEN_SCRAPER_USER] = snapshot.screenScraperUser
             prefs[Keys.HOME_LAUNCHER_ENABLED] = snapshot.homeLauncherEnabled
-            prefs[Keys.DECK_COMPACT_LIST_MODE] = snapshot.deckCompactListMode
             prefs[Keys.SHOW_HIDDEN_GAMES] = snapshot.showHiddenGames
-            prefs[Keys.COMPANION_DIM_OLED] = snapshot.companionDimOled
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = snapshot.companionTelemetryBarEnabled
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] = snapshot.companionTelemetryShowTemp
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] = snapshot.companionTelemetryShowFan
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] = snapshot.companionTelemetryShowCpu
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] = snapshot.companionTelemetryShowGpu
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = snapshot.companionTelemetryShowPower
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = snapshot.companionTelemetryShowRam
             prefs[Keys.ROMM_SERVER_URL] = snapshot.rommServerUrl
             prefs[Keys.ROMM_AUTH_MODE] = runCatching { RommAuthMode.valueOf(snapshot.rommAuthMode).name }
                 .getOrDefault(RommAuthMode.CREDENTIALS.name)
@@ -1212,6 +1176,9 @@ class SettingsRepository(
             if (snapshot.consoleBrowseMemoryEncoded.isNotBlank()) {
                 prefs[Keys.CONSOLE_BROWSE_MEMORY] = snapshot.consoleBrowseMemoryEncoded
             }
+            if (snapshot.walkthroughGuidesEncoded.isNotBlank()) {
+                prefs[Keys.WALKTHROUGH_GUIDES_ENCODED] = snapshot.walkthroughGuidesEncoded
+            }
             prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] = snapshot.launchZoomAnimationEnabled
             prefs[Keys.HOME_MUSIC_SOURCE] = HomeMusicSource.fromRaw(snapshot.homeMusicSource).name
             if (!snapshot.customMusicFolderPath.isNullOrBlank()) {
@@ -1221,39 +1188,29 @@ class SettingsRepository(
             }
             prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] =
                 if (snapshot.amoledSaverTimeoutMinutes in setOf(0, 3, 5, 10)) snapshot.amoledSaverTimeoutMinutes else 5
-            prefs[Keys.NIGHT_MODE_DIM_ENABLED] = snapshot.nightModeDimEnabled
-            prefs[Keys.SESSION_BREAK_TIMER_MINUTES] =
-                if (snapshot.sessionBreakTimerMinutes in setOf(0, 30, 45, 60, 90)) snapshot.sessionBreakTimerMinutes else 0
             prefs[Keys.SAVE_VAULT_FOLDERS_CSV] = snapshot.saveVaultFoldersCsv
         }
     }
 
     /**
-     * Resets display, layout, and visual preferences back to safe defaults without removing
+     * Resets display, layout, and visual preferences back to SteamOS defaults without removing
      * ROM folder selections, credentials, or any Room library records.
      */
     suspend fun resetUiAndDisplayPreferences() {
         context.dataStore.edit { prefs ->
+            Keys.LEGACY_PURGED_KEYS.forEach { prefs.remove(it) }
             prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
-            prefs[Keys.DUAL_SCREEN_PRESET] = DualScreenPreset.SHOWCASE_TOP_DECK_BOTTOM.name
-            prefs[Keys.IS_SCREEN_SWAPPED] = false
             prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
             prefs[Keys.COMPANION_ENABLED] = true
             prefs[Keys.AUTO_YIELD_DUAL_SCREEN_EMULATORS] = true
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = true
-            prefs[Keys.FIXED_ACCENT_HEX] = "AUTO"
-            prefs[Keys.DECK_COMPACT_LIST_MODE] = false
-            prefs[Keys.COMPANION_DIM_OLED] = false
+            prefs[Keys.FIXED_ACCENT_HEX] = DEFAULT_STEAM_ACCENT_HEX
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
+            prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] = true
+            prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = 5
         }
     }
 
@@ -1263,6 +1220,7 @@ class SettingsRepository(
 
     suspend fun resetWizardFactoryDefaults() {
         context.dataStore.edit { prefs ->
+            Keys.LEGACY_PURGED_KEYS.forEach { prefs.remove(it) }
             prefs[Keys.ROM_ROOT_PATH] = "/storage/emulated/0/Infinity FE/ROMs"
             prefs.remove(Keys.ROM_ROOT_TREE_URI)
             prefs.remove(Keys.SECONDARY_ROM_ROOT_PATH)
@@ -1271,14 +1229,12 @@ class SettingsRepository(
             prefs[Keys.MEDIA_ROOT_PATH] = "/storage/emulated/0/Infinity FE/Media"
             prefs.remove(Keys.MEDIA_ROOT_TREE_URI)
             prefs[Keys.SCREEN_MODE] = ScreenMode.AUTO_DUAL.name
-            prefs[Keys.IS_SCREEN_SWAPPED] = false
+            prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
+            prefs[Keys.BUTTON_GLYPH_STYLE] = ButtonGlyphStyle.GENERIC.name
+            prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.GENERIC_NEUTRAL.name
+            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.STEAM_MATTE.name
+            prefs[Keys.FIXED_ACCENT_HEX] = DEFAULT_STEAM_ACCENT_HEX
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_TEMP] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_FAN] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_CPU] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_GPU] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_POWER] = true
-            prefs[Keys.COMPANION_TELEMETRY_SHOW_RAM] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
             prefs[Keys.ONBOARDING_COMPLETE] = false

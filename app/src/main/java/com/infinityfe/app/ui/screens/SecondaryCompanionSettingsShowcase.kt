@@ -6,12 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -36,8 +34,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -48,14 +44,9 @@ import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.components.InfinityIconBadge
-import com.infinityfe.app.ui.components.SettingsCategoryIllustration
-import com.infinityfe.app.ui.components.SettingsSubcategoryIllustration
-import com.infinityfe.app.ui.components.categoryColorTriad
-import com.infinityfe.app.ui.components.subcategoryColorTriad
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 sealed interface CompanionBackdropArt {
@@ -67,15 +58,7 @@ fun resolveCompanionSettingsBackdropArt(coord: DualScreenUiState): CompanionBack
     coord.selectedSettingsSubcategory?.let { openSub ->
         return CompanionBackdropArt.SubcategoryArt(openSub)
     }
-    coord.selectedSettingsCategory?.let { openCategory ->
-        val hoveredSub = openCategory.subcategories.getOrNull(coord.focusedSettingsItemIndex)
-        return if (hoveredSub != null) {
-            CompanionBackdropArt.SubcategoryArt(hoveredSub)
-        } else {
-            CompanionBackdropArt.CategoryArt(openCategory)
-        }
-    }
-    return CompanionBackdropArt.CategoryArt(coord.focusedSettingsCategory)
+    return CompanionBackdropArt.CategoryArt(coord.selectedSettingsCategory ?: coord.focusedSettingsCategory)
 }
 
 @Composable
@@ -83,7 +66,6 @@ fun SettingsTopShowcasePane(
     uiState: InfinityUiState,
     modifier: Modifier = Modifier
 ) {
-    val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val focusedCategory = coord.selectedSettingsCategory ?: coord.focusedSettingsCategory
     val activeSubpage = coord.selectedSettingsSubcategory
@@ -93,8 +75,7 @@ fun SettingsTopShowcasePane(
     val backdropArt = remember(
         coord.selectedSettingsCategory,
         coord.selectedSettingsSubcategory,
-        coord.focusedSettingsCategory,
-        coord.focusedSettingsItemIndex
+        coord.focusedSettingsCategory
     ) {
         resolveCompanionSettingsBackdropArt(coord)
     }
@@ -103,14 +84,10 @@ fun SettingsTopShowcasePane(
         modifier = modifier
             .fillMaxSize()
             .clipToBounds()
+            .background(InfinityColors.ObsidianBase)
             .focusProperties { canFocus = false }
     ) {
-        // Layer 1: Locked edge-to-edge full-bleed color-filled Category or Subcategory illustration
-        val isSingleScreenMode = uiState.settings.screenMode == com.infinityfe.app.data.prefs.ScreenMode.FORCE_SINGLE
-        val (activeArtPrimary, activeArtSecondary, _) = when (backdropArt) {
-            is CompanionBackdropArt.CategoryArt -> categoryColorTriad(backdropArt.category)
-            is CompanionBackdropArt.SubcategoryArt -> subcategoryColorTriad(backdropArt.subcategory)
-        }
+        // Layer 1: Clean subtle monochrome SteamOS watermark icon backdrop
         AnimatedContent(
             targetState = backdropArt,
             transitionSpec = { ConsoleMotion.crossfadeTransition() },
@@ -120,78 +97,36 @@ fun SettingsTopShowcasePane(
                 .clipToBounds()
                 .testTag("companion_settings_blurred_backdrop")
         ) { targetArt ->
-            val (artPrimary, artSecondary, _) = when (targetArt) {
-                is CompanionBackdropArt.CategoryArt -> categoryColorTriad(targetArt.category)
-                is CompanionBackdropArt.SubcategoryArt -> subcategoryColorTriad(targetArt.subcategory)
+            val watermarkIcon = when (targetArt) {
+                is CompanionBackdropArt.CategoryArt -> settingsCategoryIcon(targetArt.category)
+                is CompanionBackdropArt.SubcategoryArt -> settingsSubcategoryIcon(targetArt.subcategory)
             }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .clipToBounds()
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(
+                                InfinityColors.SteamCoolBlue.copy(alpha = 0.10f),
+                                InfinityColors.ObsidianBase
+                            )
+                        )
+                    )
             ) {
-                Box(
+                Icon(
+                    imageVector = watermarkIcon,
+                    contentDescription = null,
+                    tint = InfinityColors.TextPrimary,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    artPrimary.copy(alpha = 0.18f),
-                                    artSecondary.copy(alpha = 0.08f),
-                                    Color.Transparent
-                                )
-                            )
-                        )
-                )
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            scaleX = 1.74f
-                            scaleY = 1.74f
-                            compositingStrategy = CompositingStrategy.Offscreen
-                        }
-                        .alpha(0.14f),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when (targetArt) {
-                        is CompanionBackdropArt.CategoryArt -> SettingsCategoryIllustration(
-                            category = targetArt.category,
-                            accentColor = artPrimary,
-                            secondaryColor = artSecondary,
-                            isFocused = true,
-                            fillProgress = 1f,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                        is CompanionBackdropArt.SubcategoryArt -> SettingsSubcategoryIllustration(
-                            subcategory = targetArt.subcategory,
-                            accentColor = artPrimary,
-                            secondaryColor = artSecondary,
-                            isFocused = true,
-                            fillProgress = 1f,
-                            isSingleScreenMode = isSingleScreenMode,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    InfinityColors.ObsidianBase.copy(alpha = 0.58f),
-                                    InfinityColors.ObsidianBase.copy(alpha = 0.72f),
-                                    InfinityColors.ObsidianBase.copy(alpha = 0.84f)
-                                )
-                            )
-                        )
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 18.dp, bottom = 12.dp)
+                        .size(168.dp)
+                        .alpha(0.045f)
                 )
             }
         }
 
-        // Layer 2: Full-Height Edge-to-Edge Editorial Settings Guide (22sp headline, 17.5sp body, 15sp callout, 14.5sp practical tip)
+        // Layer 2: Full-Height Editorial Settings Guide with clean SteamOS typography and standard Material icons
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -203,8 +138,8 @@ fun SettingsTopShowcasePane(
                 coord.focusedEmulatorPickerTitle ?: "",
                 Triple(focusedCategory, activeSubpage, meta?.key ?: "")
             )
-            val guideAccent = if (isEditingText) InfinityColors.Success else activeArtPrimary
-            val guideSecondary = if (isEditingText) accent else activeArtSecondary
+            val guideAccent = if (isEditingText) InfinityColors.Success else InfinityColors.SteamCoolBlue
+            val guideSecondary = InfinityColors.SteamSteel
             val guideIcon = when {
                 emulatorTarget != null -> Icons.Rounded.SportsEsports
                 activeSubpage != null -> settingsSubcategoryIcon(activeSubpage)
@@ -215,15 +150,7 @@ fun SettingsTopShowcasePane(
             Surface(
                 shape = guideShape,
                 color = Color.Transparent,
-                border = BorderStroke(
-                    width = 0.9.dp,
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            InfinityColors.TopLitGlassEdge,
-                            guideAccent.copy(alpha = 0.36f)
-                        )
-                    )
-                ),
+                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(guideShape)
@@ -245,7 +172,7 @@ fun SettingsTopShowcasePane(
                 ) { (_, _, _) ->
                     val guide = if (emulatorTarget != null) {
                         friendlyExplanationForEmulator(
-                            title = coord.focusedEmulatorPickerTitle ?: "Game Player Choice",
+                            title = coord.focusedEmulatorPickerTitle ?: "Emulator Choice",
                             subtitle = coord.focusedEmulatorPickerSubtitle ?: ""
                         )
                     } else {
@@ -259,26 +186,26 @@ fun SettingsTopShowcasePane(
                         )
                     }
                     val breadcrumb = if (emulatorTarget != null) {
-                        "CHOOSE A GAME PLAYER"
+                        "Choose Emulator"
                     } else {
                         buildString {
-                            append(focusedCategory.label.uppercase())
-                            if (activeSubpage != null) append("  ›  ${activeSubpage.label.uppercase()}")
+                            append(focusedCategory.label)
+                            if (activeSubpage != null && activeSubpage.label != focusedCategory.label) {
+                                append("  ›  ${activeSubpage.label}")
+                            }
                         }
                     }
 
                     Row(modifier = Modifier.fillMaxSize()) {
-                        // Sleek 4dp category color-matched luminous accent stripe
                         Box(
                             modifier = Modifier
-                                .width(4.dp)
+                                .width(3.dp)
                                 .fillMaxHeight()
                                 .background(
                                     Brush.verticalGradient(
                                         colors = listOf(
                                             guideAccent,
-                                            guideSecondary,
-                                            guideAccent.copy(alpha = 0.35f)
+                                            guideSecondary.copy(alpha = 0.45f)
                                         )
                                     )
                                 )
@@ -292,7 +219,6 @@ fun SettingsTopShowcasePane(
                                 .padding(horizontal = 16.dp, vertical = 14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Editorial Header: Color-matched Icon Badge + Breadcrumb + Large 22sp Headline + Control Kind Pill
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -300,10 +226,10 @@ fun SettingsTopShowcasePane(
                             ) {
                                 InfinityIconBadge(
                                     icon = guideIcon,
-                                    accent = guideAccent,
-                                    isFocused = true,
-                                    size = 44.dp,
-                                    iconSize = 24.dp
+                                    accent = InfinityColors.TextPrimary,
+                                    isFocused = false,
+                                    size = 42.dp,
+                                    iconSize = 22.dp
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
@@ -311,20 +237,17 @@ fun SettingsTopShowcasePane(
                                 ) {
                                     Text(
                                         text = breadcrumb,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontSize = 11.5.sp,
-                                            letterSpacing = 0.9.sp
-                                        ),
-                                        fontWeight = FontWeight.Bold,
-                                        color = guideAccent,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = InfinityColors.TextSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
                                         text = guide.headline.ifBlank { focusedCategory.label },
                                         style = MaterialTheme.typography.titleLarge.copy(
-                                            fontSize = 22.sp,
-                                            lineHeight = 26.sp
+                                            fontSize = 21.sp,
+                                            lineHeight = 25.sp
                                         ),
                                         fontWeight = FontWeight.ExtraBold,
                                         color = InfinityColors.TextPrimary,
@@ -333,42 +256,40 @@ fun SettingsTopShowcasePane(
                                     )
                                 }
                                 if (emulatorTarget != null) {
-                                    CompanionBadge(text = "PLAYER", color = guideAccent, filled = true)
+                                    CompanionBadge(text = "Emulator", color = guideSecondary, filled = false)
                                 } else if (coord.settingsDetailFocused && meta != null) {
                                     val badgeLabel = when {
-                                        isEditingText -> "TYPING"
-                                        meta.opensSubpage -> "MENU"
-                                        meta.kind == SettingsControlKind.TEXT_FIELD -> "TEXT"
-                                        meta.kind == SettingsControlKind.STEPPER -> "CHOICE"
-                                        meta.kind == SettingsControlKind.TOGGLE -> "SWITCH"
-                                        meta.kind == SettingsControlKind.ACTION -> "BUTTON"
-                                        else -> "INFO"
+                                        isEditingText -> "Typing"
+                                        meta.opensSubpage -> "Page"
+                                        meta.kind == SettingsControlKind.TEXT_FIELD -> "Text"
+                                        meta.kind == SettingsControlKind.STEPPER -> "Option"
+                                        meta.kind == SettingsControlKind.TOGGLE -> "Toggle"
+                                        meta.kind == SettingsControlKind.ACTION -> "Action"
+                                        else -> "Info"
                                     }
                                     CompanionBadge(
                                         text = badgeLabel,
-                                        color = if (isEditingText) InfinityColors.Success else guideAccent,
-                                        filled = true
+                                        color = if (isEditingText) InfinityColors.Success else guideSecondary,
+                                        filled = isEditingText
                                     )
                                 }
                             }
 
-                            // Large 17.5sp plain-English "What It Does" body with generous 25sp line height
                             Text(
                                 text = guide.explanation,
                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                    fontSize = 17.5.sp,
-                                    lineHeight = 25.sp
+                                    fontSize = 17.sp,
+                                    lineHeight = 24.sp
                                 ),
-                                color = InfinityColors.TextPrimary.copy(alpha = 0.97f)
+                                color = InfinityColors.TextPrimary.copy(alpha = 0.96f)
                             )
 
-                            // "Why It Helps" editorial callout block
                             val whyHelps = guide.whyItHelps
                             if (!whyHelps.isNullOrBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = guideAccent.copy(alpha = 0.13f),
-                                    border = BorderStroke(1.2.dp, guideAccent.copy(alpha = 0.36f)),
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = InfinityColors.ObsidianElevated,
+                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -382,21 +303,20 @@ fun SettingsTopShowcasePane(
                                             tint = guideAccent,
                                             modifier = Modifier
                                                 .padding(top = 3.dp)
-                                                .size(18.dp)
+                                                .size(17.dp)
                                         )
                                         Text(
                                             text = "Why it helps: $whyHelps",
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 15.sp,
-                                                lineHeight = 21.sp
+                                                fontSize = 14.5.sp,
+                                                lineHeight = 20.5.sp
                                             ),
-                                            color = InfinityColors.TextPrimary.copy(alpha = 0.94f)
+                                            color = InfinityColors.TextPrimary.copy(alpha = 0.93f)
                                         )
                                     }
                                 }
                             }
 
-                            // Live Current Value pill
                             if (coord.settingsDetailFocused && meta != null && meta.currentValue.isNotBlank()) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -405,7 +325,7 @@ fun SettingsTopShowcasePane(
                                 ) {
                                     Text(
                                         text = "Current Setting:",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp),
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp),
                                         fontWeight = FontWeight.SemiBold,
                                         color = InfinityColors.TextSecondary
                                     )
@@ -417,13 +337,12 @@ fun SettingsTopShowcasePane(
                                 }
                             }
 
-                            // Practical Handheld Tip card
                             val tipLine = guide.tip
                             if (!tipLine.isNullOrBlank()) {
                                 Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = InfinityColors.ObsidianBase.copy(alpha = 0.78f),
-                                    border = BorderStroke(1.2.dp, guideAccent.copy(alpha = 0.54f)),
+                                    shape = RoundedCornerShape(11.dp),
+                                    color = InfinityColors.ObsidianBase.copy(alpha = 0.84f),
+                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
@@ -432,12 +351,12 @@ fun SettingsTopShowcasePane(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(7.dp),
-                                            color = guideAccent.copy(alpha = 0.24f),
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = InfinityColors.ObsidianElevated,
                                             modifier = Modifier.padding(top = 1.dp)
                                         ) {
                                             Row(
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.5.dp),
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
@@ -445,26 +364,23 @@ fun SettingsTopShowcasePane(
                                                     imageVector = Icons.Rounded.Lightbulb,
                                                     contentDescription = null,
                                                     tint = guideAccent,
-                                                    modifier = Modifier.size(14.dp)
+                                                    modifier = Modifier.size(13.dp)
                                                 )
                                                 Text(
-                                                    text = "PRO TIP",
-                                                    style = MaterialTheme.typography.labelSmall.copy(
-                                                        fontSize = 10.5.sp,
-                                                        letterSpacing = 0.6.sp
-                                                    ),
-                                                    fontWeight = FontWeight.ExtraBold,
-                                                    color = guideAccent
+                                                    text = "Tip",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color = InfinityColors.TextPrimary
                                                 )
                                             }
                                         }
                                         Text(
                                             text = tipLine,
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 14.5.sp,
-                                                lineHeight = 20.sp
+                                                fontSize = 14.sp,
+                                                lineHeight = 19.5.sp
                                             ),
-                                            color = InfinityColors.TextPrimary.copy(alpha = 0.95f),
+                                            color = InfinityColors.TextSecondary,
                                             modifier = Modifier.weight(1f)
                                         )
                                     }

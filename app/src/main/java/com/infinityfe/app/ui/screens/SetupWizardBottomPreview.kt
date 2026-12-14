@@ -143,17 +143,18 @@ fun SetupWizardBottomPreview(
         step > 6 -> "Optional — Skipped for Now"
         else -> "Optional RomM Server & RetroAchievements"
     }
-    val onlineAccent = if (uiState.raState.isLoggedIn && !uiState.rommState.isConnected) {
-        InfinityColors.TrophyGold
+    val onlineAccent = if (uiState.rommState.isConnected || uiState.raState.isLoggedIn) {
+        InfinityColors.Success
     } else {
-        InfinityColors.CyberPurple
+        InfinityColors.SteamCoolBlue
     }
 
+    val musicActive = settings.homeMusicEnabled && settings.musicVolume > 0.005f
     val soundShort = "${glyphStyleDisplayName(settings.buttonGlyphStyle)} • ${
-        if (settings.homeMusicEnabled) "${(settings.musicVolume * 100f).toInt()}%" else "Muted"
+        if (musicActive) "${(settings.musicVolume * 100f).toInt()}%" else "Off"
     }"
     val soundExpanded = "${
-        if (settings.homeMusicEnabled) "Music ${(settings.musicVolume * 100f).toInt()}%" else "Music Off"
+        if (musicActive) "Music ${(settings.musicVolume * 100f).toInt()}%" else "Music Off"
     } • ${glyphStyleDisplayName(settings.buttonGlyphStyle)} Glyphs"
 
     Box(
@@ -243,7 +244,7 @@ fun SetupWizardBottomPreview(
                     title = "Screen Mode",
                     shortStatus = screenModeSummary,
                     expandedStatus = screenModeExpanded,
-                    accent = InfinityColors.WizardSky,
+                    accent = InfinityColors.SteamCoolBlue,
                     isCompleted = step > 2,
                     isCurrent = step == 2,
                     modifier = Modifier.weight(if (step == 2) 1.75f else 1f)
@@ -267,7 +268,7 @@ fun SetupWizardBottomPreview(
                     title = "Game Folders",
                     shortStatus = foldersShort,
                     expandedStatus = foldersExpanded,
-                    accent = InfinityColors.WizardTeal,
+                    accent = InfinityColors.SteamCoolBlue,
                     isCompleted = step > 4,
                     isCurrent = step == 4,
                     modifier = Modifier.weight(if (step == 4) 1.75f else 1f)
@@ -278,7 +279,7 @@ fun SetupWizardBottomPreview(
                     title = "Game Players",
                     shortStatus = playersShort,
                     expandedStatus = playersExpanded,
-                    accent = InfinityColors.WizardCoral,
+                    accent = InfinityColors.SteamCoolBlue,
                     isCompleted = step > 5,
                     isCurrent = step == 5,
                     modifier = Modifier.weight(if (step == 5) 1.75f else 1f)
@@ -300,7 +301,7 @@ fun SetupWizardBottomPreview(
                     title = "Sound & Controls",
                     shortStatus = soundShort,
                     expandedStatus = soundExpanded,
-                    accent = InfinityColors.WizardRose,
+                    accent = InfinityColors.SteamCoolBlue,
                     isCompleted = step > 7,
                     isCurrent = step == 7,
                     modifier = Modifier.weight(if (step == 7) 1.75f else 1f)
@@ -310,8 +311,8 @@ fun SetupWizardBottomPreview(
                     icon = Icons.Rounded.RocketLaunch,
                     title = "Ready to Play",
                     shortStatus = if (step == SetupWizardUiState.TOTAL_STEPS) "Launch" else "Final Step",
-                    expandedStatus = "Review your setup & launch straight into your game library",
-                    accent = InfinityColors.NeonCyan,
+                    expandedStatus = "Review your setup & open your game library",
+                    accent = InfinityColors.SteamCoolBlue,
                     isCompleted = false,
                     isCurrent = step == SetupWizardUiState.TOTAL_STEPS,
                     modifier = Modifier.weight(if (step == SetupWizardUiState.TOTAL_STEPS) 1.75f else 1f)

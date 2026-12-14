@@ -30,16 +30,6 @@ data class ResolvedEmulator(
     val isInstalled: Boolean
 )
 
-data class LaunchCommandInspection(
-    val emulatorName: String,
-    val isInstalled: Boolean,
-    val uriModeLabel: String,
-    val spec: LaunchSpec,
-    val flagsSummary: String,
-    val targetDisplaySummary: String,
-    val amStartPreview: String
-)
-
 class EmulatorLauncher(
     private val diagnostics: DiagnosticsLogStore? = null
 ) {
@@ -397,77 +387,6 @@ class EmulatorLauncher(
                 kind = LaunchFailureKind.INTENT_REJECTED
             )
         }
-    }
-
-    fun inspectLaunchCommand(
-        context: Context,
-        game: GameEntity,
-        platform: PlatformEntity,
-        customEmulators: List<CustomEmulatorEntity>,
-        targetDisplayId: Int? = null,
-        hostDisplayId: Int = Display.DEFAULT_DISPLAY,
-        detectedCoreProfileIds: Set<String> = emptySet()
-    ): LaunchCommandInspection? {
-        val installed = queryInstalledPackages(context)
-        val resolved = resolveEmulatorForGame(
-            game = game,
-            platform = platform,
-            customEmulators = customEmulators,
-            installedPackages = installed,
-            detectedCoreProfileIds = detectedCoreProfileIds
-        ) ?: return null
-        val pkg = resolved.installedPackageName ?: resolved.profile.packageName
-        val effectiveTargetDisplayId = effectiveCrossDisplayTarget(
-            targetDisplayId = targetDisplayId,
-            hostDisplayId = hostDisplayId
-        )
-        val spec = buildLaunchSpec(
-            romPath = game.romPath,
-            romUri = game.romUri,
-            profile = resolved.profile,
-            resolvedPackageName = pkg,
-            contentUriResolver = { path -> createFileProviderUri(context, path) },
-            targetDisplayId = effectiveTargetDisplayId,
-            explicitRetroArchConfigOverride = game.retroArchConfigPath,
-            imeResolver = { defaultImeResolver(context) }
-        )
-        val flagNames = buildList {
-            add("FLAG_ACTIVITY_NEW_TASK")
-            add(if (spec.clearTask) "FLAG_ACTIVITY_CLEAR_TASK" else "FLAG_ACTIVITY_CLEAR_TOP")
-            if (spec.singleTop) add("FLAG_ACTIVITY_SINGLE_TOP")
-            if (spec.grantReadUriPermission) add("FLAG_GRANT_READ_URI_PERMISSION")
-        }.joinToString(" | ")
-
-        val componentStr = if (spec.activityName.isNotBlank()) {
-            val act = if (spec.activityName.startsWith(".")) "${spec.packageName}${spec.activityName}" else spec.activityName
-            "${spec.packageName}/$act"
-        } else {
-            spec.packageName
-        }
-
-        val amStart = buildString {
-            append("am start -a ").append(spec.action)
-            append(" -n ").append(componentStr)
-            spec.dataUri?.let { append(" -d \"").append(it).append("\"") }
-            spec.mimeType?.let { append(" -t \"").append(it).append("\"") }
-            effectiveTargetDisplayId?.let { append(" --display ").append(it) }
-            spec.extras.forEach { (k, v) ->
-                append(" --es ").append(k).append(" \"").append(v).append("\"")
-            }
-        }
-
-        return LaunchCommandInspection(
-            emulatorName = resolved.profile.name,
-            isInstalled = resolved.isInstalled,
-            uriModeLabel = resolved.profile.uriMode.name,
-            spec = spec,
-            flagsSummary = flagNames,
-            targetDisplaySummary = when (effectiveTargetDisplayId) {
-                null -> "Host / Primary Display ($hostDisplayId)"
-                else -> "External / Secondary Display ($effectiveTargetDisplayId)"
-            },
-            amStartPreview = amStart
-        )
     }
 
     fun buildFallbackCandidates(

@@ -1,20 +1,30 @@
 package com.infinityfe.app.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -25,13 +35,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.db.GameEntity
-import com.infinityfe.app.ui.components.ConsoleOsActionButton
-import com.infinityfe.app.ui.components.InfinityCard
-import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.display.GameSwitchPromptState
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.LaunchFallbackState
@@ -39,6 +47,7 @@ import com.infinityfe.app.display.PageOptionsMenuKind
 import com.infinityfe.app.display.ParentalPinPurpose
 import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.domain.isSmartCollectionId
+import com.infinityfe.app.emulator.BiosReadinessState
 import com.infinityfe.app.ui.components.AlphabetQuickJumpHostModal
 import com.infinityfe.app.ui.components.AmoledBlackoutAndNightScrimOverlay
 import com.infinityfe.app.ui.components.ChildBatchAllowlistHostModal
@@ -47,37 +56,39 @@ import com.infinityfe.app.ui.components.ChildPortalTransitionOverlay
 import com.infinityfe.app.ui.components.ChildScreenTimeLockedHostOverlay
 import com.infinityfe.app.ui.components.ChildScreenTimeWarningBanner
 import com.infinityfe.app.ui.components.ConsoleOptionsOverlay
+import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.CoverZoomLaunchIgnitionOverlay
 import com.infinityfe.app.ui.components.FavoriteHoldHeartOverlay
 import com.infinityfe.app.ui.components.GameDetailDialog
 import com.infinityfe.app.ui.components.GameDetailPowerSections
 import com.infinityfe.app.ui.components.GameSwitchConfirmDialog
+import com.infinityfe.app.ui.components.HiddenGamesUnhideHostModal
+import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.KidFriendlyLaunchErrorModal
-import com.infinityfe.app.ui.components.LaunchCommandInspectorHostModal
 import com.infinityfe.app.ui.components.LaunchFallbackDialog
 import com.infinityfe.app.ui.components.LibraryStatsHostModal
 import com.infinityfe.app.ui.components.ParentPinPadHostModal
 import com.infinityfe.app.ui.components.PreLaunchPromptHostModal
-import com.infinityfe.app.ui.components.SurpriseMeRouletteHostModal
+import com.infinityfe.app.ui.components.QuickCollectionPickerHostModal
+import com.infinityfe.app.ui.components.RommGameOptionsHostModal
 import com.infinityfe.app.ui.components.ThorControllerShortcutMapHostModal
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
+import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
-import com.infinityfe.app.ui.viewmodel.requestParentalPinModal
 import com.infinityfe.app.ui.viewmodel.attachGameReferenceImageFromUri
 import com.infinityfe.app.ui.viewmodel.buildPageOptions
 import com.infinityfe.app.ui.viewmodel.deleteGameRomAndRecord
-import com.infinityfe.app.ui.viewmodel.generateMultiDiscM3u
 import com.infinityfe.app.ui.viewmodel.moveDetailGameBetweenRoots
-import com.infinityfe.app.ui.viewmodel.openLaunchCommandInspector
 import com.infinityfe.app.ui.viewmodel.openMatchedRaGameInAchievementsTab
 import com.infinityfe.app.ui.viewmodel.removeGameReferenceImage
+import com.infinityfe.app.ui.viewmodel.requestParentalPinModal
 import com.infinityfe.app.ui.viewmodel.saveGameCustomMetadata
 import com.infinityfe.app.ui.viewmodel.setAmoledBlackoutActive
 import com.infinityfe.app.ui.viewmodel.setGameCompletionStatus
 import com.infinityfe.app.ui.viewmodel.setGamePreferredDisplayTarget
-import com.infinityfe.app.ui.viewmodel.setGameRetroArchConfigPath
 import com.infinityfe.app.ui.viewmodel.toggleGameChildAllowed
 import kotlinx.coroutines.flow.collectLatest
 
@@ -103,6 +114,14 @@ fun GameDetailHostModal(
             uiState.collections.filterNot { isSmartCollectionId(it.collection.id) }
         }
         val matchedRa = uiState.matchedRaByGameId[detailGame.id]
+        val missingBiosWarning = remember(detailGame.platformId, uiState.biosReadinessByPlatform) {
+            uiState.biosReadinessByPlatform[detailGame.platformId]
+                ?.takeIf { it.state == BiosReadinessState.MISSING }
+                ?.let { readiness ->
+                    val missing = readiness.missingGroupLabels.joinToString(", ")
+                    if (missing.isNotBlank()) "Missing BIOS: $missing" else "Missing required BIOS"
+                }
+        }
         GameDetailDialog(
             game = detailGame,
             platform = platform,
@@ -120,14 +139,14 @@ fun GameDetailHostModal(
             onToggleHidden = { viewModel.toggleHidden(detailGame.id) },
             onUpdateNotes = { notes -> viewModel.updateNotes(detailGame.id, notes) },
             onOpenEmulatorPicker = { viewModel.openEmulatorPickerForGame(detailGame.id) },
+            onOpenQuickCollectionPicker = { viewModel.openQuickCollectionPicker(detailGame.id) },
             emulatorScanResult = uiState.emulatorScanResult,
             onToggleCollection = { colId, member -> viewModel.toggleGameInCollection(colId, detailGame.id, member) },
             onCreateCollection = { name -> viewModel.createCollection(name) },
             onScrapeGame = { query -> viewModel.scrapeSingleGame(detailGame.id, query) },
             onPickCustomArtwork = { kind -> callbacks.onPickCustomArtwork(detailGame.id, kind) },
-            romVerification = uiState.detailRomVerification,
-            isVerifyingRom = uiState.isVerifyingDetailRom,
-            onVerifyRom = viewModel::verifyDetailGameRom,
+            heroScreenshotPath = uiState.detailGameplayScreenshots.firstOrNull(),
+            missingBiosWarning = missingBiosWarning,
             buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
             activeTextEditId = uiState.coordinator.activeTextEditId,
             modalActionNonce = uiState.coordinator.overlayModalActionNonce,
@@ -159,13 +178,10 @@ fun GameDetailHostModal(
                     onAttachReferenceImage = { uri -> viewModel.attachGameReferenceImageFromUri(detailGame.id, uri) },
                     onRemoveReferenceImage = { path -> viewModel.removeGameReferenceImage(detailGame.id, path) },
                     onMoveBetweenRoots = { viewModel.moveDetailGameBetweenRoots(detailGame.id) },
-                    onGenerateM3u = { viewModel.generateMultiDiscM3u(detailGame.id) },
                     onDeleteRomAndRecord = { viewModel.deleteGameRomAndRecord(detailGame.id) },
                     onSaveCustomMetadata = { title, sortTitle, genre, year, dev, reg ->
                         viewModel.saveGameCustomMetadata(detailGame.id, title, sortTitle, genre, year, dev, reg)
-                    },
-                    onSaveRetroArchConfigPath = { cfg -> viewModel.setGameRetroArchConfigPath(detailGame.id, cfg) },
-                    onOpenLaunchInspector = { viewModel.openLaunchCommandInspector(detailGame.id) }
+                    }
                 )
             }
         )
@@ -200,10 +216,11 @@ fun InfinityPowerOverlaysHost(
         if (!isSecondaryCompanionOnly) {
             AlphabetQuickJumpHostModal(uiState = uiState, viewModel = viewModel)
             ThorControllerShortcutMapHostModal(uiState = uiState, viewModel = viewModel)
-            SurpriseMeRouletteHostModal(uiState = uiState, viewModel = viewModel)
             LibraryStatsHostModal(uiState = uiState, viewModel = viewModel)
+            QuickCollectionPickerHostModal(uiState = uiState, viewModel = viewModel)
+            RommGameOptionsHostModal(uiState = uiState, viewModel = viewModel)
+            HiddenGamesUnhideHostModal(uiState = uiState, viewModel = viewModel)
             PreLaunchPromptHostModal(uiState = uiState, viewModel = viewModel)
-            LaunchCommandInspectorHostModal(uiState = uiState, viewModel = viewModel)
             ChildModeHandoffHostModal(
                 uiState = uiState,
                 viewModel = viewModel,
@@ -211,6 +228,12 @@ fun InfinityPowerOverlaysHost(
             )
             ChildBatchAllowlistHostModal(uiState = uiState, viewModel = viewModel)
             CompletedDownloadDeleteConfirmHostModal(uiState = uiState, viewModel = viewModel)
+            DownloadCompletionToastOverlay(
+                message = uiState.coordinator.downloadCompletionToastMessage,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 18.dp, bottom = 52.dp)
+            )
             CoverZoomLaunchIgnitionOverlay(overlay = uiState.coordinator.launchIgnitionOverlay)
         }
 
@@ -344,11 +367,18 @@ fun PageOptionsHostOverlay(
             buildPageOptions(uiState, menuKind)
         }
         val (title, subtitle) = when (menuKind) {
-            PageOptionsMenuKind.LOCAL_LIBRARY -> "Library Options" to "Sort, filter, and search controls"
-            PageOptionsMenuKind.ANDROID_FOLDER -> "Folder Options" to (uiState.openedFolderTile?.displayName ?: "Android Apps")
-            PageOptionsMenuKind.ROMM -> "RomM Options" to (uiState.rommState.serverUrl.ifBlank { "RomM Server" })
-            PageOptionsMenuKind.RETRO_ACHIEVEMENTS -> "RetroAchievements Options" to uiState.raState.username.ifBlank { "Account" }
-            PageOptionsMenuKind.DOWNLOADS -> "Downloads & Scraping" to "${uiState.allGamesCount} indexed ROMs"
+            PageOptionsMenuKind.LOCAL_LIBRARY ->
+                "Library Options" to "${uiState.allGamesCount} indexed games · Sort, filters, collections & scan"
+            PageOptionsMenuKind.ANDROID_FOLDER ->
+                "Folder Options" to (uiState.openedFolderTile?.displayName ?: "Android Apps")
+            PageOptionsMenuKind.ROMM ->
+                "RomM Server Options" to uiState.rommState.serverUrl.ifBlank { "Remote ROM catalog" }
+            PageOptionsMenuKind.RETRO_ACHIEVEMENTS ->
+                "RetroAchievements Options" to uiState.raState.username.ifBlank { "My Games & Want to Play" }
+            PageOptionsMenuKind.DOWNLOADS ->
+                "Downloads & Scraper Options" to "${uiState.allGamesCount} indexed ROMs · Transfers & cover art"
+            PageOptionsMenuKind.SETTINGS ->
+                "Settings Quick Options" to "Search settings and quick library scan"
         }
         ConsoleOptionsOverlay(
             title = title,
@@ -371,6 +401,52 @@ fun FavoriteHoldHeartHostOverlay(
     FavoriteHoldHeartOverlay(
         overlay = uiState.coordinator.favoriteHoldOverlay
     )
+}
+
+@Composable
+private fun DownloadCompletionToastOverlay(
+    message: String?,
+    modifier: Modifier = Modifier
+) {
+    var lastMessage by remember { mutableStateOf("") }
+    if (!message.isNullOrBlank()) {
+        lastMessage = message
+    }
+    AnimatedVisibility(
+        visible = !message.isNullOrBlank(),
+        enter = fadeIn() + slideInVertically { it / 2 },
+        exit = fadeOut() + slideOutVertically { it / 2 },
+        modifier = modifier.testTag("download_completion_toast")
+    ) {
+        Surface(
+            color = InfinityColors.SmokedGlassTop.copy(alpha = 0.96f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .widthIn(max = 360.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CheckCircle,
+                    contentDescription = "Download finished",
+                    tint = Color.White,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = lastMessage,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Medium,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -398,7 +474,7 @@ private fun CompletedDownloadDeleteConfirmHostModal(
             InfinityCard(
                 isHighlighted = true,
                 accent = accent,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .widthIn(max = 440.dp)
                     .fillMaxWidth(0.88f)
@@ -411,7 +487,7 @@ private fun CompletedDownloadDeleteConfirmHostModal(
                     Text(
                         text = "Remove Completed Download?",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary
                     )
                     Text(

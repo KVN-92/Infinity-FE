@@ -111,18 +111,22 @@
             android:taskAffinity="${applicationId}.secondary"
             android:theme="@style/Theme.InfinityFE" />
 
-        <activity-alias
+        <activity
             android:name=".SecondaryHomeLauncherAlias"
             android:enabled="true"
+            android:excludeFromRecents="true"
             android:exported="true"
             android:label="@string/secondary_display_title"
-            android:targetActivity=".SecondaryDisplayActivity">
+            android:noHistory="true"
+            android:resizeableActivity="true"
+            android:taskAffinity="${applicationId}.secondary.home"
+            android:theme="@android:style/Theme.NoDisplay">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.SECONDARY_HOME" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-        </activity-alias>
+        </activity>
 
         <activity
             android:name=".CrashRecoveryActivity"

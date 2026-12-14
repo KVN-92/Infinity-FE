@@ -77,6 +77,7 @@ import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+import com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -154,25 +155,27 @@ fun ButtonGlyphCap(
     },
     accent: Color = LocalAccentColor.current,
     highlighted: Boolean = false,
-    capSize: Dp = 20.dp,
+    capSize: Dp = 25.dp,
     compact: Boolean = false,
+    swapConfirmBack: Boolean = LocalSwapConfirmBackButtons.current,
     contentTintOverride: Color? = null,
     containerColorOverride: Color? = null,
     borderColorOverride: Color? = null
 ) {
     val trimmed = key.trim()
-    val spec = remember(trimmed, generation, accent, highlighted) {
+    val spec = remember(trimmed, generation, accent, highlighted, swapConfirmBack) {
         buttonGlyphVisualSpec(
             key = trimmed,
             generation = generation,
             fallbackAccent = accent,
-            highlighted = highlighted
+            highlighted = highlighted,
+            swapConfirmBack = swapConfirmBack
         )
     }
     val containerColor = containerColorOverride ?: spec.capContainerColor
     val borderColor = borderColorOverride ?: spec.capBorderColor
     val contentTint = contentTintOverride ?: spec.contentColor
-    val strokeWidth = if (capSize >= 32.dp) 1.5.dp else 1.25.dp
+    val strokeWidth = if (capSize >= 28.dp) 1.55.dp else 1.3.dp
 
     @Composable
     fun CapGlyphLabel(fontScale: Float = 0.54f) {
@@ -274,6 +277,7 @@ fun ButtonGlyphCap(
         spec.isCircularCap && trimmed.length <= 2 -> {
             val isJewel = spec.capShape == ButtonGlyphCapShape.JEWEL_DOME
             val isFrosted = spec.capShape == ButtonGlyphCapShape.FROSTED_CIRCLE
+            val isAynMatte = spec.capShape == ButtonGlyphCapShape.AYN_MATTE_DOME
             val hasConcaveRing = spec.capShape == ButtonGlyphCapShape.CIRCLE && spec.secondarySurfaceColor != null
             Surface(
                 shape = CircleShape,
@@ -287,7 +291,37 @@ fun ButtonGlyphCap(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawBehind {
-                            if (isJewel) {
+                            if (isAynMatte) {
+                                // Physical AYN Thor / AYN Odin dark-matte chamfered dome cap
+                                spec.secondarySurfaceColor?.let { dish ->
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(
+                                                containerColor,
+                                                dish
+                                            ),
+                                            center = Offset(size.width * 0.5f, size.height * 0.44f),
+                                            radius = size.minDimension * 0.52f
+                                        )
+                                    )
+                                }
+                                spec.sheenHighlightColor?.let { sheen ->
+                                    drawCircle(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(sheen, Color.Transparent),
+                                            startY = 0f,
+                                            endY = size.height * 0.52f
+                                        ),
+                                        radius = size.minDimension * 0.41f,
+                                        center = Offset(size.width * 0.5f, size.height * 0.34f)
+                                    )
+                                }
+                                drawCircle(
+                                    color = Color.White.copy(alpha = 0.14f),
+                                    radius = size.minDimension * 0.42f,
+                                    style = Stroke(width = 0.85.dp.toPx())
+                                )
+                            } else if (isJewel) {
                                 val radialTint = spec.secondarySurfaceColor ?: spec.accentColor.copy(alpha = 0.24f)
                                 drawCircle(
                                     brush = Brush.radialGradient(
@@ -330,40 +364,76 @@ fun ButtonGlyphCap(
                             }
                         }
                 ) {
-                    CapGlyphLabel()
+                    CapGlyphLabel(fontScale = if (isAynMatte) 0.56f else 0.54f)
                 }
             }
         }
 
         else -> {
+            // Proportional capsule / AYN sculpted shoulder, trigger, & stadium-pill caps (~30% larger)
+            val pillShape = when (spec.capShape) {
+                ButtonGlyphCapShape.AYN_SYSTEM_PILL -> RoundedCornerShape(999.dp)
+                ButtonGlyphCapShape.AYN_BUMPER -> RoundedCornerShape(
+                    topStart = (capSize.value * 0.42f).dp,
+                    topEnd = (capSize.value * 0.42f).dp,
+                    bottomStart = (capSize.value * 0.20f).dp,
+                    bottomEnd = (capSize.value * 0.20f).dp
+                )
+                ButtonGlyphCapShape.AYN_TRIGGER -> RoundedCornerShape(
+                    topStart = (capSize.value * 0.24f).dp,
+                    topEnd = (capSize.value * 0.24f).dp,
+                    bottomStart = (capSize.value * 0.46f).dp,
+                    bottomEnd = (capSize.value * 0.46f).dp
+                )
+                else -> RoundedCornerShape((capSize.value * 0.30f).coerceIn(5f, 9f).dp)
+            }
+            val isAynHardwareCap = spec.capShape == ButtonGlyphCapShape.AYN_BUMPER ||
+                spec.capShape == ButtonGlyphCapShape.AYN_TRIGGER ||
+                spec.capShape == ButtonGlyphCapShape.AYN_SYSTEM_PILL
+            val hPad = ((capSize.value * if (compact) 0.36f else 0.42f)).coerceIn(6f, 11f).dp
+            val vPad = ((capSize.value * if (compact) 0.14f else 0.17f)).coerceIn(2.2f, 4.5f).dp
+            val pillFontSp = (capSize.value * 0.50f).coerceIn(10.5f, 18f).sp
             Surface(
-                shape = RoundedCornerShape(if (compact) 4.dp else 5.dp),
+                shape = pillShape,
                 color = containerColor,
-                border = BorderStroke(1.dp, borderColor),
+                border = BorderStroke(if (isAynHardwareCap) 1.25.dp else 1.15.dp, borderColor),
                 shadowElevation = 0.dp,
                 modifier = modifier
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(
-                        horizontal = if (compact) 5.dp else 6.dp,
-                        vertical = if (compact) 1.5.dp else 2.dp
-                    )
+                    modifier = Modifier
+                        .drawBehind {
+                            if (isAynHardwareCap) {
+                                spec.sheenHighlightColor?.let { sheen ->
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(sheen, Color.Transparent),
+                                            startY = 0f,
+                                            endY = size.height * 0.55f
+                                        )
+                                    )
+                                }
+                            }
+                        }
+                        .padding(horizontal = hPad, vertical = vPad)
                 ) {
                     val symbol = spec.psSymbol
                     if (symbol != null) {
+                        val symSize = (capSize.value * 0.72f).coerceIn(13f, 22f).dp
                         ButtonGlyphSymbolCanvas(
                             symbol = symbol,
                             color = contentTint,
-                            strokeWidthDp = if (compact) 1.45.dp else 1.65.dp,
-                            modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+                            strokeWidthDp = if (compact) 1.55.dp else 1.75.dp,
+                            modifier = Modifier.size(symSize)
                         )
                     } else {
                         Text(
                             text = trimmed,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontFamily = InfinityMonoFont,
-                            fontWeight = FontWeight.Bold,
+                            fontFamily = if (isAynHardwareCap) InfinityDisplayFont else InfinityMonoFont,
+                            fontSize = pillFontSp,
+                            lineHeight = pillFontSp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = contentTint,
                             maxLines = 1,
                             softWrap = false
@@ -385,9 +455,13 @@ fun contextButtonPromptsFor(
     uiState: InfinityUiState,
     inDetailModal: Boolean = false
 ): List<ButtonPrompt> {
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val coord = uiState.coordinator
     val l1r1Key = glyphs.bumpers
+    val selectKey = glyphs.select
     val startKey = glyphs.start
 
     if (coord.activeTextEditId != null) {
@@ -413,7 +487,11 @@ fun contextButtonPromptsFor(
         )
     }
 
-    if (coord.activePageOptionsMenu != null) {
+    if (coord.activePageOptionsMenu != null ||
+        coord.quickCollectionPickerGameId != null ||
+        coord.rommOptionsRomId != null ||
+        coord.isHiddenGamesModalOpen
+    ) {
         return listOf(
             ButtonPrompt("D-Pad", "Choose"),
             ButtonPrompt(glyphs.back, "Close"),
@@ -425,7 +503,7 @@ fun contextButtonPromptsFor(
         val confirmLabel = when (coord.detailModalFocusIndex) {
             0 -> "Play"
             1 -> "Pick Player"
-            2 -> "Check File"
+            2 -> "Collections"
             3, 4 -> "Keyboard"
             else -> "Select"
         }
@@ -481,6 +559,7 @@ fun contextButtonPromptsFor(
                 } else {
                     listOf(
                         ButtonPrompt(l1r1Key, "Tab"),
+                        ButtonPrompt(selectKey, "Actions"),
                         ButtonPrompt(startKey, "Menu"),
                         ButtonPrompt(glyphs.search, "Search"),
                         ButtonPrompt(glyphs.favorite, "Favorite"),
@@ -488,12 +567,21 @@ fun contextButtonPromptsFor(
                         ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
                     )
                 }
-                coord.openedConsoleId == null -> listOf(
-                    ButtonPrompt(startKey, "Menu"),
-                    ButtonPrompt(glyphs.search, "Search"),
-                    ButtonPrompt(glyphs.favorite, "View"),
-                    ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
-                )
+                coord.openedConsoleId == null -> if (coord.pageSearchBarFocused) {
+                    listOf(
+                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Close"),
+                        ButtonPrompt(glyphs.confirm, "Type", highlighted = true)
+                    )
+                } else {
+                    listOf(
+                        ButtonPrompt(selectKey, "Actions"),
+                        ButtonPrompt(startKey, "Menu"),
+                        ButtonPrompt(glyphs.search, "Search"),
+                        ButtonPrompt(glyphs.favorite, "View"),
+                        ButtonPrompt(glyphs.confirm, "Open", highlighted = true)
+                    )
+                }
                 coord.pageSearchBarFocused -> listOf(
                     ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.back, if (coord.searchQuery.isNotBlank()) "Clear" else "Back"),
@@ -501,11 +589,12 @@ fun contextButtonPromptsFor(
                 )
                 else -> listOf(
                     ButtonPrompt(l1r1Key, if (inCollectionsFolder) "Collection" else "Page"),
+                    ButtonPrompt(selectKey, "Actions"),
                     ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View / Hold Fav"),
                     ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt(glyphs.confirm, "Play", highlighted = true)
+                    ButtonPrompt(glyphs.confirm, "Play / Hold Player", highlighted = true)
                 )
             }
         }
@@ -520,6 +609,7 @@ fun contextButtonPromptsFor(
                     val isAuthStepper = focusedLogin == 1
                     listOf(
                         ButtonPrompt(l1r1Key, "Auth Mode"),
+                        ButtonPrompt(selectKey, "Actions"),
                         ButtonPrompt(startKey, "Menu"),
                         ButtonPrompt(
                             glyphs.confirm,
@@ -539,6 +629,7 @@ fun contextButtonPromptsFor(
                 )
                 romm.openedPlatformId == null && romm.searchQuery.isBlank() -> listOf(
                     ButtonPrompt(l1r1Key, "Brand"),
+                    ButtonPrompt(selectKey, "Actions"),
                     ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
@@ -553,11 +644,12 @@ fun contextButtonPromptsFor(
                             "Page"
                         }
                     ),
+                    ButtonPrompt(selectKey, "Actions"),
                     ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.search, "Search"),
                     ButtonPrompt(glyphs.favorite, "View"),
                     ButtonPrompt(glyphs.back, if (romm.searchQuery.isNotBlank()) "Clear" else "Back"),
-                    ButtonPrompt(glyphs.confirm, "Select", highlighted = true)
+                    ButtonPrompt(glyphs.confirm, "Options", highlighted = true)
                 )
             }
         }
@@ -566,6 +658,7 @@ fun contextButtonPromptsFor(
             val ra = uiState.raState
             when {
                 !ra.isLoggedIn -> listOf(
+                    ButtonPrompt(selectKey, "Actions"),
                     ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(
                         glyphs.confirm,
@@ -576,9 +669,10 @@ fun contextButtonPromptsFor(
                 ra.selectedGameId != null -> listOf(
                     ButtonPrompt(l1r1Key, "Filter"),
                     ButtonPrompt("L3", "Sort"),
+                    ButtonPrompt(selectKey, "Actions"),
                     ButtonPrompt(startKey, "Menu"),
                     ButtonPrompt(glyphs.back, "Back"),
-                    ButtonPrompt(glyphs.confirm, "Plan", highlighted = true)
+                    ButtonPrompt(glyphs.confirm, "Track", highlighted = true)
                 )
                 coord.pageSearchBarFocused -> listOf(
                     ButtonPrompt(startKey, "Menu"),
@@ -587,9 +681,10 @@ fun contextButtonPromptsFor(
                 )
                 else -> buildList {
                     add(ButtonPrompt(l1r1Key, "Tab"))
+                    add(ButtonPrompt(selectKey, "Actions"))
                     add(ButtonPrompt(startKey, "Menu"))
                     add(ButtonPrompt(glyphs.search, "Search"))
-                    if (ra.activeSubTab == RaSubTab.PLANNER) {
+                    if (ra.activeSubTab == RaSubTab.WANT_TO_PLAY) {
                         add(ButtonPrompt(glyphs.favorite, "Remove"))
                     } else if (ra.activeSubTab == RaSubTab.MY_GAMES) {
                         add(ButtonPrompt(glyphs.favorite, "Filter"))
@@ -632,6 +727,7 @@ fun contextButtonPromptsFor(
             }
             listOf(
                 ButtonPrompt(l1r1Key, "Tab"),
+                ButtonPrompt(selectKey, "Actions"),
                 ButtonPrompt(startKey, "Menu"),
                 ButtonPrompt(glyphs.favorite, xLabel),
                 ButtonPrompt(glyphs.confirm, confirmLabel, highlighted = true)
@@ -661,6 +757,7 @@ fun contextButtonPromptsFor(
                 if (isOptionsMenu && coord.selectedSettingsSubcategory?.supportsScopeJump == true) {
                     add(ButtonPrompt(l1r1Key, if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) "Child Tab" else "Filter"))
                 }
+                add(ButtonPrompt(selectKey, "Actions"))
                 add(ButtonPrompt(startKey, "Menu"))
                 add(ButtonPrompt(glyphs.search, "Search"))
                 if (isOptionsMenu) {
@@ -678,10 +775,11 @@ fun contextButtonPromptsFor(
 internal fun partitionAndOrderBottomPrompts(
     prompts: List<ButtonPrompt>,
     glyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.XBOX,
-    glyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(glyphStyle)
+    glyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(glyphStyle),
+    swapConfirmBack: Boolean = false
 ): Pair<List<ButtonPrompt>, List<ButtonPrompt>> {
     fun leftRank(key: String): Int? {
-        return when (resolveButtonGlyphRole(key, glyphGeneration)) {
+        return when (resolveButtonGlyphRole(key, glyphGeneration, swapConfirmBack = swapConfirmBack)) {
             ButtonGlyphRole.BUMPER -> 0
             ButtonGlyphRole.TRIGGER -> 2
             ButtonGlyphRole.SELECT -> 4
@@ -691,7 +789,7 @@ internal fun partitionAndOrderBottomPrompts(
 
     fun rightRank(key: String): Int? {
         val normalized = key.trim()
-        val directRank = when (resolveButtonGlyphRole(normalized, glyphGeneration)) {
+        val directRank = when (resolveButtonGlyphRole(normalized, glyphGeneration, swapConfirmBack = swapConfirmBack)) {
             ButtonGlyphRole.START -> 0
             ButtonGlyphRole.SEARCH -> 2
             ButtonGlyphRole.FAVORITE -> 4
@@ -702,7 +800,7 @@ internal fun partitionAndOrderBottomPrompts(
         if (directRank != null) return directRank
         if (normalized.startsWith("Hold ", ignoreCase = true)) {
             val base = normalized.removePrefix("Hold ").removePrefix("hold ").trim()
-            val baseRank = when (resolveButtonGlyphRole(base, glyphGeneration)) {
+            val baseRank = when (resolveButtonGlyphRole(base, glyphGeneration, swapConfirmBack = swapConfirmBack)) {
                 ButtonGlyphRole.START -> 1
                 ButtonGlyphRole.SEARCH -> 3
                 ButtonGlyphRole.FAVORITE -> 5
@@ -738,16 +836,18 @@ internal fun partitionAndOrderBottomPrompts(
 }
 
 /**
- * Event-driven 2.5-second idle-reveal floating frosted bottom-corner prompt pills.
+ * Event-driven 1.2-second idle-reveal floating frosted bottom-corner prompt pills.
  * Stays completely hidden while the user is actively browsing (zero height reserved), then slowly
- * fades in place over ~1.4s (zero vertical slide) after [idleRevealDelayMs] (default 2,500ms)
+ * fades in place over ~1.4s (zero vertical slide) after [idleRevealDelayMs] (default 1,200ms)
  * without input, and softly fades out over ~0.4s as soon as activity resumes.
  */
+const val MINIMALIST_PROMPT_IDLE_REVEAL_MS: Long = 1_200L
+
 @Composable
 fun IdleRevealFloatingPromptBar(
     prompts: List<ButtonPrompt>,
     modifier: Modifier = Modifier,
-    idleRevealDelayMs: Long = 2_500L,
+    idleRevealDelayMs: Long = MINIMALIST_PROMPT_IDLE_REVEAL_MS,
     forceHidden: Boolean = false
 ) {
     val isUserActive by remember(idleRevealDelayMs) {
@@ -760,9 +860,10 @@ fun IdleRevealFloatingPromptBar(
     val accent = LocalAccentColor.current
     val glyphStyle = LocalButtonGlyphStyle.current
     val glyphGeneration = LocalButtonGlyphGeneration.current
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
     val metrics = LocalThorDisplayMetrics.current
-    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle, glyphGeneration) {
-        partitionAndOrderBottomPrompts(prompts, glyphStyle, glyphGeneration)
+    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle, glyphGeneration, swapConfirmBack) {
+        partitionAndOrderBottomPrompts(prompts, glyphStyle, glyphGeneration, swapConfirmBack)
     }
     val orderedPrompts = remember(leftPrompts, rightPrompts) {
         leftPrompts + rightPrompts
@@ -775,7 +876,7 @@ fun IdleRevealFloatingPromptBar(
         modifier = modifier
             .fillMaxWidth()
             .padding(
-                horizontal = if (metrics.isCompactDisplay) 10.dp else 16.dp,
+                horizontal = if (metrics.isCompactDisplay) 10.dp else 14.dp,
                 vertical = if (metrics.isCompactHeight) 8.dp else 11.dp
             )
     ) {
@@ -796,6 +897,7 @@ fun IdleRevealFloatingPromptBar(
                     accent = accent,
                     glyphStyle = glyphStyle,
                     glyphGeneration = glyphGeneration,
+                    swapConfirmBack = swapConfirmBack,
                     capSize = capSize
                 )
             } else {
@@ -807,6 +909,7 @@ fun IdleRevealFloatingPromptBar(
                     accent = accent,
                     glyphStyle = glyphStyle,
                     glyphGeneration = glyphGeneration,
+                    swapConfirmBack = swapConfirmBack,
                     capSize = capSize
                 )
             }
@@ -820,13 +923,14 @@ private fun FloatingPromptCornerPill(
     accent: Color,
     glyphStyle: ButtonGlyphStyle,
     glyphGeneration: ButtonGlyphGeneration,
+    swapConfirmBack: Boolean,
     capSize: Dp
 ) {
     Surface(
         shape = RoundedCornerShape(999.dp),
         color = Color.Transparent,
         border = BorderStroke(
-            width = 0.8.dp,
+            width = 0.9.dp,
             brush = Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
         ),
         modifier = Modifier
@@ -838,9 +942,9 @@ private fun FloatingPromptCornerPill(
             )
     ) {
         Row(
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
             prompts.forEach { prompt ->
                 GlyphHint(
@@ -850,6 +954,7 @@ private fun FloatingPromptCornerPill(
                     accent = accent,
                     glyphStyle = glyphStyle,
                     glyphGeneration = glyphGeneration,
+                    swapConfirmBack = swapConfirmBack,
                     capSize = capSize
                 )
             }
@@ -865,9 +970,10 @@ fun ButtonPromptBar(
     val accent = LocalAccentColor.current
     val glyphStyle = LocalButtonGlyphStyle.current
     val glyphGeneration = LocalButtonGlyphGeneration.current
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
     val metrics = LocalThorDisplayMetrics.current
-    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle, glyphGeneration) {
-        partitionAndOrderBottomPrompts(prompts, glyphStyle, glyphGeneration)
+    val (leftPrompts, rightPrompts) = remember(prompts, glyphStyle, glyphGeneration, swapConfirmBack) {
+        partitionAndOrderBottomPrompts(prompts, glyphStyle, glyphGeneration, swapConfirmBack)
     }
     val orderedPrompts = remember(leftPrompts, rightPrompts) {
         leftPrompts + rightPrompts
@@ -901,7 +1007,7 @@ fun ButtonPromptBar(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = horizontalPad, vertical = if (metrics.isCompactHeight) 3.dp else 5.dp)
+                .padding(horizontal = horizontalPad, vertical = if (metrics.isCompactHeight) 5.dp else 7.dp)
         ) {
             val minRowWidth = maxWidth
             Row(
@@ -924,6 +1030,7 @@ fun ButtonPromptBar(
                             accent = accent,
                             glyphStyle = glyphStyle,
                             glyphGeneration = glyphGeneration,
+                            swapConfirmBack = swapConfirmBack,
                             capSize = capSize
                         )
                     }
@@ -943,6 +1050,7 @@ fun ButtonPromptBar(
                             accent = accent,
                             glyphStyle = glyphStyle,
                             glyphGeneration = glyphGeneration,
+                            swapConfirmBack = swapConfirmBack,
                             capSize = capSize
                         )
                     }
@@ -960,32 +1068,33 @@ private fun GlyphHint(
     accent: Color,
     glyphStyle: ButtonGlyphStyle,
     glyphGeneration: ButtonGlyphGeneration,
-    capSize: Dp = 14.dp
+    swapConfirmBack: Boolean = LocalSwapConfirmBackButtons.current,
+    capSize: Dp = 18.5.dp
 ) {
     val trimmedKey = key.trim()
     val isHoldPrompt = trimmedKey.startsWith("Hold ", ignoreCase = true)
     val baseKey = if (isHoldPrompt) trimmedKey.drop(5).trim() else trimmedKey
-    val role = resolveButtonGlyphRole(baseKey, glyphGeneration)
+    val role = resolveButtonGlyphRole(baseKey, glyphGeneration, swapConfirmBack = swapConfirmBack)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.5.dp)
     ) {
         if (isHoldPrompt && role != ButtonGlyphRole.OTHER) {
-            val holdBorderColor = (if (highlighted) accent else InfinityColors.TextSecondary).copy(alpha = 0.45f)
+            val holdBorderColor = (if (highlighted) accent else InfinityColors.TextSecondary).copy(alpha = 0.48f)
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = InfinityColors.SurfaceCard,
                 border = BorderStroke(1.dp, holdBorderColor)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                    modifier = Modifier.padding(start = 4.dp, end = 2.dp, top = 1.dp, bottom = 1.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.padding(start = 5.dp, end = 3.dp, top = 2.dp, bottom = 2.dp)
                 ) {
                     Text(
                         text = "Hold",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, lineHeight = 13.sp),
                         fontWeight = FontWeight.Bold,
                         color = if (highlighted) accent else InfinityColors.TextSecondary
                     )
@@ -995,8 +1104,9 @@ private fun GlyphHint(
                         generation = glyphGeneration,
                         accent = accent,
                         highlighted = highlighted,
-                        capSize = (capSize - 1.dp).coerceAtLeast(11.dp),
-                        compact = true
+                        capSize = (capSize - 1.5.dp).coerceAtLeast(14.dp),
+                        compact = true,
+                        swapConfirmBack = swapConfirmBack
                     )
                 }
             }
@@ -1008,28 +1118,30 @@ private fun GlyphHint(
                 accent = accent,
                 highlighted = highlighted,
                 capSize = capSize,
-                compact = true
+                compact = true,
+                swapConfirmBack = swapConfirmBack
             )
         } else {
             val navKeyColor = if (highlighted) accent else InfinityColors.TextSecondary
             Surface(
-                shape = RoundedCornerShape(4.dp),
+                shape = RoundedCornerShape(6.dp),
                 color = InfinityColors.SurfaceCard,
-                border = BorderStroke(1.dp, navKeyColor.copy(alpha = 0.55f))
+                border = BorderStroke(1.1.dp, navKeyColor.copy(alpha = 0.58f))
             ) {
                 Text(
                     text = trimmedKey,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, lineHeight = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp, lineHeight = 13.5.sp),
                     fontWeight = FontWeight.Bold,
                     color = navKeyColor,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
             }
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 11.sp),
-            color = InfinityColors.TextSecondary,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 12.sp, lineHeight = 14.sp),
+            fontWeight = if (highlighted) FontWeight.Bold else FontWeight.SemiBold,
+            color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
             maxLines = 1,
             softWrap = false
         )
@@ -1055,10 +1167,13 @@ fun ShoulderBumperStepCap(
     } else {
         ButtonGlyphGeneration.defaultFor(glyphStyle)
     },
-    capSize: Dp = 15.dp,
+    capSize: Dp = 19.5.dp,
     testTag: String? = null
 ) {
-    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val glyphs = remember(glyphGeneration, swapConfirmBack) {
+        buttonGlyphsFor(glyphGeneration, swapConfirmBack = swapConfirmBack)
+    }
     val keyLabel = if (isLeft) glyphs.leftBumper else glyphs.rightBumper
     val view = LocalView.current
     Box(

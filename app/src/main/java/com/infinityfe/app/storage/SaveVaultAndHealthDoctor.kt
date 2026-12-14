@@ -33,6 +33,8 @@ data class SaveVaultRestoreSummary(
 object SaveVaultManager {
 
     private const val BUFFER_BYTES = 64 * 1024
+    private const val ROLLING_BACKUP_DIR = "save_vault_rolling"
+    private const val ROLLING_FINGERPRINT_FILE = ".last_fingerprint"
 
     val DEFAULT_SAVE_FOLDER_CANDIDATES: List<String> = listOf(
         "/storage/emulated/0/RetroArch/saves",
@@ -43,20 +45,120 @@ object SaveVaultManager {
         "/storage/emulated/0/duckstation/savestates",
         "/storage/emulated/0/dolphin-emu/GC",
         "/storage/emulated/0/dolphin-emu/Wii",
-        "/storage/emulated/0/dolphin-emu/StateSaves"
+        "/storage/emulated/0/dolphin-emu/StateSaves",
+        "/storage/emulated/0/DraStic/backup",
+        "/storage/emulated/0/DraStic/savestates",
+        "/storage/emulated/0/melonDS/saves",
+        "/storage/emulated/0/citra-emu/sdmc",
+        "/storage/emulated/0/azahar-emu/sdmc",
+        "/storage/emulated/0/lime3ds-emu/sdmc",
+        "/storage/emulated/0/Android/data/xyz.aethersx2.android/files/memcards",
+        "/storage/emulated/0/Flycast/data"
     )
 
+    /**
+     * Combines auto-detected emulator save directories with any user-added save folders.
+     */
     fun resolveActiveSaveDirectories(settings: AppSettings): List<File> {
-        val explicit = parseCsvPaths(settings.saveVaultFoldersCsv)
-        val candidates = if (explicit.isNotEmpty()) {
-            explicit
-        } else {
-            DEFAULT_SAVE_FOLDER_CANDIDATES
-        }
-        return candidates
+        val custom = parseCsvPaths(settings.saveVaultFoldersCsv)
+        val combined = DEFAULT_SAVE_FOLDER_CANDIDATES + custom
+        return combined
             .map { File(it) }
             .filter { it.isDirectory && it.canRead() }
             .distinctBy { runCatching { it.canonicalPath }.getOrDefault(it.absolutePath) }
+    }
+
+    fun listRollingAutoBackups(context: Context): List<File> {
+        val dir = File(context.filesDir, ROLLING_BACKUP_DIR)
+        if (!dir.isDirectory) return emptyList()
+        return (1..3)
+            .map { idx -> File(dir, "auto_save_vault_$idx.zip") }
+            .filter { it.isFile && it.length() > 0L }
+    }
+
+    /**
+     * Quietly maintains up to [maxBackups] rolling local `.zip` save backups after play sessions
+     * whenever any file inside [resolveActiveSaveDirectories] has changed since the last snapshot.
+     */
+    suspend fun performRollingAutoBackupIfChanged(
+        context: Context,
+        settings: AppSettings,
+        maxBackups: Int = 3
+    ): Result<File?> = withContext(Dispatchers.IO) {
+        runCatching {
+            val dirs = resolveActiveSaveDirectories(settings)
+            if (dirs.isEmpty()) return@runCatching null
+
+            val fingerprint = computeSaveDirectoriesFingerprint(dirs) ?: return@runCatching null
+            val rollingDir = File(context.filesDir, ROLLING_BACKUP_DIR).apply { mkdirs() }
+            val stampFile = File(rollingDir, ROLLING_FINGERPRINT_FILE)
+            val previousStamp = runCatching {
+                if (stampFile.isFile) stampFile.readText(Charsets.UTF_8).trim() else ""
+            }.getOrDefault("")
+
+            val slot1 = File(rollingDir, "auto_save_vault_1.zip")
+            if (fingerprint == previousStamp && slot1.isFile && slot1.length() > 0L) {
+                return@runCatching null
+            }
+
+            val tempArchive = File(rollingDir, ".auto_save_vault_next.zip.tmp")
+            if (tempArchive.exists()) tempArchive.delete()
+
+            val summary = FileOutputStream(tempArchive).use { out ->
+                exportSaveFoldersToZip(out, dirs)
+            }.getOrNull()
+
+            if (summary == null || summary.exportedFileCount <= 0 || !tempArchive.isFile) {
+                tempArchive.delete()
+                return@runCatching null
+            }
+
+            val capped = maxBackups.coerceIn(1, 5)
+            File(rollingDir, "auto_save_vault_$capped.zip").takeIf { it.exists() }?.delete()
+            for (slot in (capped - 1) downTo 1) {
+                val src = File(rollingDir, "auto_save_vault_$slot.zip")
+                val dst = File(rollingDir, "auto_save_vault_${slot + 1}.zip")
+                if (src.isFile) {
+                    if (dst.exists()) dst.delete()
+                    if (!src.renameTo(dst)) {
+                        src.copyTo(dst, overwrite = true)
+                        src.delete()
+                    }
+                }
+            }
+            if (slot1.exists()) slot1.delete()
+            if (!tempArchive.renameTo(slot1)) {
+                tempArchive.copyTo(slot1, overwrite = true)
+                tempArchive.delete()
+            }
+            runCatching { stampFile.writeText(fingerprint, Charsets.UTF_8) }
+            slot1
+        }
+    }
+
+    private fun computeSaveDirectoriesFingerprint(directories: List<File>): String? {
+        var fileCount = 0
+        var totalBytes = 0L
+        var maxMtime = 0L
+
+        fun walk(dir: File, depth: Int) {
+            if (depth > 6) return
+            val children = dir.listFiles() ?: return
+            for (child in children) {
+                if (child.isDirectory) {
+                    walk(child, depth + 1)
+                } else if (child.isFile && child.canRead()) {
+                    fileCount++
+                    totalBytes += child.length().coerceAtLeast(0L)
+                    val mtime = child.lastModified()
+                    if (mtime > maxMtime) maxMtime = mtime
+                }
+            }
+        }
+
+        directories.forEach { walk(it, 0) }
+        if (fileCount <= 0) return null
+        return "$fileCount:$totalBytes:$maxMtime"
     }
 
     suspend fun exportSaveFoldersToZip(
@@ -222,7 +324,8 @@ data class LibraryHealthReport(
     val missingRomGames: List<GameEntity>,
     val duplicateGroups: List<DuplicateRomGroup>,
     val orphanedArtworkFiles: List<File>,
-    val orphanedArtworkBytes: Long
+    val orphanedArtworkBytes: Long,
+    val autoCleanedStalePartCount: Int = 0
 ) {
     val duplicateExtraRomCount: Int
         get() = duplicateGroups.sumOf { (it.games.size - 1).coerceAtLeast(0) }
@@ -237,7 +340,8 @@ object LibraryHealthDoctor {
         context: Context?,
         allRawGames: List<GameEntity>,
         platformsById: Map<String, PlatformEntity>,
-        artworkCacheDirs: List<File> = defaultArtworkCacheDirs(context)
+        artworkCacheDirs: List<File> = defaultArtworkCacheDirs(context),
+        autoCleanedStalePartCount: Int = 0
     ): LibraryHealthReport = withContext(Dispatchers.IO) {
         val nonDemo = allRawGames.filterNot { it.isDemo }
 
@@ -267,7 +371,7 @@ object LibraryHealthDoctor {
             }
             .sortedBy { "${it.platformName} ${it.canonicalTitle}".lowercase() }
 
-        // 3. Orphaned cached artwork files inside app-managed art cache directories
+        // 3. Orphaned cached artwork files inside app-managed art cache directories (previewed before deletion)
         val referencedPaths = HashSet<String>(nonDemo.size * 3)
         for (game in allRawGames) {
             listOfNotNull(game.coverArtPath, game.heroArtPath, game.logoPath, game.screenshotPath).forEach { p ->
@@ -296,7 +400,8 @@ object LibraryHealthDoctor {
             missingRomGames = missing,
             duplicateGroups = duplicateGroups,
             orphanedArtworkFiles = orphanFiles,
-            orphanedArtworkBytes = orphanBytes
+            orphanedArtworkBytes = orphanBytes,
+            autoCleanedStalePartCount = autoCleanedStalePartCount
         )
     }
 
@@ -329,6 +434,7 @@ object LibraryHealthDoctor {
     fun defaultArtworkCacheDirs(context: Context?): List<File> {
         if (context == null) return emptyList()
         return listOf(
+            File(context.filesDir, "artwork"),
             File(context.filesDir, "scraped_art"),
             File(context.filesDir, "scraped_media"),
             File(context.filesDir, "reference_maps")

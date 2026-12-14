@@ -2,12 +2,18 @@ package com.infinityfe.app.audio
 
 import android.content.Context
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.HomeMusicSource
 import com.infinityfe.app.display.DualScreenUiState
 import com.infinityfe.app.display.FrontendSection
+import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.ui.input.GamepadAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+
+const val MUSIC_IDLE_FADE_TIMEOUT_MS: Long = 120_000L // 2 minutes untouched
 
 /**
  * Determines whether the Home Menu lounge song should gently duck its marimba melody into warm
@@ -22,8 +28,6 @@ fun DualScreenUiState.shouldSoftenHomeMusicToWarmPads(): Boolean {
         launchFallback != null ||
         gameSwitchPrompt != null ||
         preLaunchPrompt != null ||
-        launchCommandInspection != null ||
-        rouletteModalState != null ||
         pinModalRequest != null ||
         isSettingsSearchOpen ||
         isAppDrawerOpen
@@ -31,9 +35,8 @@ fun DualScreenUiState.shouldSoftenHomeMusicToWarmPads(): Boolean {
 
 /**
  * Global lightweight audio feedback bridge registered by [AppContainer] at startup so both
- * hardware/virtual controller dispatchers ([com.infinityfe.app.ui.input.ControllerFeedback]) and
- * touchscreen UI interactions across Display 0 & Display 1 play the same deterministic mellow
- * F-major felt-marimba directional and button sound palette.
+ * hardware/virtual controller dispatchers and touchscreen UI interactions across Display 0 &
+ * Display 1 share the deterministic SteamOS Matte / Warm Marimba UI sound engine.
  */
 object InfinityAudioBridge {
     @Volatile
@@ -57,9 +60,12 @@ object InfinityAudioBridge {
 }
 
 /**
- * Coordinates the dual 87 BPM F-major procedural ambient synthesizer ([WiiAmbientMusicPlayer]),
- * optional user-selected custom music folder ([CustomFolderMusicPlayer]), and the deterministic
- * mellow mid-range felt-marimba UI sound bank ([PlayfulUiSoundPlayer]).
+ * Coordinates the procedural ambient synthesizer ([WiiAmbientMusicPlayer]), optional user-selected
+ * custom music folder ([CustomFolderMusicPlayer]), and UI sound bank ([PlayfulUiSoundPlayer]).
+ *
+ * Includes a 2-minute ([MUSIC_IDLE_FADE_TIMEOUT_MS]) idle observer that smoothly fades background
+ * music to `0%`—putting the DSP worker into `lock.wait()` (`0%` CPU, `AudioTrack` released) and
+ * pausing custom tracks—then gently fades music back in on the next button or touch input.
  */
 class InfinityAudioEngine(
     appContext: Context,
@@ -80,11 +86,41 @@ class InfinityAudioEngine(
     private var latestCoordinator: DualScreenUiState = DualScreenUiState()
     @Volatile
     private var anyActivityForeground: Boolean = false
+    @Volatile
+    private var idleFadeMultiplier: Float = 1.0f
 
     init {
         InfinityAudioBridge.attach(this)
         scope.launch(Dispatchers.IO) {
             uiSoundPlayer.initializeBank()
+        }
+        scope.launch(Dispatchers.Default) {
+            UserInteractionThrottle.observeUserActive(idleTimeoutMs = MUSIC_IDLE_FADE_TIMEOUT_MS)
+                .collectLatest { isActive ->
+                    if (isActive) {
+                        while (idleFadeMultiplier < 0.999f) {
+                            idleFadeMultiplier = (idleFadeMultiplier + 0.125f).coerceAtMost(1.0f)
+                            syncMusicPlayer()
+                            if (idleFadeMultiplier >= 0.999f) break
+                            delay(65L)
+                        }
+                        if (idleFadeMultiplier != 1.0f) {
+                            idleFadeMultiplier = 1.0f
+                            syncMusicPlayer()
+                        }
+                    } else {
+                        while (idleFadeMultiplier > 0.001f) {
+                            idleFadeMultiplier = (idleFadeMultiplier - 0.045f).coerceAtLeast(0.0f)
+                            syncMusicPlayer()
+                            if (idleFadeMultiplier <= 0.001f) break
+                            delay(85L)
+                        }
+                        if (idleFadeMultiplier != 0.0f) {
+                            idleFadeMultiplier = 0.0f
+                            syncMusicPlayer()
+                        }
+                    }
+                }
         }
     }
 
@@ -92,6 +128,7 @@ class InfinityAudioEngine(
         isSettingsHydrated = true
         latestSettings = settings
         uiSoundPlayer.setVolume(settings.uiSoundVolume)
+        uiSoundPlayer.setSoundProfile(settings.uiSoundProfile)
         uiSoundPlayer.setKidBubblyMode(settings.activeChildProfile?.usesKidOsChrome == true)
         syncMusicPlayer()
     }
@@ -121,16 +158,22 @@ class InfinityAudioEngine(
         val coord = latestCoordinator
         val isChildMode = settings.isChildModeActive
         val kidBubblySfx = settings.activeChildProfile?.usesKidOsChrome == true
+        uiSoundPlayer.setSoundProfile(settings.uiSoundProfile)
         uiSoundPlayer.setKidBubblyMode(kidBubblySfx)
+
         val externalGameRunning = coord.activeSession != null && !anyActivityForeground
-        val mutedByBlackout = coord.isAmoledBlackoutActive
+        val mutedByBlackout = coord.isAmoledBlackoutActive || coord.isManualCompanionBlackoutActive
+        val fadeMult = idleFadeMultiplier.coerceIn(0f, 1f)
+        val fadedOutByIdle = fadeMult <= 0.005f
         val soften = coord.shouldSoftenHomeMusicToWarmPads()
         val customFolder = settings.customMusicFolderPath.orEmpty()
+        val baseHomeVol = (settings.musicVolume * fadeMult).coerceIn(0f, 1f)
         val useCustomFolder = !isChildMode &&
             isSettingsHydrated &&
             settings.onboardingComplete &&
             settings.homeMusicEnabled &&
-            settings.homeMusicSource == com.infinityfe.app.data.prefs.HomeMusicSource.CUSTOM_FOLDER &&
+            !fadedOutByIdle &&
+            settings.homeMusicSource == HomeMusicSource.CUSTOM_FOLDER &&
             customFolderMusicPlayer.hasPlayableTracks(customFolder)
 
         if (useCustomFolder) {
@@ -139,7 +182,7 @@ class InfinityAudioEngine(
                 appInForeground = false,
                 onboardingComplete = settings.onboardingComplete,
                 currentWizardStep = coord.setupWizard.currentStep,
-                musicVolume = settings.musicVolume,
+                musicVolume = 0f,
                 homeMusicEnabled = false,
                 softenHomeForOverlayOrSettings = soften,
                 externalGameRunning = externalGameRunning,
@@ -147,8 +190,8 @@ class InfinityAudioEngine(
             )
             customFolderMusicPlayer.updateState(
                 folderPath = customFolder,
-                shouldPlay = anyActivityForeground && !externalGameRunning && !mutedByBlackout,
-                musicVolume = settings.musicVolume,
+                shouldPlay = anyActivityForeground && !externalGameRunning && !mutedByBlackout && baseHomeVol > 0.005f,
+                musicVolume = baseHomeVol,
                 softenForOverlayOrSettings = soften
             )
         } else {
@@ -158,15 +201,15 @@ class InfinityAudioEngine(
                 musicVolume = 0f,
                 softenForOverlayOrSettings = soften
             )
-            val effectiveMusicEnabled = if (isChildMode) {
-                settings.kidMusicEnabled && !mutedByBlackout
-            } else {
-                settings.homeMusicEnabled && !mutedByBlackout
-            }
             val effectiveMusicVolume = if (isChildMode) {
-                settings.kidMusicVolume
+                (settings.kidMusicVolume * fadeMult).coerceIn(0f, 1f)
             } else {
-                settings.musicVolume
+                baseHomeVol
+            }
+            val effectiveMusicEnabled = if (isChildMode) {
+                settings.kidMusicEnabled && effectiveMusicVolume > 0.005f && !mutedByBlackout && !fadedOutByIdle
+            } else {
+                settings.homeMusicEnabled && effectiveMusicVolume > 0.005f && !mutedByBlackout && !fadedOutByIdle
             }
             ambientMusicPlayer.updateState(
                 isHydrated = isSettingsHydrated,

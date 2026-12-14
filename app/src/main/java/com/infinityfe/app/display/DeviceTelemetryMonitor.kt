@@ -32,8 +32,8 @@ import kotlin.math.roundToInt
  */
 val LocalDeviceTelemetryMonitor = staticCompositionLocalOf<DeviceTelemetryMonitor?> { null }
 
-const val ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS: Long = 1_000L
-const val IDLE_COMPANION_TELEMETRY_INTERVAL_MS: Long = 3_000L
+const val ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS: Long = 2_500L
+const val IDLE_COMPANION_TELEMETRY_INTERVAL_MS: Long = 4_000L
 
 internal fun resolveCompanionTelemetryIntervalMs(isUserActive: Boolean): Long =
     if (isUserActive) ACTIVE_COMPANION_TELEMETRY_INTERVAL_MS else IDLE_COMPANION_TELEMETRY_INTERVAL_MS

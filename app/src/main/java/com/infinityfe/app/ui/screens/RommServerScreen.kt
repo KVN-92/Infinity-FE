@@ -112,10 +112,13 @@ import com.infinityfe.app.ui.components.ConsoleFocusItem
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ConsoleOsPill
 import com.infinityfe.app.ui.components.ConsoleScrollIndicatorsBox
+import androidx.compose.foundation.Image
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.ui.res.painterResource
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
 import com.infinityfe.app.ui.components.InfinityPillBadge
-import com.infinityfe.app.ui.components.ConsoleSilhouette
+import com.infinityfe.app.ui.components.resolveConsoleStudioArt
 import com.infinityfe.app.ui.components.ConsoleStepperRow
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.ControllerTextFieldRow
@@ -293,12 +296,45 @@ fun RommNavigatorPane(
                                     CircularProgressIndicator(color = accent)
                                 }
                             } else if (uiState.rommConsoleTiers.isEmpty()) {
-                                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "No consoles found on this RomM server",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = InfinityColors.TextMuted
-                                    )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(16.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    InfinityCard(
+                                        isHighlighted = true,
+                                        accent = accent,
+                                        shape = RoundedCornerShape(16.dp),
+                                        modifier = Modifier.widthIn(max = 460.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(20.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            InfinityIconBadge(
+                                                icon = Icons.Rounded.CloudDownload,
+                                                accent = InfinityColors.TextPrimary,
+                                                size = 48.dp,
+                                                iconSize = 24.dp,
+                                                cornerRadius = 10.dp
+                                            )
+                                            Text(
+                                                text = "No consoles found on this RomM server",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = InfinityColors.TextPrimary,
+                                                textAlign = TextAlign.Center
+                                            )
+                                            Text(
+                                                text = "Add ROMs to your RomM server library or press Select → Refresh Consoles.",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = InfinityColors.TextSecondary,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
                                 }
                             } else {
                                 val highlightedTileId = romm.highlightedPlatform?.id?.let(::rommPlatformTileId)
@@ -324,6 +360,7 @@ fun RommNavigatorPane(
                                             }
                                         }
                                     },
+                                    topInsetOverride = 4.dp,
                                     testTagPrefix = "romm",
                                     modifier = Modifier.fillMaxSize()
                                 )
@@ -483,29 +520,48 @@ fun RommNavigatorPane(
                                             romm.openedPlatformId == ROMM_FAVORITES_ID -> "No favorite games found on server"
                                             else -> "No matching games on server"
                                         }
-                                        Column(
+                                        Box(
                                             modifier = Modifier.fillMaxSize().padding(16.dp),
-                                            verticalArrangement = Arrangement.Center,
-                                            horizontalAlignment = Alignment.CenterHorizontally
+                                            contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                text = emptyMessage,
-                                                style = MaterialTheme.typography.titleLarge,
-                                                color = InfinityColors.TextSecondary,
-                                                textAlign = TextAlign.Center
-                                            )
-                                            if (hasClientFilter && !isControllerMode) {
-                                                Spacer(Modifier.height(10.dp))
-                                                ConsoleOsActionButton(
-                                                    label = "Reset Filters",
-                                                    accent = accent,
-                                                    primary = false,
-                                                    compact = true,
-                                                    onClick = {
-                                                        onTouchInput()
-                                                        onClearFilters()
+                                            InfinityCard(
+                                                isHighlighted = true,
+                                                accent = accent,
+                                                shape = RoundedCornerShape(16.dp),
+                                                modifier = Modifier.widthIn(max = 460.dp)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.padding(20.dp),
+                                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                                    horizontalAlignment = Alignment.CenterHorizontally
+                                                ) {
+                                                    InfinityIconBadge(
+                                                        icon = Icons.Rounded.CloudDownload,
+                                                        accent = InfinityColors.TextPrimary,
+                                                        size = 48.dp,
+                                                        iconSize = 24.dp,
+                                                        cornerRadius = 10.dp
+                                                    )
+                                                    Text(
+                                                        text = emptyMessage,
+                                                        style = MaterialTheme.typography.titleMedium,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = InfinityColors.TextPrimary,
+                                                        textAlign = TextAlign.Center
+                                                    )
+                                                    if (hasClientFilter && !isControllerMode) {
+                                                        ConsoleOsActionButton(
+                                                            label = "Reset Filters",
+                                                            accent = accent,
+                                                            primary = false,
+                                                            compact = true,
+                                                            onClick = {
+                                                                onTouchInput()
+                                                                onClearFilters()
+                                                            }
+                                                        )
                                                     }
-                                                )
+                                                }
                                             }
                                         }
                                     }
@@ -540,8 +596,8 @@ fun RommNavigatorPane(
                                             onDownloadRom = onDownloadRom,
                                             onLaunchLocalGame = onLaunchLocalGame,
                                             onLoadMoreRoms = onLoadMoreRoms,
-                                            columns = if (uiState.isDualScreenActive) LOCKED_GRID_COLUMNS else SINGLE_SCREEN_SPLIT_GRID_COLUMNS,
-                                            rows = if (uiState.isDualScreenActive) LOCKED_GRID_ROWS else SINGLE_SCREEN_SPLIT_GRID_ROWS,
+                                            columns = if (uiState.isDualSimulatedOrActive) LOCKED_GRID_COLUMNS else SINGLE_SCREEN_SPLIT_GRID_COLUMNS,
+                                            rows = if (uiState.isDualSimulatedOrActive) LOCKED_GRID_ROWS else SINGLE_SCREEN_SPLIT_GRID_ROWS,
                                             modifier = Modifier.fillMaxSize()
                                         )
                                     }
@@ -553,12 +609,12 @@ fun RommNavigatorPane(
                                                 stageTestTag = "romm_roms_vertical_list",
                                                 rowsPerPage = LOCKED_LIST_ROWS,
                                                 contentPadding = PaddingValues(
-                                                    start = UiTokens.GameListHorizontalInset,
-                                                    end = 8.dp,
-                                                    top = UiTokens.GameListVerticalPadding,
-                                                    bottom = 10.dp
+                                                    start = 10.dp,
+                                                    end = 6.dp,
+                                                    top = 3.dp,
+                                                    bottom = 7.dp
                                                 ),
-                                                rowSpacing = 6.dp,
+                                                rowSpacing = 5.dp,
                                                 accent = accent,
                                                 onSelectIndex = { idx ->
                                                     displayedRoms.getOrNull(idx)?.let { onSelectRom(it.id) }
@@ -588,8 +644,7 @@ fun RommNavigatorPane(
                                                     onSelectFocus = { onSelectRom(rom.id) },
                                                     onClick = {
                                                         if (selected) {
-                                                            if (matchedLocal != null) onLaunchLocalGame(matchedLocal.id)
-                                                            else onDownloadRom(rom)
+                                                            onDownloadRom(rom)
                                                         } else {
                                                             onSelectRom(rom.id)
                                                         }
@@ -730,33 +785,33 @@ fun RommTopShowcasePane(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(24.dp),
+                    .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 InfinityCard(
                     isHighlighted = true,
                     accent = accent,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth(0.86f)
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(0.92f)
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(20.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         InfinityIconBadge(
                             icon = Icons.Rounded.CloudDownload,
-                            accent = accent,
-                            isFocused = true,
-                            size = 56.dp,
-                            iconSize = 30.dp,
-                            shape = RoundedCornerShape(14.dp)
+                            accent = InfinityColors.TextPrimary,
+                            size = 52.dp,
+                            iconSize = 26.dp,
+                            cornerRadius = 12.dp
                         )
-                        Text("RomM Game Server", style = MaterialTheme.typography.headlineMedium, color = InfinityColors.TextPrimary)
+                        Text("RomM Game Server", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.ExtraBold, color = InfinityColors.TextPrimary)
                         Text(
-                            text = "Sign in to your home RomM server on the control panel to browse your consoles, search games, and download them straight to your device library.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = InfinityColors.TextSecondary
+                            text = "Sign in to your home RomM server to browse consoles, stream box art, and download games straight to your device library.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = InfinityColors.TextSecondary,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }
@@ -1017,6 +1072,9 @@ fun RommTopShowcasePane(
                     mappedLocal
                 )
 
+                val studioRes = remember(highlightedTile.silhouetteId) {
+                    resolveConsoleStudioArt(highlightedTile.silhouetteId)
+                }
                 InfinityCard(
                     isHighlighted = true,
                     accent = accent,
@@ -1024,18 +1082,16 @@ fun RommTopShowcasePane(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Subtle hardware silhouette watermark in bottom-right background
-                        ConsoleSilhouette(
-                            consoleId = highlightedTile.silhouetteId,
-                            kind = highlightedTile.kind,
-                            accentColor = accent,
-                            isFocused = true,
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .padding(end = 10.dp, bottom = 48.dp)
-                                .size(112.dp)
-                                .alpha(0.24f)
-                        )
+                        if (studioRes != null) {
+                            Image(
+                                painter = painterResource(studioRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .alpha(0.18f)
+                            )
+                        }
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -1046,29 +1102,13 @@ fun RommTopShowcasePane(
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = Color(0xFF07090F),
-                                    border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
-                                    modifier = Modifier
-                                        .width(62.dp)
-                                        .height(44.dp)
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(horizontal = 3.dp, vertical = 2.dp)
-                                    ) {
-                                        ConsoleSilhouette(
-                                            consoleId = highlightedTile.silhouetteId,
-                                            kind = highlightedTile.kind,
-                                            accentColor = accent,
-                                            isFocused = true,
-                                            modifier = Modifier.fillMaxSize()
-                                        )
-                                    }
-                                }
+                                InfinityIconBadge(
+                                    icon = Icons.Rounded.SportsEsports,
+                                    accent = InfinityColors.TextPrimary,
+                                    size = 38.dp,
+                                    iconSize = 20.dp,
+                                    cornerRadius = 9.dp
+                                )
                                 InfinityPillBadge(
                                     text = highlightedTile.shortName.uppercase(),
                                     accent = accent,
@@ -1076,10 +1116,9 @@ fun RommTopShowcasePane(
                                     monospace = true
                                 )
                                 InfinityPillBadge(
-                                    text = "ROMM SERVER",
+                                    text = "RomM Server",
                                     accent = InfinityColors.TextSecondary,
-                                    filled = false,
-                                    monospace = true
+                                    filled = false
                                 )
                             }
 
@@ -1282,8 +1321,8 @@ private fun RommRomRow(
                         Modifier
                             .fillMaxHeight()
                             .aspectRatio(0.76f)
-                            .widthIn(min = 24.dp, max = 38.dp)
-                            .clip(RoundedCornerShape(6.dp))
+                            .widthIn(min = 32.dp, max = 50.dp)
+                            .clip(RoundedCornerShape(7.dp))
                             .background(InfinityColors.ObsidianBase)
                     } else {
                         Modifier

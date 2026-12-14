@@ -98,11 +98,12 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityTheme
 import com.infinityfe.app.ui.theme.ProvideThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import com.infinityfe.app.ui.input.LiveControllerInputBus
+import com.infinityfe.app.ui.viewmodel.addSaveVaultFolderFromTreeUri
 import com.infinityfe.app.ui.viewmodel.exportKidsStatsExcelToUri
 import com.infinityfe.app.ui.viewmodel.exportSaveVaultZipToUri
 import com.infinityfe.app.ui.viewmodel.restoreSaveVaultZipFromUri
 import com.infinityfe.app.ui.viewmodel.setCustomMusicFolderFromTreeUri
-import com.infinityfe.app.ui.viewmodel.toggleGuestModeViaChord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -123,6 +124,9 @@ class MainActivity : ComponentActivity() {
     private var analogHoldJob: Job? = null
     private val favoriteHoldTracker = ControllerFavoriteHoldTracker(graceDelayMs = 300L, countdownDurationMs = 3000L)
     private var favoriteHoldJob: Job? = null
+    private var confirmHoldJob: Job? = null
+    private var confirmHoldKeyCode: Int? = null
+    private var confirmHoldTriggeredPicker: Boolean = false
     private val consumedKeyCodes = mutableSetOf<Int>()
     private val heldKeyCodes = mutableSetOf<Int>()
     private var clearFocusAndKeyboard: (() -> Unit)? = null
@@ -307,6 +311,17 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private val pickSaveVaultFolderLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        isLaunchingInternalExternalIntent = false
+        appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
+        if (uri != null) {
+            persistSafUriPermission(contentResolver, uri)
+            viewModel.addSaveVaultFolderFromTreeUri(uri)
+        }
+    }
+
     private val exportKidsStatsExcelLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     ) { uri ->
@@ -416,11 +431,6 @@ class MainActivity : ComponentActivity() {
                     appContainer.systemPermissionsManager.openAllFilesAccessSettings(ctx, displayId)
                 }
             },
-            onRequestOverlayPermission = {
-                launchExternalSystemScreen { ctx, displayId ->
-                    appContainer.systemPermissionsManager.openOverlayPermissionSettings(ctx, displayId)
-                }
-            },
             onRequestUsageStatsPermission = {
                 launchExternalSystemScreen { ctx, displayId ->
                     appContainer.systemPermissionsManager.openUsageStatsSettings(ctx, displayId)
@@ -451,6 +461,9 @@ class MainActivity : ComponentActivity() {
             },
             onRestoreSaveVaultZip = {
                 launchExternalActivityResult(restoreSaveVaultLauncher, arrayOf("application/zip", "application/octet-stream", "*/*"))
+            },
+            onPickSaveVaultFolder = {
+                launchExternalActivityResult(pickSaveVaultFolderLauncher, null)
             },
             onExportKidsStatsExcel = {
                 val dateStamp = java.time.LocalDate.now().toString()
@@ -682,7 +695,8 @@ class MainActivity : ComponentActivity() {
                     secondaryAccentColorArgb = coord.secondaryAccentColorArgb,
                     backdropGlowColorArgb = coord.dynamicAccentColorArgb,
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                    buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration
+                    buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
+                    swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons
                 ) {
                     ProvideThorDisplayMetrics {
                     BoxWithConstraints(
@@ -870,6 +884,20 @@ class MainActivity : ComponentActivity() {
             appContainer.displayTopologyManager.refresh()
             viewModel.onHomeButtonPressed()
             viewModel.onControllerInput()
+            val latestState = viewModel.uiState.value
+            val secondaryTarget = appContainer.displayTopologyManager.topology.value.secondaryDisplay
+            if (latestState.isDualScreenActive &&
+                latestState.coordinator.activeSession == null &&
+                secondaryTarget != null
+            ) {
+                SecondaryDisplayActivity.launchOnDisplay(
+                    context = this,
+                    displayId = secondaryTarget.id,
+                    hostDisplayId = currentDisplayId(),
+                    preferSecondaryHomeAlias = false,
+                    diagnostics = appContainer.diagnosticsLogStore
+                )
+            }
             resumeNonce++
             homeIntentNonce++
             primaryFocusRequestNonce++
@@ -891,7 +919,6 @@ class MainActivity : ComponentActivity() {
         isLaunchingInternalExternalIntent = false
         pendingExternalReturnToSkipBounce = false
         val coordBeforeResume = appContainer.dualScreenCoordinator.state.value
-        val isScreenSwapped = false
         appContainer.displayTopologyManager.refresh()
         val currentSession = coordBeforeResume.activeSession
         if (currentSession != null) {
@@ -912,8 +939,7 @@ class MainActivity : ComponentActivity() {
         appContainer.dualScreenCoordinator.markUserDismissedSecondary(false)
         if (shouldClearSecondaryExternalOpenOnMainResume(
                 wasMainLaunchingExternalIntent = returningFromInternalExternalIntent,
-                secondaryActivityAlive = coordBeforeResume.secondaryActivityAlive,
-                isScreenSwapped = isScreenSwapped
+                secondaryActivityAlive = coordBeforeResume.secondaryActivityAlive
             )
         ) {
             appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
@@ -927,12 +953,12 @@ class MainActivity : ComponentActivity() {
                 returningFromInternalExternalIntent = returningFromInternalExternalIntent,
                 secondaryExternalActivityOpen = coordBeforeResume.secondaryExternalActivityOpen,
                 secondaryActivityAlive = coordBeforeResume.secondaryActivityAlive,
-                isScreenSwapped = isScreenSwapped,
                 suppressRestore = suppressRestore
             )
         ) {
             resumeNonce++
         }
+        primaryFocusRequestNonce++
         viewModel.refreshSystemPermissions()
         viewModel.endActiveSession()
         viewModel.onHostResumedCheckRetroArchSwitchBounce()
@@ -974,8 +1000,6 @@ class MainActivity : ComponentActivity() {
                 state.coordinator.gameSwitchPrompt != null ||
                 state.coordinator.launchFallback != null ||
                 state.coordinator.preLaunchPrompt != null ||
-                state.coordinator.launchCommandInspection != null ||
-                state.coordinator.rouletteModalState != null ||
                 state.coordinator.pinModalRequest != null ||
                 state.coordinator.isAmoledBlackoutActive ||
                 state.childPlaytimeStatus?.isLockedOut == true ||
@@ -1035,11 +1059,25 @@ class MainActivity : ComponentActivity() {
 
     @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        LiveControllerInputBus.onKeyEvent(event)
         if (event.action == KeyEvent.ACTION_UP) {
             heldKeyCodes.remove(event.keyCode)
         } else if (event.action == KeyEvent.ACTION_DOWN) {
             heldKeyCodes.add(event.keyCode)
             UserInteractionThrottle.markNavigationBurst()
+        }
+        if (confirmHoldKeyCode == event.keyCode && event.action == KeyEvent.ACTION_UP) {
+            val wasTriggered = confirmHoldTriggeredPicker
+            cancelConfirmHold()
+            consumedKeyCodes.remove(event.keyCode)
+            if (!wasTriggered) {
+                clearFocusAndKeyboard?.invoke()
+                val handled = viewModel.handleGamepadAction(GamepadAction.CONFIRM, currentGridColumns())
+                if (handled) {
+                    performControllerFeedback(GamepadAction.CONFIRM)
+                }
+            }
+            return true
         }
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_X && event.action == KeyEvent.ACTION_UP) {
             consumedKeyCodes.remove(event.keyCode)
@@ -1134,17 +1172,13 @@ class MainActivity : ComponentActivity() {
         if (favoriteHoldTracker.isHolding() && event.keyCode != KeyEvent.KEYCODE_BUTTON_X) {
             cancelFavoriteHold()
         }
+        if (confirmHoldKeyCode != null && event.keyCode != confirmHoldKeyCode) {
+            cancelConfirmHold()
+        }
         if (isWelcomeWizardDevSkipChord(state, event, heldKeyCodes)) {
             cancelAllInputHolds()
             clearFocusAndKeyboard?.invoke()
             viewModel.devSkipSetupWizardToHome()
-            performControllerFeedback(GamepadAction.CONFIRM)
-            return true
-        }
-        if (isGuestModeToggleChord(state, event, heldKeyCodes)) {
-            cancelAllInputHolds()
-            clearFocusAndKeyboard?.invoke()
-            viewModel.toggleGuestModeViaChord()
             performControllerFeedback(GamepadAction.CONFIRM)
             return true
         }
@@ -1195,6 +1229,9 @@ class MainActivity : ComponentActivity() {
             }
         }
         analogRepeater.setDeadzone(settings.analogDeadzone)
+        if (analogRepeater.shouldSuppressSyntheticJoystickKey(event, nowMs = SystemClock.uptimeMillis())) {
+            return true
+        }
         val action = GamepadKeyMapper.mapKeyEvent(
             event = event,
             swapConfirmBack = settings.swapConfirmBackButtons
@@ -1213,6 +1250,25 @@ class MainActivity : ComponentActivity() {
             )
         ) {
             return true
+        }
+        if (action == GamepadAction.CONFIRM) {
+            val holdGame = canHoldConfirmToPickEmulator(state)
+            if (holdGame != null) {
+                confirmHoldKeyCode = event.keyCode
+                confirmHoldTriggeredPicker = false
+                confirmHoldJob?.cancel()
+                confirmHoldJob = lifecycleScope.launch {
+                    delay(CONFIRM_HOLD_EMULATOR_PICKER_MS)
+                    val latestGame = canHoldConfirmToPickEmulator(viewModel.uiState.value)
+                    if (isActive && confirmHoldKeyCode == event.keyCode && latestGame?.id == holdGame.id) {
+                        confirmHoldTriggeredPicker = true
+                        clearFocusAndKeyboard?.invoke()
+                        viewModel.openEmulatorPickerForGame(holdGame.id)
+                        performControllerFeedback(GamepadAction.CONFIRM)
+                    }
+                }
+                return true
+            }
         }
         if (action != GamepadAction.CONFIRM) {
             clearFocusAndKeyboard?.invoke()
@@ -1249,6 +1305,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
+        LiveControllerInputBus.onMotionEvent(event)
         val state = viewModel.uiState.value
         if (state.coordinator.activeTextEditId != null) {
             cancelAnalogHold()
@@ -1256,7 +1313,12 @@ class MainActivity : ComponentActivity() {
         }
         val settings = state.settings
         analogRepeater.setDeadzone(settings.analogDeadzone)
+        val isJoystickMove = analogRepeater.isJoystickMoveEvent(event)
         val action = analogRepeater.onMotionEvent(event, nowMs = SystemClock.uptimeMillis())
+        if (analogRepeater.isStickDeflected()) {
+            cancelKeyHold()
+            cancelConfirmHold()
+        }
         if (analogRepeater.activeDirectionAction() != null) {
             startAnalogHoldPolling()
         } else {
@@ -1273,6 +1335,11 @@ class MainActivity : ComponentActivity() {
                     return true
                 }
             }
+        }
+        if (isJoystickMove && shouldConsumeAnalogDirection()) {
+            // Always consume joystick/gamepad ACTION_MOVE so Android ViewRootImpl.SyntheticJoystickHandler
+            // never injects synthetic KEYCODE_DPAD_* keys that race with AnalogStickRepeater.
+            return true
         }
         return super.dispatchGenericMotionEvent(event)
     }
@@ -1313,6 +1380,14 @@ class MainActivity : ComponentActivity() {
         cancelKeyHold()
         cancelAnalogHold()
         cancelFavoriteHold()
+        cancelConfirmHold()
+    }
+
+    private fun cancelConfirmHold() {
+        confirmHoldJob?.cancel()
+        confirmHoldJob = null
+        confirmHoldKeyCode = null
+        confirmHoldTriggeredPicker = false
     }
 
     private fun cancelFavoriteHold() {

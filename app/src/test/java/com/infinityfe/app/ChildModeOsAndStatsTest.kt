@@ -86,13 +86,12 @@ class ChildModeOsAndStatsTest {
 
         val settingsWithMaya = AppSettings(
             activeChildProfileIndex = 0,
-            childProfiles = decoded,
-            nightModeDimEnabled = false
+            childProfiles = decoded
         )
         assertTrue("Child profile nightDimEnabled should activate effectiveNightModeDim", settingsWithMaya.effectiveNightModeDim)
 
         val settingsParentMode = settingsWithMaya.copy(activeChildProfileIndex = -1)
-        assertFalse("Parent mode should respect parent nightModeDimEnabled=false", settingsParentMode.effectiveNightModeDim)
+        assertFalse("Parent mode should keep effectiveNightModeDim false", settingsParentMode.effectiveNightModeDim)
     }
 
     @Test

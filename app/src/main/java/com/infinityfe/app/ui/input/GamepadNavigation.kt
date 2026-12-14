@@ -98,7 +98,11 @@ enum class ButtonGlyphCapShape {
     JEWEL_DOME,
     FROSTED_CIRCLE,
     KIDNEY_HORIZONTAL,
-    KIDNEY_VERTICAL
+    KIDNEY_VERTICAL,
+    AYN_MATTE_DOME,
+    AYN_BUMPER,
+    AYN_TRIGGER,
+    AYN_SYSTEM_PILL
 }
 
 data class ButtonGlyphVisualSpec(
@@ -133,19 +137,19 @@ data class ButtonGlyphLabels(
 )
 
 fun buttonGlyphDisplayName(style: ButtonGlyphStyle): String = when (style) {
+    ButtonGlyphStyle.GENERIC -> "AYN Handheld"
     ButtonGlyphStyle.XBOX -> "Xbox"
     ButtonGlyphStyle.PLAYSTATION -> "PlayStation"
-    ButtonGlyphStyle.NINTENDO -> "Nintendo"
-    ButtonGlyphStyle.GENERIC -> "Generic"
+    ButtonGlyphStyle.NINTENDO -> "Nintendo Switch"
 }
 
 fun buttonGlyphDisplayName(generation: ButtonGlyphGeneration): String = generation.displayName
 
 fun buttonGlyphMenuLabel(style: ButtonGlyphStyle): String = when (style) {
+    ButtonGlyphStyle.GENERIC -> "AYN Handheld (A / B)"
     ButtonGlyphStyle.XBOX -> "Xbox (A / B)"
     ButtonGlyphStyle.PLAYSTATION -> "PlayStation (✕ / ○)"
-    ButtonGlyphStyle.NINTENDO -> "Nintendo (B / A)"
-    ButtonGlyphStyle.GENERIC -> "Generic (Neutral)"
+    ButtonGlyphStyle.NINTENDO -> "Nintendo Switch (B / A)"
 }
 
 fun buttonGlyphGenerationMenuLabel(generation: ButtonGlyphGeneration): String {
@@ -153,43 +157,34 @@ fun buttonGlyphGenerationMenuLabel(generation: ButtonGlyphGeneration): String {
     return "${generation.displayName} (${labels.confirm} / ${labels.back})"
 }
 
-fun buttonGlyphsFor(style: ButtonGlyphStyle): ButtonGlyphLabels =
-    buttonGlyphsFor(ButtonGlyphGeneration.defaultFor(style))
+fun buttonGlyphsFor(
+    style: ButtonGlyphStyle,
+    swapConfirmBack: Boolean = false
+): ButtonGlyphLabels = buttonGlyphsFor(
+    generation = ButtonGlyphGeneration.defaultFor(style),
+    swapConfirmBack = swapConfirmBack
+)
 
-fun buttonGlyphsFor(generation: ButtonGlyphGeneration): ButtonGlyphLabels {
-    return when (generation) {
-        ButtonGlyphGeneration.XBOX_ORIGINAL -> ButtonGlyphLabels(
+fun buttonGlyphsFor(
+    generation: ButtonGlyphGeneration,
+    swapConfirmBack: Boolean = false
+): ButtonGlyphLabels {
+    val base = when (generation) {
+        ButtonGlyphGeneration.GENERIC_NEUTRAL -> ButtonGlyphLabels(
             confirm = "A",
             back = "B",
             favorite = "X",
             search = "Y",
             details = "Y",
-            leftBumper = "BLK",
-            rightBumper = "WHT",
-            bumpers = "BLK/WHT",
-            leftTrigger = "L",
-            rightTrigger = "R",
-            triggers = "L/R",
-            select = "Back",
+            leftBumper = "L1",
+            rightBumper = "R1",
+            bumpers = "L1/R1",
+            leftTrigger = "L2",
+            rightTrigger = "R2",
+            triggers = "L2/R2",
+            select = "Select",
             start = "Start",
-            selectShort = "BCK",
-            startShort = "STR"
-        )
-        ButtonGlyphGeneration.XBOX_360 -> ButtonGlyphLabels(
-            confirm = "A",
-            back = "B",
-            favorite = "X",
-            search = "Y",
-            details = "Y",
-            leftBumper = "LB",
-            rightBumper = "RB",
-            bumpers = "LB/RB",
-            leftTrigger = "LT",
-            rightTrigger = "RT",
-            triggers = "LT/RT",
-            select = "Back",
-            start = "Start",
-            selectShort = "BCK",
+            selectShort = "SEL",
             startShort = "STR"
         )
         ButtonGlyphGeneration.XBOX_SERIES -> ButtonGlyphLabels(
@@ -209,40 +204,6 @@ fun buttonGlyphsFor(generation: ButtonGlyphGeneration): ButtonGlyphLabels {
             selectShort = "VIEW",
             startShort = "MENU"
         )
-        ButtonGlyphGeneration.PLAYSTATION_PS1_PS2 -> ButtonGlyphLabels(
-            confirm = "✕",
-            back = "○",
-            favorite = "□",
-            search = "△",
-            details = "△",
-            leftBumper = "L1",
-            rightBumper = "R1",
-            bumpers = "L1/R1",
-            leftTrigger = "L2",
-            rightTrigger = "R2",
-            triggers = "L2/R2",
-            select = "Select",
-            start = "Start",
-            selectShort = "SEL",
-            startShort = "STR"
-        )
-        ButtonGlyphGeneration.PLAYSTATION_PS3_PS4 -> ButtonGlyphLabels(
-            confirm = "✕",
-            back = "○",
-            favorite = "□",
-            search = "△",
-            details = "△",
-            leftBumper = "L1",
-            rightBumper = "R1",
-            bumpers = "L1/R1",
-            leftTrigger = "L2",
-            rightTrigger = "R2",
-            triggers = "L2/R2",
-            select = "Share",
-            start = "Opt",
-            selectShort = "SHR",
-            startShort = "OPT"
-        )
         ButtonGlyphGeneration.PLAYSTATION_PS5 -> ButtonGlyphLabels(
             confirm = "✕",
             back = "○",
@@ -260,76 +221,6 @@ fun buttonGlyphsFor(generation: ButtonGlyphGeneration): ButtonGlyphLabels {
             selectShort = "CRT",
             startShort = "OPT"
         )
-        ButtonGlyphGeneration.NINTENDO_NES -> ButtonGlyphLabels(
-            confirm = "B",
-            back = "A",
-            favorite = "Y",
-            search = "X",
-            details = "X",
-            leftBumper = "L",
-            rightBumper = "R",
-            bumpers = "L/R",
-            leftTrigger = "ZL",
-            rightTrigger = "ZR",
-            triggers = "ZL/ZR",
-            select = "Select",
-            start = "Start",
-            selectShort = "SEL",
-            startShort = "STR"
-        )
-        ButtonGlyphGeneration.NINTENDO_SNES_JP,
-        ButtonGlyphGeneration.NINTENDO_SNES_US -> ButtonGlyphLabels(
-            confirm = "B",
-            back = "A",
-            favorite = "Y",
-            search = "X",
-            details = "X",
-            leftBumper = "L",
-            rightBumper = "R",
-            bumpers = "L/R",
-            leftTrigger = "ZL",
-            rightTrigger = "ZR",
-            triggers = "ZL/ZR",
-            select = "Sel",
-            start = "Start",
-            selectShort = "SEL",
-            startShort = "STR"
-        )
-        ButtonGlyphGeneration.NINTENDO_N64 -> ButtonGlyphLabels(
-            confirm = "A",
-            back = "B",
-            favorite = "C◀",
-            search = "C▲",
-            details = "C▲",
-            leftBumper = "L",
-            rightBumper = "R",
-            bumpers = "L/R",
-            leftTrigger = "ZL",
-            rightTrigger = "Z",
-            triggers = "ZL/Z",
-            select = "Sel",
-            start = "Start",
-            selectShort = "SEL",
-            startShort = "STR"
-        )
-        ButtonGlyphGeneration.NINTENDO_GAMECUBE -> ButtonGlyphLabels(
-            confirm = "A",
-            back = "B",
-            favorite = "Y",
-            search = "X",
-            details = "X",
-            leftBumper = "L",
-            rightBumper = "R",
-            bumpers = "L/R",
-            leftTrigger = "ZL",
-            rightTrigger = "Z",
-            triggers = "ZL/Z",
-            select = "Sel",
-            start = "Start",
-            selectShort = "SEL",
-            startShort = "STR"
-        )
-        ButtonGlyphGeneration.NINTENDO_WII,
         ButtonGlyphGeneration.NINTENDO_SWITCH -> ButtonGlyphLabels(
             confirm = "B",
             back = "A",
@@ -347,32 +238,34 @@ fun buttonGlyphsFor(generation: ButtonGlyphGeneration): ButtonGlyphLabels {
             selectShort = "-",
             startShort = "+"
         )
-        ButtonGlyphGeneration.GENERIC_NEUTRAL -> ButtonGlyphLabels(
-            confirm = "A",
-            back = "B",
-            favorite = "X",
-            search = "Y",
-            details = "Y",
-            leftBumper = "L1",
-            rightBumper = "R1",
-            bumpers = "L1/R1",
-            leftTrigger = "L2",
-            rightTrigger = "R2",
-            triggers = "L2/R2",
-            select = "Select",
-            start = "Start",
-            selectShort = "SEL",
-            startShort = "STR"
+    }
+    return if (swapConfirmBack) {
+        base.copy(
+            confirm = base.back,
+            back = base.confirm
         )
+    } else {
+        base
     }
 }
 
-fun resolveButtonGlyphRole(key: String, style: ButtonGlyphStyle): ButtonGlyphRole =
-    resolveButtonGlyphRole(key, ButtonGlyphGeneration.defaultFor(style))
+fun resolveButtonGlyphRole(
+    key: String,
+    style: ButtonGlyphStyle,
+    swapConfirmBack: Boolean = false
+): ButtonGlyphRole = resolveButtonGlyphRole(
+    key = key,
+    generation = ButtonGlyphGeneration.defaultFor(style),
+    swapConfirmBack = swapConfirmBack
+)
 
-fun resolveButtonGlyphRole(key: String, generation: ButtonGlyphGeneration): ButtonGlyphRole {
+fun resolveButtonGlyphRole(
+    key: String,
+    generation: ButtonGlyphGeneration,
+    swapConfirmBack: Boolean = false
+): ButtonGlyphRole {
     val normalized = key.trim()
-    val glyphs = buttonGlyphsFor(generation)
+    val glyphs = buttonGlyphsFor(generation, swapConfirmBack = swapConfirmBack)
     return when {
         normalized == glyphs.confirm -> ButtonGlyphRole.CONFIRM
         normalized == glyphs.back -> ButtonGlyphRole.BACK
@@ -391,35 +284,27 @@ fun resolveButtonGlyphRole(key: String, generation: ButtonGlyphGeneration): Butt
         normalized.equals("L1/R1", ignoreCase = true) ||
             normalized.equals("LB/RB", ignoreCase = true) ||
             normalized.equals("L/R", ignoreCase = true) ||
-            normalized.equals("BLK/WHT", ignoreCase = true) ||
             normalized.equals("L1", ignoreCase = true) ||
             normalized.equals("R1", ignoreCase = true) ||
             normalized.equals("LB", ignoreCase = true) ||
             normalized.equals("RB", ignoreCase = true) ||
-            normalized.equals("BLK", ignoreCase = true) ||
-            normalized.equals("WHT", ignoreCase = true) ||
             normalized.equals("L", ignoreCase = true) ||
             normalized.equals("R", ignoreCase = true) -> ButtonGlyphRole.BUMPER
         normalized.equals("L2/R2", ignoreCase = true) ||
             normalized.equals("LT/RT", ignoreCase = true) ||
             normalized.equals("ZL/ZR", ignoreCase = true) ||
-            normalized.equals("ZL/Z", ignoreCase = true) ||
             normalized.equals("L2", ignoreCase = true) ||
             normalized.equals("R2", ignoreCase = true) ||
             normalized.equals("LT", ignoreCase = true) ||
             normalized.equals("RT", ignoreCase = true) ||
             normalized.equals("ZL", ignoreCase = true) ||
-            normalized.equals("ZR", ignoreCase = true) ||
-            normalized.equals("Z", ignoreCase = true) -> ButtonGlyphRole.TRIGGER
+            normalized.equals("ZR", ignoreCase = true) -> ButtonGlyphRole.TRIGGER
         normalized.equals("Select", ignoreCase = true) ||
             normalized.equals("Sel", ignoreCase = true) ||
             normalized.equals("SEL", ignoreCase = true) ||
             normalized.equals("View", ignoreCase = true) ||
-            normalized.equals("Share", ignoreCase = true) ||
             normalized.equals("Create", ignoreCase = true) ||
             normalized.equals("CRT", ignoreCase = true) ||
-            normalized.equals("Back", ignoreCase = true) ||
-            normalized.equals("BCK", ignoreCase = true) ||
             normalized == "-" -> ButtonGlyphRole.SELECT
         normalized.equals("Start", ignoreCase = true) ||
             normalized.equals("STR", ignoreCase = true) ||
@@ -437,61 +322,9 @@ private val XboxYellow = Color(0xFFFACC15)
 private val XboxSlate = Color(0xFFCBD5E1)
 private val XboxDarkCap = Color(0xFF11151F)
 
-private val XboxOgGreen = Color(0xFF16A34A)
-private val XboxOgRed = Color(0xFFDC2626)
-private val XboxOgBlue = Color(0xFF2563EB)
-private val XboxOgYellow = Color(0xFFD97706)
-private val XboxOgContainer = Color(0xFF0A1811)
-
-private val Xbox360Blue = Color(0xFF38BDF8)
-
-private val PsClassicBlue = Color(0xFF3B82F6)
-private val PsClassicRed = Color(0xFFEF4444)
-private val PsClassicPink = Color(0xFFEC4899)
-private val PsClassicGreen = Color(0xFF10B981)
-private val PsClassicSlateCap = Color(0xFF2A303D)
-private val PsClassicRim = Color(0xFF64748B)
-
-private val PsBlue = Color(0xFF60A5FA)
-private val PsRed = Color(0xFFF87171)
-private val PsPink = Color(0xFFF472B6)
-private val PsGreen = Color(0xFF34D399)
-private val PsSilver = Color(0xFFD1D5DB)
-private val PsDarkCap = Color(0xFF0D111A)
-
 private val Ps5CrystalWhite = Color(0xFFF1F5F9)
 private val Ps5FrostedCap = Color(0xFF1D2536)
 private val Ps5CrystalRim = Color(0xFF94A3B8)
-
-private val NesCrimson = Color(0xFFDC2626)
-private val NesFrameFill = Color(0xFF252A35)
-private val NesBezelSilver = Color(0xFF9CA3AF)
-
-private val SfcGreen = Color(0xFF22C55E)
-private val SfcRed = Color(0xFFEF4444)
-private val SfcBlue = Color(0xFF3B82F6)
-private val SfcYellow = Color(0xFFEAB308)
-
-private val SnesUsDeepViolet = Color(0xFF6D28D9)
-private val SnesUsDeepRim = Color(0xFFC4B5FD)
-private val SnesUsConcaveLilac = Color(0xFF4C3A7A)
-private val SnesUsConcaveRim = Color(0xFFDDD6FE)
-
-private val N64Cobalt = Color(0xFF2563EB)
-private val N64Forest = Color(0xFF16A34A)
-private val N64Gold = Color(0xFFFACC15)
-private val N64Crimson = Color(0xFFEF4444)
-
-private val GcEmerald = Color(0xFF10B981)
-private val GcRuby = Color(0xFFEF4444)
-private val GcKidneyFill = Color(0xFF313949)
-private val GcKidneyRim = Color(0xFFE2E8F0)
-private val GcIndigoZ = Color(0xFF7C3AED)
-private val GcIndigoRim = Color(0xFFC4B5FD)
-
-private val WiiPearl = Color(0xFFF8FAFC)
-private val WiiCyan = Color(0xFF22D3EE)
-private val WiiContainer = Color(0xFF1A2633)
 
 private val SwitchWhite = Color(0xFFF8FAFC)
 private val SwitchSlateRim = Color(0xFF7B87A0)
@@ -499,107 +332,44 @@ private val SwitchSlateCap = Color(0xFF232A38)
 private val SwitchShoulderText = Color(0xFFE2E8F0)
 private val SwitchShoulderCap = Color(0xFF1B212E)
 
-private val GenericText = Color(0xFFE2E8F0)
-private val GenericMuted = Color(0xFFB4BED4)
-private val GenericCap = Color(0xFF141824)
-private val GenericBorder = Color(0xFF3A445C)
+private val GenericText = Color(0xFFF8FAFC)
+private val GenericMuted = Color(0xFFE2E8F0)
+private val GenericCap = Color(0xFF171B24)
+private val GenericBorder = Color(0xFF4C566E)
+private val AynMatteDish = Color(0xFF0E1118)
+private val AynSatinSheen = Color(0x2EFFFFFF)
+private val AynShoulderFill = Color(0xFF1A1F2B)
+private val AynShoulderRim = Color(0xFF56627D)
 
 fun buttonGlyphVisualSpec(
     key: String,
     style: ButtonGlyphStyle,
-    fallbackAccent: Color = Color(0xFF7DD3FC),
-    highlighted: Boolean = false
+    fallbackAccent: Color = Color(0xFFF8FAFC),
+    highlighted: Boolean = false,
+    swapConfirmBack: Boolean = false
 ): ButtonGlyphVisualSpec = buttonGlyphVisualSpec(
     key = key,
     generation = ButtonGlyphGeneration.defaultFor(style),
     fallbackAccent = fallbackAccent,
-    highlighted = highlighted
+    highlighted = highlighted,
+    swapConfirmBack = swapConfirmBack
 )
 
 fun buttonGlyphVisualSpec(
     key: String,
     generation: ButtonGlyphGeneration,
-    fallbackAccent: Color = Color(0xFF7DD3FC),
-    highlighted: Boolean = false
+    fallbackAccent: Color = Color(0xFFF8FAFC),
+    highlighted: Boolean = false,
+    swapConfirmBack: Boolean = false
 ): ButtonGlyphVisualSpec {
     val trimmed = key.trim()
-    val role = resolveButtonGlyphRole(trimmed, generation)
+    val role = resolveButtonGlyphRole(trimmed, generation, swapConfirmBack = swapConfirmBack)
     val isFaceButton = role == ButtonGlyphRole.CONFIRM ||
         role == ButtonGlyphRole.BACK ||
         role == ButtonGlyphRole.FAVORITE ||
         role == ButtonGlyphRole.SEARCH
 
     return when (generation) {
-        ButtonGlyphGeneration.XBOX_ORIGINAL -> {
-            val jewelColor = when (role) {
-                ButtonGlyphRole.CONFIRM -> XboxOgGreen
-                ButtonGlyphRole.BACK -> XboxOgRed
-                ButtonGlyphRole.FAVORITE -> XboxOgBlue
-                ButtonGlyphRole.SEARCH -> XboxOgYellow
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT,
-                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else XboxSlate
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
-            }
-            val isBlackBumper = trimmed.equals("BLK", ignoreCase = true)
-            val isWhiteBumper = trimmed.equals("WHT", ignoreCase = true)
-            val shoulderContainer = when {
-                isBlackBumper -> Color(0xFF090B0E)
-                isWhiteBumper -> Color(0xFF2B3342)
-                else -> Color(0xFF121C16)
-            }
-            val shoulderBorder = when {
-                isWhiteBumper -> Color(0xFFE2E8F0)
-                isBlackBumper -> Color(0xFF64748B)
-                highlighted -> fallbackAccent.copy(alpha = 0.85f)
-                else -> jewelColor.copy(alpha = 0.50f)
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = jewelColor,
-                capContainerColor = if (isFaceButton) XboxOgContainer else shoulderContainer,
-                capBorderColor = if (isFaceButton) jewelColor.copy(alpha = 0.92f) else shoulderBorder,
-                contentColor = if (isWhiteBumper) Color(0xFFF8FAFC) else jewelColor,
-                isCircularCap = isFaceButton,
-                capShape = if (isFaceButton) ButtonGlyphCapShape.JEWEL_DOME else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = if (isFaceButton) jewelColor.copy(alpha = 0.24f) else null,
-                sheenHighlightColor = if (isFaceButton) Color.White.copy(alpha = 0.28f) else null
-            )
-        }
-
-        ButtonGlyphGeneration.XBOX_360 -> {
-            val brandColor = when (role) {
-                ButtonGlyphRole.CONFIRM -> XboxGreen
-                ButtonGlyphRole.BACK -> XboxRed
-                ButtonGlyphRole.FAVORITE -> Xbox360Blue
-                ButtonGlyphRole.SEARCH -> XboxYellow
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT,
-                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else Color(0xFFE2E8F0)
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
-            }
-            val containerFill = when (role) {
-                ButtonGlyphRole.CONFIRM -> Color(0xFF12301C)
-                ButtonGlyphRole.BACK -> Color(0xFF381216)
-                ButtonGlyphRole.FAVORITE -> Color(0xFF102A3F)
-                ButtonGlyphRole.SEARCH -> Color(0xFF33280B)
-                else -> Color(0xFF1F2633)
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = brandColor,
-                capContainerColor = containerFill,
-                capBorderColor = if (isFaceButton) Color(0xFFE2E8F0).copy(alpha = 0.78f) else brandColor.copy(alpha = 0.52f),
-                contentColor = brandColor,
-                isCircularCap = isFaceButton,
-                capShape = if (isFaceButton) ButtonGlyphCapShape.JEWEL_DOME else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = if (isFaceButton) brandColor.copy(alpha = 0.30f) else null,
-                sheenHighlightColor = if (isFaceButton) Color.White.copy(alpha = 0.34f) else null
-            )
-        }
-
         ButtonGlyphGeneration.XBOX_SERIES -> {
             val brandColor = when (role) {
                 ButtonGlyphRole.CONFIRM -> XboxGreen
@@ -620,70 +390,6 @@ fun buttonGlyphVisualSpec(
                 contentColor = brandColor,
                 isCircularCap = isFaceButton,
                 capShape = if (isFaceButton) ButtonGlyphCapShape.CIRCLE else ButtonGlyphCapShape.CAPSULE
-            )
-        }
-
-        ButtonGlyphGeneration.PLAYSTATION_PS1_PS2 -> {
-            val brandColor = when (role) {
-                ButtonGlyphRole.CONFIRM -> PsClassicBlue
-                ButtonGlyphRole.BACK -> PsClassicRed
-                ButtonGlyphRole.FAVORITE -> PsClassicPink
-                ButtonGlyphRole.SEARCH -> PsClassicGreen
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT,
-                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else Color(0xFFE2E8F0)
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
-            }
-            val psSymbol = when (role) {
-                ButtonGlyphRole.CONFIRM -> PlayStationSymbol.CROSS
-                ButtonGlyphRole.BACK -> PlayStationSymbol.CIRCLE
-                ButtonGlyphRole.FAVORITE -> PlayStationSymbol.SQUARE
-                ButtonGlyphRole.SEARCH -> PlayStationSymbol.TRIANGLE
-                else -> null
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = brandColor,
-                capContainerColor = if (isFaceButton) PsClassicSlateCap else Color(0xFF232834),
-                capBorderColor = if (isFaceButton) PsClassicRim else brandColor.copy(alpha = 0.48f),
-                contentColor = brandColor,
-                isCircularCap = isFaceButton,
-                capShape = if (isFaceButton) ButtonGlyphCapShape.CIRCLE else ButtonGlyphCapShape.CAPSULE,
-                psSymbol = psSymbol
-            )
-        }
-
-        ButtonGlyphGeneration.PLAYSTATION_PS3_PS4 -> {
-            val brandColor = when (role) {
-                ButtonGlyphRole.CONFIRM -> PsBlue
-                ButtonGlyphRole.BACK -> PsRed
-                ButtonGlyphRole.FAVORITE -> PsPink
-                ButtonGlyphRole.SEARCH -> PsGreen
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT,
-                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else PsSilver
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
-            }
-            val psSymbol = when (role) {
-                ButtonGlyphRole.CONFIRM -> PlayStationSymbol.CROSS
-                ButtonGlyphRole.BACK -> PlayStationSymbol.CIRCLE
-                ButtonGlyphRole.FAVORITE -> PlayStationSymbol.SQUARE
-                ButtonGlyphRole.SEARCH -> PlayStationSymbol.TRIANGLE
-                else -> null
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = brandColor,
-                capContainerColor = if (isFaceButton) PsDarkCap else Color(0xFF171C28),
-                capBorderColor = if (isFaceButton) brandColor.copy(alpha = 0.85f) else brandColor.copy(alpha = 0.45f),
-                contentColor = brandColor,
-                isCircularCap = isFaceButton,
-                capShape = if (isFaceButton) ButtonGlyphCapShape.JEWEL_DOME else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = if (isFaceButton) brandColor.copy(alpha = 0.14f) else null,
-                sheenHighlightColor = if (isFaceButton) Color.White.copy(alpha = 0.24f) else null,
-                psSymbol = psSymbol
             )
         }
 
@@ -710,179 +416,6 @@ fun buttonGlyphVisualSpec(
             )
         }
 
-        ButtonGlyphGeneration.NINTENDO_NES -> {
-            val isPrimaryNesCap = role == ButtonGlyphRole.CONFIRM || role == ButtonGlyphRole.BACK
-            val accentTint = when {
-                isPrimaryNesCap -> NesCrimson
-                highlighted -> fallbackAccent
-                else -> Color(0xFFE5E7EB)
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = accentTint,
-                capContainerColor = if (isPrimaryNesCap) NesFrameFill else Color(0xFF1C2029),
-                capBorderColor = if (isPrimaryNesCap) NesBezelSilver else if (highlighted) fallbackAccent else Color(0xFF6B7280),
-                contentColor = if (isPrimaryNesCap) Color.White else accentTint,
-                isCircularCap = false,
-                capShape = if (isPrimaryNesCap) ButtonGlyphCapShape.BEVEL_NES_FRAME else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = if (isPrimaryNesCap) NesCrimson else null
-            )
-        }
-
-        ButtonGlyphGeneration.NINTENDO_SNES_JP -> {
-            val sfcColor = when (role) {
-                ButtonGlyphRole.CONFIRM -> SfcGreen
-                ButtonGlyphRole.BACK -> SfcRed
-                ButtonGlyphRole.FAVORITE -> SfcBlue
-                ButtonGlyphRole.SEARCH -> SfcYellow
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT,
-                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else Color(0xFFE2E8F0)
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = sfcColor,
-                capContainerColor = if (isFaceButton) Color(0xFF1C212B) else Color(0xFF282F3D),
-                capBorderColor = if (isFaceButton) sfcColor.copy(alpha = 0.90f) else if (highlighted) fallbackAccent else Color(0xFF94A3B8),
-                contentColor = sfcColor,
-                isCircularCap = isFaceButton,
-                capShape = if (isFaceButton) ButtonGlyphCapShape.CIRCLE else ButtonGlyphCapShape.CAPSULE
-            )
-        }
-
-        ButtonGlyphGeneration.NINTENDO_SNES_US -> {
-            val isDeepViolet = role == ButtonGlyphRole.CONFIRM || role == ButtonGlyphRole.BACK
-            val isConcaveLilac = role == ButtonGlyphRole.FAVORITE || role == ButtonGlyphRole.SEARCH
-            val contentTint = when {
-                isDeepViolet -> Color(0xFFF5F3FF)
-                isConcaveLilac -> Color(0xFFEDE9FE)
-                highlighted -> fallbackAccent
-                else -> Color(0xFFD1D5DB)
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = when {
-                    isDeepViolet -> SnesUsDeepViolet
-                    isConcaveLilac -> SnesUsConcaveRim
-                    else -> contentTint
-                },
-                capContainerColor = when {
-                    isDeepViolet -> SnesUsDeepViolet
-                    isConcaveLilac -> SnesUsConcaveLilac
-                    else -> Color(0xFF2B3140)
-                },
-                capBorderColor = when {
-                    isDeepViolet -> SnesUsDeepRim
-                    isConcaveLilac -> SnesUsConcaveRim
-                    highlighted -> fallbackAccent
-                    else -> Color(0xFF94A3B8)
-                },
-                contentColor = contentTint,
-                isCircularCap = isFaceButton,
-                capShape = if (isFaceButton) ButtonGlyphCapShape.CIRCLE else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = if (isConcaveLilac) Color(0xFF1E1633).copy(alpha = 0.45f) else null
-            )
-        }
-
-        ButtonGlyphGeneration.NINTENDO_N64 -> {
-            val n64Color = when (role) {
-                ButtonGlyphRole.CONFIRM -> N64Cobalt
-                ButtonGlyphRole.BACK -> N64Forest
-                ButtonGlyphRole.FAVORITE,
-                ButtonGlyphRole.SEARCH -> N64Gold
-                ButtonGlyphRole.START -> N64Crimson
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT -> if (highlighted) fallbackAccent else Color(0xFFE2E8F0)
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
-            }
-            val isStart = role == ButtonGlyphRole.START
-            val container = when (role) {
-                ButtonGlyphRole.CONFIRM -> Color(0xFF102447)
-                ButtonGlyphRole.BACK -> Color(0xFF0E2C1B)
-                ButtonGlyphRole.FAVORITE,
-                ButtonGlyphRole.SEARCH -> Color(0xFF2B2308)
-                ButtonGlyphRole.START -> Color(0xFF331116)
-                else -> Color(0xFF252C38)
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = n64Color,
-                capContainerColor = container,
-                capBorderColor = if (isFaceButton || isStart) n64Color.copy(alpha = 0.90f) else if (highlighted) fallbackAccent else Color(0xFF94A3B8),
-                contentColor = n64Color,
-                isCircularCap = isFaceButton || isStart,
-                capShape = if (isFaceButton || isStart) ButtonGlyphCapShape.CIRCLE else ButtonGlyphCapShape.CAPSULE
-            )
-        }
-
-        ButtonGlyphGeneration.NINTENDO_GAMECUBE -> {
-            val isZ = trimmed.equals("Z", ignoreCase = true) || trimmed.equals("ZL/Z", ignoreCase = true)
-            val gcShape = when (role) {
-                ButtonGlyphRole.CONFIRM,
-                ButtonGlyphRole.BACK -> ButtonGlyphCapShape.CIRCLE
-                ButtonGlyphRole.FAVORITE -> ButtonGlyphCapShape.KIDNEY_HORIZONTAL
-                ButtonGlyphRole.SEARCH -> ButtonGlyphCapShape.KIDNEY_VERTICAL
-                else -> ButtonGlyphCapShape.CAPSULE
-            }
-            val gcAccent = when (role) {
-                ButtonGlyphRole.CONFIRM -> GcEmerald
-                ButtonGlyphRole.BACK -> GcRuby
-                ButtonGlyphRole.FAVORITE,
-                ButtonGlyphRole.SEARCH -> GcKidneyRim
-                ButtonGlyphRole.TRIGGER -> if (isZ) GcIndigoZ else if (highlighted) fallbackAccent else GcKidneyRim
-                else -> if (highlighted) fallbackAccent else Color(0xFFE2E8F0)
-            }
-            val gcContainer = when (role) {
-                ButtonGlyphRole.CONFIRM -> Color(0xFF0C2A1E)
-                ButtonGlyphRole.BACK -> Color(0xFF2F1116)
-                ButtonGlyphRole.FAVORITE,
-                ButtonGlyphRole.SEARCH -> GcKidneyFill
-                ButtonGlyphRole.TRIGGER -> if (isZ) Color(0xFF26174B) else Color(0xFF262D3B)
-                else -> Color(0xFF252B37)
-            }
-            val gcBorder = when (role) {
-                ButtonGlyphRole.CONFIRM -> GcEmerald
-                ButtonGlyphRole.BACK -> GcRuby
-                ButtonGlyphRole.FAVORITE,
-                ButtonGlyphRole.SEARCH -> GcKidneyRim
-                ButtonGlyphRole.TRIGGER -> if (isZ) GcIndigoRim else if (highlighted) fallbackAccent else Color(0xFF94A3B8)
-                else -> if (highlighted) fallbackAccent else Color(0xFF94A3B8)
-            }
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = gcAccent,
-                capContainerColor = gcContainer,
-                capBorderColor = gcBorder,
-                contentColor = when {
-                    role == ButtonGlyphRole.FAVORITE || role == ButtonGlyphRole.SEARCH -> Color(0xFFF8FAFC)
-                    isZ -> GcIndigoRim
-                    else -> gcAccent
-                },
-                isCircularCap = gcShape == ButtonGlyphCapShape.CIRCLE,
-                capShape = gcShape
-            )
-        }
-
-        ButtonGlyphGeneration.NINTENDO_WII -> {
-            val isCircular = isFaceButton || role == ButtonGlyphRole.SELECT || role == ButtonGlyphRole.START
-            val labelTint = if (isFaceButton) WiiPearl else if (highlighted) fallbackAccent else WiiPearl
-            val borderTint = if (isFaceButton) WiiCyan else if (highlighted) fallbackAccent else WiiCyan.copy(alpha = 0.65f)
-            ButtonGlyphVisualSpec(
-                role = role,
-                accentColor = WiiCyan,
-                capContainerColor = WiiContainer,
-                capBorderColor = borderTint,
-                contentColor = labelTint,
-                isCircularCap = isCircular,
-                capShape = if (isCircular) ButtonGlyphCapShape.FROSTED_CIRCLE else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = WiiCyan.copy(alpha = 0.14f),
-                sheenHighlightColor = Color.White.copy(alpha = 0.24f)
-            )
-        }
-
         ButtonGlyphGeneration.NINTENDO_SWITCH -> {
             val isCircular = isFaceButton || role == ButtonGlyphRole.SELECT || role == ButtonGlyphRole.START
             val labelTint = if (isFaceButton) SwitchWhite else if (highlighted) fallbackAccent else SwitchShoulderText
@@ -898,15 +431,30 @@ fun buttonGlyphVisualSpec(
         }
 
         ButtonGlyphGeneration.GENERIC_NEUTRAL -> {
-            val tint = if (highlighted) fallbackAccent else if (isFaceButton) GenericText else GenericMuted
+            val aynShape = when {
+                isFaceButton -> ButtonGlyphCapShape.AYN_MATTE_DOME
+                role == ButtonGlyphRole.BUMPER -> ButtonGlyphCapShape.AYN_BUMPER
+                role == ButtonGlyphRole.TRIGGER -> ButtonGlyphCapShape.AYN_TRIGGER
+                role == ButtonGlyphRole.SELECT || role == ButtonGlyphRole.START -> ButtonGlyphCapShape.AYN_SYSTEM_PILL
+                else -> ButtonGlyphCapShape.CAPSULE
+            }
+            val labelTint = if (isFaceButton) GenericText else if (highlighted) Color.White else GenericMuted
+            val borderTint = when {
+                isFaceButton && highlighted -> Color(0xFF7C89A8)
+                isFaceButton -> GenericBorder
+                highlighted -> fallbackAccent.copy(alpha = 0.82f)
+                else -> AynShoulderRim
+            }
             ButtonGlyphVisualSpec(
                 role = role,
-                accentColor = tint,
-                capContainerColor = GenericCap,
-                capBorderColor = if (highlighted) fallbackAccent.copy(alpha = 0.80f) else GenericBorder,
-                contentColor = tint,
-                isCircularCap = false,
-                capShape = ButtonGlyphCapShape.CAPSULE
+                accentColor = if (highlighted) fallbackAccent else GenericText,
+                capContainerColor = if (isFaceButton) GenericCap else AynShoulderFill,
+                capBorderColor = borderTint,
+                contentColor = labelTint,
+                isCircularCap = isFaceButton,
+                capShape = aynShape,
+                secondarySurfaceColor = AynMatteDish,
+                sheenHighlightColor = AynSatinSheen
             )
         }
     }
@@ -925,8 +473,9 @@ fun handleSettingsGamepadAction(
             true
         }
     }
+    val activeSub = coord.selectedSettingsSubcategory
     return when {
-        !coord.settingsDetailFocused && coord.selectedSettingsSubcategory == null -> when (action) {
+        !coord.settingsDetailFocused && activeSub == null && !coord.isKidsStatsPageOpen -> when (action) {
             GamepadAction.UP -> {
                 coordinator.moveFocusedSettingsCategoryRail(-1)
                 true
@@ -948,12 +497,14 @@ fun handleSettingsGamepadAction(
             else -> false
         }
 
-        coord.selectedSettingsSubcategory != null -> {
-            val isGrid = coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS ||
+        else -> {
+            val effectiveSub = activeSub
+                ?: (coord.selectedSettingsCategory ?: coord.focusedSettingsCategory).primarySubcategory
+            val isGrid = effectiveSub == SettingsSubcategory.EMULATORS_TAB ||
                 coord.settingsGridPositions != null
-            val gridColumns = if (coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS) 2 else 2
+            val gridColumns = 2
             val isTwoColumnGrid = coord.settingsGridPositions?.values?.any { it.second > 0 } == true ||
-                coord.selectedSettingsSubcategory == SettingsSubcategory.MANAGE_ALL_EMULATORS
+                effectiveSub == SettingsSubcategory.EMULATORS_TAB
             val focusedKind = coord.focusedSettingsItemMeta?.kind
 
             if (coord.isAdjustingSettingsControl) {
@@ -1013,7 +564,7 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.CONFIRM -> {
-                        if (isTwoColumnGrid && focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                        if (isTwoColumnGrid && focusedKind == SettingsControlKind.STEPPER) {
                             coordinator.setAdjustingSettingsControl(true)
                         } else {
                             coordinator.activateFocusedSettingsItem()
@@ -1030,15 +581,15 @@ fun handleSettingsGamepadAction(
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        } else if (effectiveSub == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        } else if (effectiveSub.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(-1)
                             true
-                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                        } else if (focusedKind == SettingsControlKind.STEPPER) {
                             coordinator.stepFocusedSettingsItem(-1)
                             true
                         } else {
@@ -1051,15 +602,15 @@ fun handleSettingsGamepadAction(
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        } else if (effectiveSub == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        } else if (effectiveSub.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(1)
                             true
-                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                        } else if (focusedKind == SettingsControlKind.STEPPER) {
                             coordinator.stepFocusedSettingsItem(1)
                             true
                         } else {
@@ -1104,15 +655,15 @@ fun handleSettingsGamepadAction(
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        } else if (effectiveSub == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(-1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        } else if (effectiveSub.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(-1)
                             true
-                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                        } else if (focusedKind == SettingsControlKind.STEPPER) {
                             coordinator.stepFocusedSettingsItem(-1)
                             true
                         } else {
@@ -1125,15 +676,15 @@ fun handleSettingsGamepadAction(
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
+                        } else if (effectiveSub == SettingsSubcategory.CHILD_AND_GUEST_MODE) {
                             if (coordinator.stepSelectedChildSettingsTabClamped(1) == ClampedStepOutcome.AT_BOUNDARY) {
                                 ControllerFeedback.markBoundaryBump()
                             }
                             true
-                        } else if (coord.selectedSettingsSubcategory.supportsScopeJump) {
+                        } else if (effectiveSub.supportsScopeJump) {
                             coordinator.jumpSettingsDetail(1)
                             true
-                        } else if (focusedKind == com.infinityfe.app.display.SettingsControlKind.STEPPER) {
+                        } else if (focusedKind == SettingsControlKind.STEPPER) {
                             coordinator.stepFocusedSettingsItem(1)
                             true
                         } else {
@@ -1146,46 +697,6 @@ fun handleSettingsGamepadAction(
                     }
                     else -> false
                 }
-            }
-        }
-
-        else -> {
-            val gridColumns = coord.settingsCategoryGridColumns.coerceAtLeast(1)
-            when (action) {
-                GamepadAction.UP -> {
-                    coordinator.moveSettingsGridFocus(deltaRow = -1, deltaCol = 0, columns = gridColumns)
-                    true
-                }
-                GamepadAction.DOWN -> {
-                    coordinator.moveSettingsGridFocus(deltaRow = 1, deltaCol = 0, columns = gridColumns)
-                    true
-                }
-                GamepadAction.LEFT -> {
-                    val col = coord.focusedSettingsItemIndex % gridColumns
-                    if (col == 0) {
-                        coordinator.navigateSettingsBack()
-                    } else {
-                        coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = -1, columns = gridColumns)
-                    }
-                    true
-                }
-                GamepadAction.RIGHT -> {
-                    coordinator.moveSettingsGridFocus(deltaRow = 0, deltaCol = 1, columns = gridColumns)
-                    true
-                }
-                GamepadAction.CONFIRM -> {
-                    coordinator.activateFocusedSettingsItem()
-                    true
-                }
-                GamepadAction.FAVORITE -> {
-                    coordinator.secondaryFocusedSettingsItem()
-                    true
-                }
-                GamepadAction.BACK -> {
-                    coordinator.navigateSettingsBack()
-                    true
-                }
-                else -> false
             }
         }
     }
@@ -1450,6 +961,27 @@ class SharedTriggerDebounceGate(
     }
 }
 
+/**
+ * Calibrated analog-stick repeat cadence: crisp single taps (300ms initial guard), then steady
+ * single steps (165ms) ramping smoothly into a controlled medium cruise (128ms -> 102ms) so
+ * 2D grids and lists never skip or fly uncontrollably.
+ */
+object AnalogRepeatCurve {
+    const val INITIAL_HOLD_DELAY_MS = 300L
+    const val STEADY_STAGE_DELAY_MS = 165L
+    const val MEDIUM_STAGE_DELAY_MS = 128L
+    const val CRUISE_STAGE_DELAY_MS = 102L
+
+    fun delayAfterStep(completedSteps: Int): Long {
+        return when {
+            completedSteps <= 0 -> INITIAL_HOLD_DELAY_MS
+            completedSteps <= 3 -> STEADY_STAGE_DELAY_MS
+            completedSteps <= 8 -> MEDIUM_STAGE_DELAY_MS
+            else -> CRUISE_STAGE_DELAY_MS
+        }
+    }
+}
+
 class AnalogStickRepeater(
     private var threshold: Float = 0.55f,
     private val repeatIntervalMs: Long = 180L,
@@ -1476,30 +1008,78 @@ class AnalogStickRepeater(
     companion object {
         const val MIN_DEADZONE = 0.20f
         const val MAX_DEADZONE = 0.85f
+        const val RELEASE_HYSTERESIS_FACTOR = 0.72f
+        const val CARDINAL_DOMINANCE_RATIO = 1.22f
+        const val AXIS_SWITCH_DOMINANCE_RATIO = 1.32f
+        const val SYNTHETIC_DPAD_SUPPRESS_TAIL_MS = 95L
     }
 
     private var lastAction: GamepadAction? = null
     private var lastTriggerMs: Long = 0L
     private var repeatStep: Int = 0
+    private var stickDeflected: Boolean = false
+    private var lastStickDeflectedMs: Long = -100_000L
 
     fun activeDirectionAction(): GamepadAction? = lastAction
+
+    fun isStickDeflected(): Boolean = stickDeflected || lastAction != null
 
     fun resetDirectionHold() {
         lastAction = null
         repeatStep = 0
+        stickDeflected = false
     }
 
     fun resetTriggers() {
         triggerGate.reset()
     }
 
+    fun isJoystickMoveEvent(event: MotionEvent): Boolean {
+        val isJoystickOrGamepad =
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+                (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        return isJoystickOrGamepad && event.action == MotionEvent.ACTION_MOVE
+    }
+
+    /**
+     * Suppresses Android `ViewRootImpl.SyntheticJoystickHandler` DPAD key events generated from
+     * analog stick deflection while still allowing physical D-pad key presses when the analog
+     * stick is centered.
+     */
+    fun shouldSuppressSyntheticJoystickKey(
+        event: KeyEvent,
+        nowMs: Long = android.os.SystemClock.uptimeMillis()
+    ): Boolean = shouldSuppressSyntheticJoystickKey(
+        keyCode = event.keyCode,
+        source = event.source,
+        nowMs = nowMs
+    )
+
+    fun shouldSuppressSyntheticJoystickKey(
+        keyCode: Int,
+        source: Int,
+        nowMs: Long = android.os.SystemClock.uptimeMillis()
+    ): Boolean {
+        val isDpadKey = when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_UP,
+            KeyEvent.KEYCODE_DPAD_DOWN,
+            KeyEvent.KEYCODE_DPAD_LEFT,
+            KeyEvent.KEYCODE_DPAD_RIGHT -> true
+            else -> false
+        }
+        if (!isDpadKey) return false
+        val fromJoystickSource = (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
+        val inPostDeflectionTail = (nowMs - lastStickDeflectedMs) in 0L until SYNTHETIC_DPAD_SUPPRESS_TAIL_MS
+        if (stickDeflected || lastAction != null) {
+            return true
+        }
+        return fromJoystickSource && inPostDeflectionTail
+    }
+
     fun onMotionEvent(event: MotionEvent, nowMs: Long = android.os.SystemClock.uptimeMillis()): GamepadAction? {
-        if ((event.source and InputDevice.SOURCE_JOYSTICK) != InputDevice.SOURCE_JOYSTICK &&
-            (event.source and InputDevice.SOURCE_GAMEPAD) != InputDevice.SOURCE_GAMEPAD
-        ) {
+        if (!isJoystickMoveEvent(event)) {
             return null
         }
-        if (event.action != MotionEvent.ACTION_MOVE) return null
 
         val hatX = event.getAxisValue(MotionEvent.AXIS_HAT_X)
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
@@ -1525,6 +1105,12 @@ class AnalogStickRepeater(
         )
     }
 
+    private fun isHorizontalAction(action: GamepadAction?): Boolean =
+        action == GamepadAction.LEFT || action == GamepadAction.RIGHT
+
+    private fun isVerticalAction(action: GamepadAction?): Boolean =
+        action == GamepadAction.UP || action == GamepadAction.DOWN
+
     fun evaluateAxes(
         hatX: Float,
         hatY: Float,
@@ -1543,15 +1129,69 @@ class AnalogStickRepeater(
             return triggerAction
         }
 
-        val x = if (kotlin.math.abs(hatX) > kotlin.math.abs(stickX)) hatX else stickX
-        val y = if (kotlin.math.abs(hatY) > kotlin.math.abs(stickY)) hatY else stickY
+        val useDigitalHat = kotlin.math.abs(hatX) >= threshold || kotlin.math.abs(hatY) >= threshold
+        val x = if (useDigitalHat) hatX else stickX
+        val y = if (useDigitalHat) hatY else stickY
+        val absX = kotlin.math.abs(x)
+        val absY = kotlin.math.abs(y)
+        val releaseThreshold = (threshold * RELEASE_HYSTERESIS_FACTOR).coerceAtLeast(MIN_DEADZONE * 0.65f)
 
-        val currentAction = when {
-            x <= -threshold && kotlin.math.abs(x) >= kotlin.math.abs(y) -> GamepadAction.LEFT
-            x >= threshold && kotlin.math.abs(x) >= kotlin.math.abs(y) -> GamepadAction.RIGHT
-            y <= -threshold && kotlin.math.abs(y) > kotlin.math.abs(x) -> GamepadAction.UP
-            y >= threshold && kotlin.math.abs(y) > kotlin.math.abs(x) -> GamepadAction.DOWN
-            else -> null
+        // Track analog stick deflection (excluding pure digital D-pad hat) for synthetic key suppression
+        if (!useDigitalHat && (kotlin.math.abs(stickX) >= releaseThreshold || kotlin.math.abs(stickY) >= releaseThreshold)) {
+            stickDeflected = true
+            lastStickDeflectedMs = nowMs
+        } else if (kotlin.math.abs(stickX) < releaseThreshold && kotlin.math.abs(stickY) < releaseThreshold) {
+            if (stickDeflected) {
+                lastStickDeflectedMs = nowMs
+            }
+            stickDeflected = false
+        }
+
+        val previous = lastAction
+        val currentAction = if (useDigitalHat) {
+            // Digital hat switch emits exact -1/0/+1 values
+            when {
+                absX >= threshold && absX >= absY -> if (x < 0f) GamepadAction.LEFT else GamepadAction.RIGHT
+                absY >= threshold -> if (y < 0f) GamepadAction.UP else GamepadAction.DOWN
+                else -> null
+            }
+        } else if (previous == null) {
+            // Entering from neutral: require clear 4-way cardinal dominance so 45-degree diagonals stay deadbanded
+            when {
+                absX >= threshold && absX >= absY * CARDINAL_DOMINANCE_RATIO ->
+                    if (x < 0f) GamepadAction.LEFT else GamepadAction.RIGHT
+                absY >= threshold && absY >= absX * CARDINAL_DOMINANCE_RATIO ->
+                    if (y < 0f) GamepadAction.UP else GamepadAction.DOWN
+                else -> null
+            }
+        } else if (isHorizontalAction(previous)) {
+            // Currently locked to horizontal axis: switch to vertical ONLY on deliberate perpendicular push,
+            // and release only once axis drops below releaseThreshold (hysteresis prevents noise double-taps).
+            when {
+                absY >= threshold && absY >= absX * AXIS_SWITCH_DOMINANCE_RATIO ->
+                    if (y < 0f) GamepadAction.UP else GamepadAction.DOWN
+                previous == GamepadAction.LEFT && x <= -releaseThreshold -> GamepadAction.LEFT
+                previous == GamepadAction.RIGHT && x >= releaseThreshold -> GamepadAction.RIGHT
+                x <= -threshold -> GamepadAction.LEFT
+                x >= threshold -> GamepadAction.RIGHT
+                absY >= threshold && absY >= absX * CARDINAL_DOMINANCE_RATIO ->
+                    if (y < 0f) GamepadAction.UP else GamepadAction.DOWN
+                else -> null
+            }
+        } else if (isVerticalAction(previous)) {
+            when {
+                absX >= threshold && absX >= absY * AXIS_SWITCH_DOMINANCE_RATIO ->
+                    if (x < 0f) GamepadAction.LEFT else GamepadAction.RIGHT
+                previous == GamepadAction.UP && y <= -releaseThreshold -> GamepadAction.UP
+                previous == GamepadAction.DOWN && y >= releaseThreshold -> GamepadAction.DOWN
+                y <= -threshold -> GamepadAction.UP
+                y >= threshold -> GamepadAction.DOWN
+                absX >= threshold && absX >= absY * CARDINAL_DOMINANCE_RATIO ->
+                    if (x < 0f) GamepadAction.LEFT else GamepadAction.RIGHT
+                else -> null
+            }
+        } else {
+            null
         }
 
         if (currentAction == null) {
@@ -1560,7 +1200,7 @@ class AnalogStickRepeater(
             return null
         }
 
-        if (currentAction != lastAction) {
+        if (currentAction != previous) {
             lastAction = currentAction
             repeatStep = 0
             lastTriggerMs = nowMs
@@ -1568,7 +1208,7 @@ class AnalogStickRepeater(
         }
 
         val requiredDelay = if (useProgressiveAcceleration) {
-            ProgressiveRepeatCurve.delayAfterStep(repeatStep)
+            AnalogRepeatCurve.delayAfterStep(repeatStep)
         } else {
             repeatIntervalMs
         }
@@ -1587,7 +1227,7 @@ class AnalogStickRepeater(
     fun pollHeldAction(nowMs: Long = android.os.SystemClock.uptimeMillis()): GamepadAction? {
         val current = lastAction ?: return null
         val requiredDelay = if (useProgressiveAcceleration) {
-            ProgressiveRepeatCurve.delayAfterStep(repeatStep)
+            AnalogRepeatCurve.delayAfterStep(repeatStep)
         } else {
             repeatIntervalMs
         }
@@ -1845,3 +1485,111 @@ object ControllerFeedback {
         }
     }
 }
+
+data class LiveControllerInputSnapshot(
+    val pressedButtons: Set<String> = emptySet(),
+    val leftStickX: Float = 0f,
+    val leftStickY: Float = 0f,
+    val rightStickX: Float = 0f,
+    val rightStickY: Float = 0f,
+    val leftTrigger: Float = 0f,
+    val rightTrigger: Float = 0f,
+    val hatX: Float = 0f,
+    val hatY: Float = 0f
+)
+
+/**
+ * Zero-idle-overhead live controller telemetry bus active strictly when the Controls Settings
+ * tab mounts its Live Controller Input Tester card.
+ */
+object LiveControllerInputBus {
+    @Volatile
+    private var monitoringActive: Boolean = false
+
+    private val _state = kotlinx.coroutines.flow.MutableStateFlow(LiveControllerInputSnapshot())
+    val state: kotlinx.coroutines.flow.StateFlow<LiveControllerInputSnapshot> = _state
+
+    fun setMonitoring(active: Boolean) {
+        monitoringActive = active
+        if (!active) {
+            _state.value = LiveControllerInputSnapshot()
+        }
+    }
+
+    fun isMonitoring(): Boolean = monitoringActive
+
+    fun onKeyEvent(event: KeyEvent) {
+        if (!monitoringActive) return
+        val label = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_A -> "A"
+            KeyEvent.KEYCODE_BUTTON_B -> "B"
+            KeyEvent.KEYCODE_BUTTON_X -> "X"
+            KeyEvent.KEYCODE_BUTTON_Y -> "Y"
+            KeyEvent.KEYCODE_BUTTON_L1 -> "L1"
+            KeyEvent.KEYCODE_BUTTON_R1 -> "R1"
+            KeyEvent.KEYCODE_BUTTON_L2 -> "L2"
+            KeyEvent.KEYCODE_BUTTON_R2 -> "R2"
+            KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
+            KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
+            KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_MENU -> "START"
+            KeyEvent.KEYCODE_BUTTON_SELECT -> "SELECT"
+            KeyEvent.KEYCODE_DPAD_UP -> "UP"
+            KeyEvent.KEYCODE_DPAD_DOWN -> "DOWN"
+            KeyEvent.KEYCODE_DPAD_LEFT -> "LEFT"
+            KeyEvent.KEYCODE_DPAD_RIGHT -> "RIGHT"
+            else -> return
+        }
+        val current = _state.value
+        val updatedButtons = when (event.action) {
+            KeyEvent.ACTION_DOWN -> current.pressedButtons + label
+            KeyEvent.ACTION_UP -> current.pressedButtons - label
+            else -> return
+        }
+        if (updatedButtons != current.pressedButtons) {
+            _state.value = current.copy(pressedButtons = updatedButtons)
+        }
+    }
+
+    fun onMotionEvent(event: MotionEvent) {
+        if (!monitoringActive) return
+        val isGamepadOrJoystick =
+            (event.source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK ||
+                (event.source and InputDevice.SOURCE_GAMEPAD) == InputDevice.SOURCE_GAMEPAD
+        if (!isGamepadOrJoystick) return
+
+        val lx = event.getAxisValue(MotionEvent.AXIS_X)
+        val ly = event.getAxisValue(MotionEvent.AXIS_Y)
+        val rx = let {
+            val z = event.getAxisValue(MotionEvent.AXIS_Z)
+            val rxAlt = event.getAxisValue(MotionEvent.AXIS_RX)
+            if (kotlin.math.abs(z) >= kotlin.math.abs(rxAlt)) z else rxAlt
+        }
+        val ry = let {
+            val rz = event.getAxisValue(MotionEvent.AXIS_RZ)
+            val ryAlt = event.getAxisValue(MotionEvent.AXIS_RY)
+            if (kotlin.math.abs(rz) >= kotlin.math.abs(ryAlt)) rz else ryAlt
+        }
+        val lt = maxOf(
+            event.getAxisValue(MotionEvent.AXIS_LTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_BRAKE)
+        ).coerceIn(0f, 1f)
+        val rt = maxOf(
+            event.getAxisValue(MotionEvent.AXIS_RTRIGGER),
+            event.getAxisValue(MotionEvent.AXIS_GAS)
+        ).coerceIn(0f, 1f)
+        val hx = event.getAxisValue(MotionEvent.AXIS_HAT_X)
+        val hy = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
+
+        _state.value = _state.value.copy(
+            leftStickX = lx,
+            leftStickY = ly,
+            rightStickX = rx,
+            rightStickY = ry,
+            leftTrigger = lt,
+            rightTrigger = rt,
+            hatX = hx,
+            hatY = hy
+        )
+    }
+}
+
