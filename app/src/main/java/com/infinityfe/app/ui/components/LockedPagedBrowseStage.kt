@@ -222,10 +222,15 @@ fun FastScrollLetterPillOverlay(
         exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(150)),
         modifier = modifier
     ) {
+        val pillAccent = LocalAccentColor.current
+        val pillSecondary = LocalSecondaryAccentColor.current
         Surface(
             shape = RoundedCornerShape(14.dp),
-            color = Color(0xFF141922).copy(alpha = 0.94f),
-            border = BorderStroke(1.dp, Color(0xFFF8FAFC).copy(alpha = 0.34f)),
+            color = InfinityColors.GlassSurfaceFocusedTop,
+            border = BorderStroke(
+                width = 1.4.dp,
+                brush = Brush.linearGradient(listOf(pillAccent, pillSecondary))
+            ),
             modifier = Modifier.testTag("fast_scroll_letter_pill")
         ) {
             Box(
@@ -239,7 +244,7 @@ fun FastScrollLetterPillOverlay(
                         fontSize = 22.sp
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF8FAFC)
+                    color = pillAccent
                 )
             }
         }
@@ -573,7 +578,7 @@ fun VerticalPageIndicatorRail(
     modifier: Modifier = Modifier
 ) {
     if (pageCount <= 1) return
-    val pillColor = Color(0xFFF8FAFC)
+    val pillColor = accent
 
     if (pageCount <= MAX_DISCRETE_PAGE_DOTS) {
         Column(
@@ -608,7 +613,10 @@ fun VerticalPageIndicatorRail(
                             .width(dotWidth)
                             .height(dotHeight)
                             .clip(CircleShape)
-                            .background(if (active) pillColor else inactiveColor)
+                            .background(
+                                if (active) Brush.verticalGradient(listOf(accent, secondaryAccent))
+                                else Brush.verticalGradient(listOf(inactiveColor, inactiveColor))
+                            )
                     )
                 }
             }
@@ -641,7 +649,7 @@ fun VerticalPageIndicatorRail(
                         .height(thumbHeightDp)
                         .offset { IntOffset(0, (maxTravelPx * progress).roundToInt()) }
                         .clip(RoundedCornerShape(999.dp))
-                        .background(Brush.verticalGradient(listOf(pillColor, pillColor.copy(alpha = 0.82f))))
+                        .background(Brush.verticalGradient(listOf(accent, secondaryAccent)))
                 )
             }
             Text(

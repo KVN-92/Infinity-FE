@@ -163,6 +163,9 @@ fun DownloadsNavigatorPane(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                com.infinityfe.app.ui.components.HudGlowingInfinityMark(
+                    accent = accent
+                )
                 ShoulderBumperStepCap(
                     isLeft = true,
                     canStep = activeTabIdx > 0,
@@ -421,10 +424,10 @@ fun DownloadsNavigatorPane(
                                     ) {
                                         if (scrape.isScraping) {
                                             val total = scrape.total.coerceAtLeast(1)
-                                            LinearProgressIndicator(
-                                                progress = { scrape.completed.toFloat() / total.toFloat() },
-                                                color = accent,
-                                                trackColor = InfinityColors.TrackGraphite,
+                                            ThinGlowingProgressBar(
+                                                fraction = scrape.completed.toFloat() / total.toFloat(),
+                                                startColor = InfinityColors.DownloadsPrimary,
+                                                endColor = InfinityColors.DownloadsSecondary,
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                             Text(
@@ -569,10 +572,10 @@ fun DownloadsNavigatorPane(
                                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                             if (scrape.isScraping) {
                                                 val total = scrape.total.coerceAtLeast(1)
-                                                LinearProgressIndicator(
-                                                    progress = { scrape.completed.toFloat() / total.toFloat() },
-                                                    color = accent,
-                                                    trackColor = InfinityColors.TrackGraphite,
+                                                ThinGlowingProgressBar(
+                                                    fraction = scrape.completed.toFloat() / total.toFloat(),
+                                                    startColor = InfinityColors.DownloadsPrimary,
+                                                    endColor = InfinityColors.DownloadsSecondary,
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                                 Text(
@@ -1049,11 +1052,12 @@ private fun DownloadRowCard(
             }
 
             if (st == DownloadStatus.DOWNLOADING || st == DownloadStatus.QUEUED || st == DownloadStatus.PAUSED) {
-                val barAccent = if (st == DownloadStatus.PAUSED) InfinityColors.Warning else accent
+                val barStart = if (st == DownloadStatus.PAUSED) InfinityColors.Warning else InfinityColors.DownloadsPrimary
+                val barEnd = if (st == DownloadStatus.PAUSED) Color(0xFFFBBF24) else InfinityColors.DownloadsSecondary
                 ThinGlowingProgressBar(
                     fraction = entry.fraction,
-                    startColor = barAccent,
-                    endColor = barAccent.copy(alpha = 0.85f),
+                    startColor = barStart,
+                    endColor = barEnd,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

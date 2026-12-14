@@ -409,8 +409,8 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
     // 6. Game Detail modal
     val detailGame = state.detailGame
     if (detailGame != null) {
-        // Fixed focus slots: 0 = Launch Game, 1 = Emulator Override, 2 = Add to Collections, 3 = Notes field, 4 = Scrape Title field
-        val focusItemCount = 5
+        // Fixed focus slots (no launch button): 0 = Emulator Override, 1 = Add to Collections, 2 = Notes field, 3 = Scrape Title field
+        val focusItemCount = 4
         val idx = state.coordinator.detailModalFocusIndex.coerceIn(0, focusItemCount - 1)
         return when (action) {
             GamepadAction.UP, GamepadAction.LEFT -> {
@@ -423,11 +423,10 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
             }
             GamepadAction.CONFIRM -> {
                 when (idx) {
-                    0 -> launchGame(detailGame)
-                    1 -> openEmulatorPickerForGame(detailGame.id)
-                    2 -> openQuickCollectionPicker(detailGame.id)
-                    3 -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
-                    4 -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
+                    0 -> openEmulatorPickerForGame(detailGame.id)
+                    1 -> openQuickCollectionPicker(detailGame.id)
+                    2 -> coordinator.beginTextEdit("detail_notes_${detailGame.id}")
+                    3 -> coordinator.beginTextEdit("detail_scrape_query_${detailGame.id}")
                 }
                 true
             }

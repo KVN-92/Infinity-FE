@@ -104,6 +104,7 @@ internal fun SettingsResponsiveTwoColumnContainer(
     isActivePane: Boolean,
     onGridPositionsChanged: (Map<Int, Pair<Int, Int>>?) -> Unit,
     modifier: Modifier = Modifier,
+    singleColumn: Boolean = true,
     twoColumnBreakpoint: Dp = 600.dp,
     horizontalSpacing: Dp = 10.dp,
     verticalSpacing: Dp = UiTokens.SettingsItemSpacing,
@@ -134,7 +135,7 @@ internal fun SettingsResponsiveTwoColumnContainer(
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val isTwoColumn = maxWidth >= twoColumnBreakpoint
+        val isTwoColumn = !singleColumn && maxWidth >= twoColumnBreakpoint
         val columns = if (isTwoColumn) 2 else 1
 
         CompositionLocalProvider(LocalSettingsTwoColumnMode provides isTwoColumn) {

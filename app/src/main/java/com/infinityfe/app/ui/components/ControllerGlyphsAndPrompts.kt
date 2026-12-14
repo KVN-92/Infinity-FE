@@ -317,7 +317,7 @@ fun ButtonGlyphCap(
                                     )
                                 }
                                 drawCircle(
-                                    color = Color.White.copy(alpha = 0.14f),
+                                    color = borderColor.copy(alpha = 0.24f),
                                     radius = size.minDimension * 0.42f,
                                     style = Stroke(width = 0.85.dp.toPx())
                                 )
@@ -501,10 +501,9 @@ fun contextButtonPromptsFor(
 
     if (inDetailModal) {
         val confirmLabel = when (coord.detailModalFocusIndex) {
-            0 -> "Play"
-            1 -> "Pick Player"
-            2 -> "Collections"
-            3, 4 -> "Keyboard"
+            0 -> "Pick Player"
+            1 -> "Collections"
+            2, 3 -> "Keyboard"
             else -> "Select"
         }
         return listOf(

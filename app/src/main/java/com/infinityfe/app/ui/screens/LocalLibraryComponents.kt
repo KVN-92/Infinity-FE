@@ -89,6 +89,7 @@ import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.ControllerSearchBar
 import com.infinityfe.app.ui.components.FloatingConsoleTitlePill
 import com.infinityfe.app.ui.components.FloatingCornerCircleIconButton
+import com.infinityfe.app.ui.components.HudGlowingInfinityMark
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
 import com.infinityfe.app.ui.components.LockedPagedListStage
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
@@ -223,7 +224,7 @@ fun LocalLibraryHeaderBar(
     val startPad = if (compact) 10.dp else 12.dp
     val topPad = if (compact) 6.dp else 8.dp
     val availableBrandTiers = remember(brandFilterTiers) { brandFilterTiers.filter { it.tiles.isNotEmpty() } }
-    val focusRingColor = Color(0xFFF8FAFC)
+    val focusRingColor = accentColor
 
     Column(
         modifier = modifier
@@ -242,6 +243,11 @@ fun LocalLibraryHeaderBar(
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
+            HudGlowingInfinityMark(
+                accent = accentColor,
+                onClick = onOpenPageActions
+            )
+
             if (!isAtRoot && !isControllerMode) {
                 FloatingCornerCircleIconButton(
                     icon = Icons.AutoMirrored.Rounded.ArrowBack,
@@ -277,7 +283,8 @@ fun LocalLibraryHeaderBar(
                     onTouchInput()
                     if (isSearchOpen) onCloseSearch() else onOpenSearch()
                 },
-                accent = if (isSearchOpen || searchQuery.isNotBlank()) focusRingColor else accentColor,
+                active = isSearchOpen || searchQuery.isNotBlank(),
+                accent = focusRingColor,
                 testTag = "library_search_trigger"
             )
 
@@ -367,9 +374,9 @@ fun LocalLibraryHeaderBar(
                                 val chipShape = RoundedCornerShape(999.dp)
                                 Surface(
                                     shape = chipShape,
-                                    color = if (selected) Color.White.copy(alpha = 0.14f) else InfinityColors.GlassInnerChamberTop,
+                                    color = if (selected) focusRingColor.copy(alpha = 0.20f) else InfinityColors.GlassInnerChamberTop,
                                     border = BorderStroke(
-                                        width = if (selected) 1.15.dp else 0.75.dp,
+                                        width = if (selected) 1.25.dp else 0.75.dp,
                                         color = if (selected) focusRingColor else InfinityColors.HairlineBorder
                                     ),
                                     modifier = Modifier
@@ -454,7 +461,7 @@ fun ConsoleDetailHeaderBar(
         onTouchInput = onTouchInput,
         searchFieldId = searchFieldId,
         searchPlaceholder = searchPlaceholder,
-        accentColor = Color(0xFFF8FAFC),
+        accentColor = LocalAccentColor.current,
         browseLayoutMode = browseLayoutMode,
         onCycleBrowseLayoutMode = onCycleBrowseLayoutMode,
         sortOrder = sortOrder,
@@ -822,7 +829,7 @@ fun GameListView(
         GameListRow(
             game = game,
             platformShortName = plat?.shortName ?: game.platformId.uppercase(),
-            platformAccentHex = plat?.accentHex ?: "#F8FAFC",
+            platformAccentHex = plat?.accentHex ?: InfinityColors.DefaultAccentHex,
             isSelected = selected,
             isControllerMode = isControllerMode,
             compact = compact,

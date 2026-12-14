@@ -61,6 +61,7 @@ import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.FAVORITES_FOLDER_ID
 import com.infinityfe.app.display.RECENT_FOLDER_ID
 import com.infinityfe.app.display.consoleEncyclopediaFor
+import com.infinityfe.app.ui.components.CartridgeFallbackCover
 import com.infinityfe.app.ui.components.ConsoleOsActionButton
 import com.infinityfe.app.ui.components.InfinityCard
 import com.infinityfe.app.ui.components.InfinityIconBadge
@@ -191,7 +192,7 @@ internal fun CompanionConsoleOverview(
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
                                 color = InfinityColors.ObsidianElevated,
-                                border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                                border = BorderStroke(1.dp, accent.copy(alpha = 0.42f)),
                                 modifier = Modifier
                                     .width(64.dp)
                                     .height(44.dp)
@@ -204,7 +205,7 @@ internal fun CompanionConsoleOverview(
                                             letterSpacing = 0.8.sp
                                         ),
                                         fontWeight = FontWeight.ExtraBold,
-                                        color = InfinityColors.TextPrimary,
+                                        color = accent,
                                         maxLines = 1,
                                         overflow = TextOverflow.Clip
                                     )
@@ -213,7 +214,7 @@ internal fun CompanionConsoleOverview(
                         } else {
                             InfinityIconBadge(
                                 icon = companionFolderIconForKind(state.kind),
-                                accent = InfinityColors.TextPrimary,
+                                accent = accent,
                                 isFocused = false,
                                 size = 44.dp,
                                 iconSize = 22.dp,
@@ -237,7 +238,7 @@ internal fun CompanionConsoleOverview(
                             )
                             CompanionBadge(
                                 text = "${String.format(Locale.US, "%,d", state.gameCount)} ${if (state.gameCount == 1) "Game" else "Games"}",
-                                color = InfinityColors.SteamSteel,
+                                color = accent,
                                 filled = false
                             )
                         }
@@ -293,22 +294,16 @@ internal fun CompanionConsoleOverview(
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(5.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = game.title,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = InfinityColors.TextPrimary,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 3,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
+                                    CartridgeFallbackCover(
+                                        title = game.title,
+                                        platformShortName = game.platformId.uppercase(),
+                                        consoleColor = com.infinityfe.app.ui.components.resolvePlatformSignatureColor(
+                                            platformIdOrSlug = game.platformId,
+                                            fallback = accent
+                                        ),
+                                        compact = true,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                 }
                             }
                         }
@@ -324,12 +319,14 @@ internal fun CompanionConsoleOverview(
                         icon = Icons.Rounded.Business,
                         label = "Maker",
                         value = state.entry.manufacturer,
+                        accent = accent,
                         modifier = Modifier.weight(1f)
                     )
                     ConsoleFactPillCard(
                         icon = Icons.Rounded.CalendarMonth,
                         label = "Released",
                         value = state.entry.releaseDate,
+                        accent = accent,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -381,10 +378,11 @@ private fun ConsoleFactPillCard(
     icon: ImageVector,
     label: String,
     value: String,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     InfinityCard(
-        accent = InfinityColors.SteamSteel,
+        accent = accent,
         cornerRadius = 12.dp,
         containerColor = InfinityColors.SmokedGlassTop,
         containerBottomColor = InfinityColors.SmokedGlassBottom,
@@ -399,7 +397,7 @@ private fun ConsoleFactPillCard(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = InfinityColors.TextSecondary,
+                tint = accent,
                 modifier = Modifier.size(14.dp)
             )
             Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
@@ -465,7 +463,7 @@ internal fun CompanionAndroidFolderOverview(
                     )
                     CompanionBadge(
                         text = "${apps.size} ${if (apps.size == 1) "App" else "Apps"}",
-                        color = InfinityColors.SteamSteel,
+                        color = accent,
                         filled = false
                     )
                 }

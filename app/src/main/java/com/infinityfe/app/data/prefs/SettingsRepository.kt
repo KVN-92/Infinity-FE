@@ -33,7 +33,15 @@ const val DEFAULT_MUSIC_VOLUME = 0.45f
 const val DEFAULT_KID_MUSIC_ENABLED = true
 const val DEFAULT_KID_MUSIC_VOLUME = 0.25f
 const val DEFAULT_ANALOG_DEADZONE = 0.55f
-const val DEFAULT_STEAM_ACCENT_HEX = "#F8FAFC"
+const val DEFAULT_STEAM_ACCENT_HEX = "AUTO"
+
+private fun normalizeStoredAccentHex(raw: String?): String {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.equals("AUTO", ignoreCase = true)) {
+        return DEFAULT_STEAM_ACCENT_HEX
+    }
+    return trimmed
+}
 
 fun normalizeBottomDockSlotCount(count: Int): Int =
     count.coerceIn(MIN_BOTTOM_DOCK_SLOT_COUNT, MAX_BOTTOM_DOCK_SLOT_COUNT)
@@ -135,7 +143,7 @@ enum class ButtonGlyphGeneration(
         displayName = "AYN Handheld",
         shortLabel = "AYN",
         eraTag = "AYN Matte",
-        paletteSummary = "Matte Slate Dome Caps & L1/R1"
+        paletteSummary = "Dark Matte Dome Caps w/ Colored ABXY & L1/R1"
     ),
     XBOX_SERIES(
         style = ButtonGlyphStyle.XBOX,
@@ -149,7 +157,7 @@ enum class ButtonGlyphGeneration(
         displayName = "PlayStation",
         shortLabel = "PlayStation",
         eraTag = "DualSense",
-        paletteSummary = "Monochrome Shapes & L1/R1"
+        paletteSummary = "Dark Matte Caps w/ Colored Shapes & L1/R1"
     ),
     NINTENDO_SWITCH(
         style = ButtonGlyphStyle.NINTENDO,
@@ -384,6 +392,7 @@ class SettingsRepository(
         val SAVE_VAULT_FOLDERS_CSV = stringPreferencesKey("save_vault_folders_csv")
         val LAST_FOLDER_DELTA_FINGERPRINT = stringPreferencesKey("last_folder_delta_fingerprint")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+        val COOL_TECH_ACCENT_MIGRATED = booleanPreferencesKey("cool_tech_accent_v1_migrated")
 
         // Retired legacy keys purged on reset/migration
         val LEGACY_PURGED_KEYS: List<Preferences.Key<*>> = listOf(
@@ -479,9 +488,7 @@ class SettingsRepository(
             kidMusicVolume = (prefs[Keys.KID_MUSIC_VOLUME] ?: DEFAULT_KID_MUSIC_VOLUME).coerceIn(0f, 1f),
             analogDeadzone = (prefs[Keys.ANALOG_DEADZONE] ?: DEFAULT_ANALOG_DEADZONE).coerceIn(0.20f, 0.85f),
             dynamicAccentEnabled = prefs[Keys.DYNAMIC_ACCENT_ENABLED] ?: true,
-            fixedAccentHex = prefs[Keys.FIXED_ACCENT_HEX]
-                ?.takeIf { it.isNotBlank() && !it.equals("AUTO", ignoreCase = true) }
-                ?: DEFAULT_STEAM_ACCENT_HEX,
+            fixedAccentHex = normalizeStoredAccentHex(prefs[Keys.FIXED_ACCENT_HEX]),
             autoImportLocalMedia = prefs[Keys.AUTO_IMPORT_LOCAL_MEDIA] ?: true,
             autoScrapeAfterScan = prefs[Keys.AUTO_SCRAPE_AFTER_SCAN] ?: true,
             hideRegionClones = prefs[Keys.HIDE_REGION_CLONES] ?: false,
@@ -651,8 +658,7 @@ class SettingsRepository(
     }
 
     suspend fun setFixedAccentHex(hex: String) {
-        val normalized = hex.trim().takeIf { it.isNotEmpty() && !it.equals("AUTO", ignoreCase = true) }
-            ?: DEFAULT_STEAM_ACCENT_HEX
+        val normalized = normalizeStoredAccentHex(hex)
         context.dataStore.edit { it[Keys.FIXED_ACCENT_HEX] = normalized }
     }
 
@@ -1089,10 +1095,17 @@ class SettingsRepository(
         }
 
         val hasLegacyDeadKeys = Keys.LEGACY_PURGED_KEYS.any { legacyPrefs.contains(it) }
-        if (legacyKeysToRemove || hasLegacyDeadKeys) {
+        val needsCoolTechAccentMigration = legacyPrefs[Keys.COOL_TECH_ACCENT_MIGRATED] != true
+        if (legacyKeysToRemove || hasLegacyDeadKeys || needsCoolTechAccentMigration) {
             context.dataStore.edit { prefs ->
                 Keys.SECRET_KEYS.forEach { prefs.remove(it) }
                 Keys.LEGACY_PURGED_KEYS.forEach { prefs.remove(it) }
+                if (prefs[Keys.COOL_TECH_ACCENT_MIGRATED] != true) {
+                    if (prefs[Keys.FIXED_ACCENT_HEX]?.equals("#F8FAFC", ignoreCase = true) == true) {
+                        prefs[Keys.FIXED_ACCENT_HEX] = DEFAULT_STEAM_ACCENT_HEX
+                    }
+                    prefs[Keys.COOL_TECH_ACCENT_MIGRATED] = true
+                }
             }
         }
 
@@ -1145,9 +1158,7 @@ class SettingsRepository(
             prefs[Keys.KID_MUSIC_VOLUME] = snapshot.kidMusicVolume.coerceIn(0f, 1f)
             prefs[Keys.ANALOG_DEADZONE] = snapshot.analogDeadzone.coerceIn(0.20f, 0.85f)
             prefs[Keys.DYNAMIC_ACCENT_ENABLED] = snapshot.dynamicAccentEnabled
-            val restoredAccent = snapshot.fixedAccentHex
-                .takeIf { it.isNotBlank() && !it.equals("AUTO", ignoreCase = true) }
-                ?: DEFAULT_STEAM_ACCENT_HEX
+            val restoredAccent = normalizeStoredAccentHex(snapshot.fixedAccentHex)
             prefs[Keys.FIXED_ACCENT_HEX] = restoredAccent
             prefs[Keys.AUTO_IMPORT_LOCAL_MEDIA] = snapshot.autoImportLocalMedia
             prefs[Keys.AUTO_SCRAPE_AFTER_SCAN] = snapshot.autoScrapeAfterScan

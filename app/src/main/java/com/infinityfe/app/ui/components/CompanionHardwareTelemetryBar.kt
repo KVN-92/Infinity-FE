@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Air
@@ -57,10 +59,18 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Clean monochrome SteamOS slate/white palette for Display 1 Hardware Telemetry Bar.
- * All stats stay neutral white/slate during normal operation and turn Danger Red strictly when HOT.
+ * Color-coded Cool-Tech sensor palette for the Display 1 Hardware Telemetry Bar.
+ * Each sensor uses a distinct anodized tech hue, elevating to Amber when WARM (Temp)
+ * and Danger Red strictly when HOT.
  */
 object CompanionTelemetryPalette {
+    val TempCool = Color(0xFF22D3EE)
+    val TempWarm = Color(0xFFF59E0B)
+    val FanSky = Color(0xFF38BDF8)
+    val CpuCobalt = Color(0xFF60A5FA)
+    val GpuTeal = Color(0xFF2DD4BF)
+    val PowerAmber = Color(0xFFFBBF24)
+    val RamIndigo = Color(0xFF818CF8)
     val NormalValue = InfinityColors.TextPrimary
     val NormalBar = InfinityColors.SteamSteel
     val HotAlert = InfinityColors.Danger
@@ -81,13 +91,18 @@ data class TelemetryGaugeSlot(
 fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<TelemetryGaugeSlot> = buildList {
     telemetry.tempCelsius?.let { temp ->
         val level = classifyTempThermalLevel(temp)
+        val color = when (level) {
+            TelemetryThermalLevel.HOT -> CompanionTelemetryPalette.HotAlert
+            TelemetryThermalLevel.WARM -> CompanionTelemetryPalette.TempWarm
+            TelemetryThermalLevel.COOL -> CompanionTelemetryPalette.TempCool
+        }
         add(
             TelemetryGaugeSlot(
                 id = "temp",
                 label = "TEMP",
                 valueText = "${temp.roundToInt()}°C",
                 icon = Icons.Rounded.Thermostat,
-                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.NormalValue,
+                statColor = color,
                 level = level,
                 fillFraction = ((temp - 25f) / 60f).coerceIn(0.12f, 1f)
             )
@@ -101,7 +116,7 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
                 label = "FAN",
                 valueText = "$fan%",
                 icon = Icons.Rounded.Air,
-                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.NormalValue,
+                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.FanSky,
                 level = level,
                 fillFraction = (fan / 100f).coerceIn(0.08f, 1f)
             )
@@ -115,7 +130,7 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
                 label = "CPU",
                 valueText = String.format(Locale.US, "%.2fG", ghz),
                 icon = Icons.Rounded.Memory,
-                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.NormalValue,
+                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.CpuCobalt,
                 level = level,
                 fillFraction = (ghz / 3.4f).coerceIn(0.12f, 1f)
             )
@@ -129,7 +144,7 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
                 label = "GPU",
                 valueText = "${mhz}M",
                 icon = Icons.Rounded.Speed,
-                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.NormalValue,
+                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.GpuTeal,
                 level = level,
                 fillFraction = (mhz / 950f).coerceIn(0.12f, 1f)
             )
@@ -143,7 +158,7 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
                 label = "PWR",
                 valueText = String.format(Locale.US, "%.1fW", watts),
                 icon = Icons.Rounded.Bolt,
-                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.NormalValue,
+                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.PowerAmber,
                 level = level,
                 fillFraction = (watts / 18f).coerceIn(0.10f, 1f)
             )
@@ -159,7 +174,7 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
                 label = "RAM",
                 valueText = String.format(Locale.US, "%.1fG", usedGb),
                 icon = Icons.Rounded.DeveloperBoard,
-                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.NormalValue,
+                statColor = if (level == TelemetryThermalLevel.HOT) CompanionTelemetryPalette.HotAlert else CompanionTelemetryPalette.RamIndigo,
                 level = level,
                 fillFraction = ratio.coerceIn(0.10f, 1f)
             )
@@ -168,14 +183,14 @@ fun buildCompanionTelemetrySlots(telemetry: CompanionHardwareTelemetry): List<Te
 }
 
 /**
- * Clean monochrome SteamOS Hardware Telemetry Bar pinned at the top of Display 1 (3.92" Companion).
- * Renders crisp white values over matte slate chips and slim steel progress bars, turning red ONLY
- * on tiles currently exceeding their HOT thermal alert threshold.
+ * Color-coded Smoked-Glass Hardware Telemetry Bar pinned at the top of Display 1 (3.92" Companion).
+ * Renders colored sensor icons, crisp tabular JetBrains Mono readouts, and glowing micro-bars,
+ * pulsing Danger Red strictly on tiles exceeding their HOT thermal alert threshold.
  */
 @Composable
 fun CompanionHardwareTelemetryBar(
     telemetry: CompanionHardwareTelemetry,
-    @Suppress("UNUSED_PARAMETER") accent: Color,
+    accent: Color,
     modifier: Modifier = Modifier
 ) {
     if (!telemetry.hasAnyReadableMetric) return
@@ -214,19 +229,37 @@ fun CompanionHardwareTelemetryBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             slots.forEach { slot ->
-                val borderColor = if (slot.isHot) {
-                    InfinityColors.Danger.copy(alpha = hotBorderAlpha)
+                val sensorColor = slot.statColor
+                val pillShape = RoundedCornerShape(8.dp)
+                val borderStroke = if (slot.isHot) {
+                    BorderStroke(1.5.dp, InfinityColors.Danger.copy(alpha = hotBorderAlpha))
                 } else {
-                    InfinityColors.HairlineBorder
+                    BorderStroke(
+                        width = 0.9.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(
+                                InfinityColors.TopLitRimWhite,
+                                sensorColor.copy(alpha = 0.30f),
+                                InfinityColors.HairlineBorder
+                            )
+                        )
+                    )
                 }
-                val borderWidth = if (slot.isHot) 1.5.dp else 0.85.dp
-                val barColor = if (slot.isHot) InfinityColors.Danger else CompanionTelemetryPalette.NormalBar
                 Surface(
-                    shape = RoundedCornerShape(7.dp),
-                    color = InfinityColors.ObsidianContainer.copy(alpha = 0.92f),
-                    border = BorderStroke(borderWidth, borderColor),
+                    shape = pillShape,
+                    color = Color.Transparent,
+                    border = borderStroke,
                     modifier = Modifier
                         .weight(1f)
+                        .clip(pillShape)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    InfinityColors.SmokedGlassTop,
+                                    InfinityColors.SmokedGlassBottom
+                                )
+                            )
+                        )
                         .testTag("companion_telemetry_pill_${slot.id}")
                 ) {
                     Column(
@@ -234,12 +267,12 @@ fun CompanionHardwareTelemetryBar(
                             .fillMaxWidth()
                             .then(
                                 if (slot.isHot) {
-                                    Modifier.background(InfinityColors.Danger.copy(alpha = 0.12f))
+                                    Modifier.background(InfinityColors.Danger.copy(alpha = 0.14f))
                                 } else {
                                     Modifier
                                 }
                             )
-                            .padding(horizontal = 4.dp, vertical = 3.dp),
+                            .padding(horizontal = 4.5.dp, vertical = 3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(1.5.dp)
                     ) {
@@ -248,11 +281,12 @@ fun CompanionHardwareTelemetryBar(
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontSize = 11.5.sp,
                                 lineHeight = 13.sp,
-                                letterSpacing = (-0.2).sp
+                                letterSpacing = (-0.2).sp,
+                                fontFeatureSettings = "tnum"
                             ),
                             fontFamily = InfinityMonoFont,
                             fontWeight = FontWeight.ExtraBold,
-                            color = slot.statColor,
+                            color = if (slot.isHot) InfinityColors.Danger else InfinityColors.TextPrimary,
                             maxLines = 1,
                             softWrap = false,
                             overflow = TextOverflow.Clip
@@ -264,8 +298,8 @@ fun CompanionHardwareTelemetryBar(
                             Icon(
                                 imageVector = slot.icon,
                                 contentDescription = slot.label,
-                                tint = if (slot.isHot) InfinityColors.Danger else InfinityColors.TextSecondary,
-                                modifier = Modifier.size(9.5.dp)
+                                tint = sensorColor,
+                                modifier = Modifier.size(10.dp)
                             )
                             Text(
                                 text = slot.label,
@@ -275,25 +309,57 @@ fun CompanionHardwareTelemetryBar(
                                     letterSpacing = 0.4.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
-                                color = if (slot.isHot) InfinityColors.Danger else InfinityColors.TextSecondary,
+                                color = sensorColor.copy(alpha = 0.92f),
                                 maxLines = 1,
                                 softWrap = false
                             )
                         }
+                        // Glowing color-coded micro-bar
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(2.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(InfinityColors.TrackGraphite)
+                                .height(4.dp),
+                            contentAlignment = Alignment.CenterStart
                         ) {
+                            // Soft outer micro-bar glow
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth(slot.fillFraction)
-                                    .height(2.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(barColor)
+                                    .height(4.dp)
+                                    .clip(CircleShape)
+                                    .background(sensorColor.copy(alpha = 0.28f))
                             )
+                            // Smoked micro-track
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(InfinityColors.TrackGraphite)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(slot.fillFraction)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    sensorColor.copy(alpha = 0.72f),
+                                                    sensorColor
+                                                )
+                                            )
+                                        )
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.CenterEnd)
+                                            .size(2.5.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.92f))
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -307,7 +373,7 @@ fun CompanionHardwareTelemetryBar(
                     Brush.horizontalGradient(
                         colors = listOf(
                             Color.Transparent,
-                            InfinityColors.HairlineBorder,
+                            accent.copy(alpha = 0.36f),
                             Color.Transparent
                         )
                     )

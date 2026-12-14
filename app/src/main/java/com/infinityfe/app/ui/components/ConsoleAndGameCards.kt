@@ -5,11 +5,13 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -38,6 +40,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -61,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
 import coil.compose.AsyncImage
+import com.infinityfe.app.data.catalog.DefaultPlatforms
 import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
@@ -70,6 +74,38 @@ import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
+
+private val PlatformAccentLookupBySlug: Map<String, Color> by lazy {
+    buildMap {
+        for (platform in DefaultPlatforms.all) {
+            val parsed = InfinityColors.parseHexColorOrNull(platform.accentHex) ?: continue
+            val normalizedId = platform.id.lowercase().replace("_", "").replace("-", "").replace(" ", "")
+            put(normalizedId, parsed)
+            platform.folderNamesCsv.split(',').forEach { alias ->
+                val clean = alias.trim().lowercase().replace("_", "").replace("-", "").replace(" ", "")
+                if (clean.isNotEmpty() && !containsKey(clean)) {
+                    put(clean, parsed)
+                }
+            }
+        }
+    }
+}
+
+fun resolvePlatformSignatureColor(
+    platformIdOrSlug: String?,
+    explicitHex: String? = null,
+    fallback: Color = InfinityColors.ElectricCyan
+): Color {
+    InfinityColors.parseHexColorOrNull(explicitHex)?.let { return it }
+    val normalized = platformIdOrSlug?.trim()?.lowercase()
+        ?.replace("_", "")
+        ?.replace("-", "")
+        ?.replace(" ", "")
+    if (!normalized.isNullOrEmpty()) {
+        PlatformAccentLookupBySlug[normalized]?.let { return it }
+    }
+    return fallback
+}
 
 /**
  * Authentic physical retail box-art aspect ratio (`width / height`) per platform.
@@ -147,11 +183,170 @@ fun resolveBoxArtAspectRatio(
 }
 
 /**
- * Pure SteamOS frameless edge-to-edge game cover card:
+ * Cartridge-inspired typographic cover card tinted by the game's console signature color.
+ * Keeps unscraped shelves looking intentional and tactile with molded top grip grooves,
+ * a console-tinted header band + monospace platform badge, and a recessed satin label chamber.
+ */
+@Composable
+fun CartridgeFallbackCover(
+    title: String,
+    platformShortName: String,
+    consoleColor: Color,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val secondaryColor = remember(consoleColor) {
+        InfinityColors.complementarySecondaryForColor(consoleColor)
+    }
+    val innerRadius = if (compact) 6.dp else 8.dp
+    val innerShape = RoundedCornerShape(innerRadius)
+    val outerPad = if (compact) 5.dp else 7.dp
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF151A24),
+                        Color(0xFF0C0F16)
+                    )
+                )
+            )
+            .padding(horizontal = outerPad, vertical = outerPad),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        // Molded top cartridge grip ridges
+        Column(
+            modifier = Modifier
+                .fillMaxWidth(0.64f)
+                .padding(bottom = if (compact) 3.dp else 5.dp),
+            verticalArrangement = Arrangement.spacedBy(1.5.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            repeat(2) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.2.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(Color.White.copy(alpha = 0.09f))
+                )
+            }
+        }
+
+        // Recessed cartridge label sticker chamber
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clip(innerShape)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            lerp(Color(0xFF141923), consoleColor, 0.08f),
+                            Color(0xFF0A0D14)
+                        )
+                    )
+                )
+                .border(
+                    width = 0.85.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            consoleColor.copy(alpha = 0.42f),
+                            secondaryColor.copy(alpha = 0.18f)
+                        )
+                    ),
+                    shape = innerShape
+                )
+        ) {
+            // Console-colored top label header strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                consoleColor.copy(alpha = 0.86f),
+                                secondaryColor.copy(alpha = 0.72f)
+                            )
+                        )
+                    )
+                    .padding(
+                        horizontal = if (compact) 5.dp else 7.dp,
+                        vertical = if (compact) 2.5.dp else 3.5.dp
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = platformShortName.uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = if (compact) 8.5.sp else 9.5.sp,
+                        lineHeight = if (compact) 10.sp else 11.sp,
+                        letterSpacing = 0.6.sp
+                    ),
+                    fontFamily = InfinityMonoFont,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = Color(0xFF06080C),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Box(
+                    modifier = Modifier
+                        .size(if (compact) 4.dp else 5.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF06080C).copy(alpha = 0.45f))
+                )
+            }
+
+            // Recessed satin title field
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = if (compact) 5.dp else 8.dp, vertical = if (compact) 4.dp else 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = title,
+                    style = (if (compact) MaterialTheme.typography.bodySmall else MaterialTheme.typography.titleSmall).copy(
+                        fontFamily = InfinityDisplayFont,
+                        fontSize = if (compact) 10.5.sp else 12.5.sp,
+                        lineHeight = if (compact) 12.5.sp else 15.sp
+                    ),
+                    color = InfinityColors.TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    maxLines = if (compact) 3 else 4,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            // Subtle bottom accent registration bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                consoleColor.copy(alpha = 0.45f),
+                                secondaryColor.copy(alpha = 0.25f)
+                            )
+                        )
+                    )
+            )
+        }
+    }
+}
+
+/**
+ * Frameless edge-to-edge game cover card with Infinity-FE Cool-Tech focus treatment:
  * - Authentic physical console box aspect ratio
- * - Crisp neutral white focus ring (#F8FAFC) with subtle soft halo
- * - Zero status pill clutter on cover face (only a tiny favorite heart when favorited)
- * - Clean matte-slate typographic fallback when no cover art is scraped yet
+ * - Dual-tone gradient focus ring with soft outer halo
+ * - Subtle colored spotlight pool beneath the lifted cover when focused
+ * - Cartridge-style typographic fallback tinted by console color when cover art is unscraped
  * - Hidden unfocused grid title; 1-second delayed smooth marquee title on the focused game
  */
 @OptIn(ExperimentalFoundationApi::class)
@@ -164,9 +359,18 @@ fun GameCoverCard(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     centerInUniformCell: Boolean = false,
-    fillCellBounds: Boolean = false
+    fillCellBounds: Boolean = false,
+    platformAccentHex: String? = null
 ) {
-    val focusRingColor = Color(0xFFF8FAFC)
+    val primaryAccent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
+    val cartridgeColor = remember(game.platformId, platformAccentHex, primaryAccent) {
+        resolvePlatformSignatureColor(
+            platformIdOrSlug = game.platformId,
+            explicitHex = platformAccentHex,
+            fallback = primaryAccent
+        )
+    }
     val focusProgressState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -180,7 +384,7 @@ fun GameCoverCard(
     val boxAspect = remember(game.platformId, imageNaturalAspect) {
         resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
     }
-    val cardShape = RoundedCornerShape(10.dp)
+    val cardShape = RoundedCornerShape(12.dp)
 
     Column(
         modifier = if (fillCellBounds) modifier.fillMaxSize() else modifier,
@@ -230,11 +434,38 @@ fun GameCoverCard(
                     .drawBehind {
                         val p = focusProgressState.value.coerceIn(0f, 1f)
                         if (p > 0.01f) {
+                            // Subtle colored spotlight pool beneath the lifted cover
+                            val poolWidth = size.width * 0.96f
+                            val poolHeight = 16.dp.toPx()
+                            val poolCenter = Offset(size.width * 0.5f, size.height + 2.dp.toPx())
+                            drawOval(
+                                brush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to primaryAccent.copy(alpha = 0.34f * p),
+                                        0.52f to secondaryAccent.copy(alpha = 0.14f * p),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    center = poolCenter,
+                                    radius = (poolWidth * 0.52f).coerceAtLeast(12f)
+                                ),
+                                topLeft = Offset(
+                                    x = (size.width - poolWidth) * 0.5f,
+                                    y = size.height - poolHeight * 0.36f
+                                ),
+                                size = Size(poolWidth, poolHeight)
+                            )
+
+                            // Soft dual-tone outer halo
                             val outline = cardShape.createOutline(size, layoutDirection, this)
                             drawOutline(
                                 outline = outline,
-                                color = focusRingColor.copy(alpha = 0.22f * p),
-                                style = Stroke(width = 4.2.dp.toPx())
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        primaryAccent.copy(alpha = 0.30f * p),
+                                        secondaryAccent.copy(alpha = 0.22f * p)
+                                    )
+                                ),
+                                style = Stroke(width = 4.6.dp.toPx())
                             )
                         }
                     }
@@ -246,13 +477,13 @@ fun GameCoverCard(
                         val outline = cardShape.createOutline(size, layoutDirection, this)
                         drawOutline(
                             outline = outline,
-                            brush = Brush.verticalGradient(
+                            brush = Brush.linearGradient(
                                 colors = listOf(
-                                    lerp(InfinityColors.HairlineTopRim, focusRingColor, p),
-                                    lerp(InfinityColors.HairlineBottomRim, focusRingColor.copy(alpha = 0.90f), p)
+                                    lerp(InfinityColors.HairlineTopRim, primaryAccent, p),
+                                    lerp(InfinityColors.HairlineBottomRim, secondaryAccent.copy(alpha = 0.94f), p)
                                 )
                             ),
-                            style = Stroke(width = lerpFloat(0.8.dp.toPx(), 2.0.dp.toPx(), p))
+                            style = Stroke(width = lerpFloat(0.85.dp.toPx(), 2.1.dp.toPx(), p))
                         )
                     }
                     .combinedClickable(
@@ -274,45 +505,12 @@ fun GameCoverCard(
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
-                    // Clean typographic matte-slate cover placeholder with game title and console
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color(0xFF161B25),
-                                        Color(0xFF0E1118)
-                                    )
-                                )
-                            )
-                            .padding(10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = platformShortName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                color = InfinityColors.TextMuted,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = game.title,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = InfinityColors.TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                textAlign = TextAlign.Center,
-                                maxLines = 3,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                    CartridgeFallbackCover(
+                        title = game.title,
+                        platformShortName = platformShortName,
+                        consoleColor = cartridgeColor,
+                        compact = fillCellBounds
+                    )
                 }
 
                 // Covers stay completely clean except a tiny top-right favorite heart
@@ -322,7 +520,7 @@ fun GameCoverCard(
                             .align(Alignment.TopEnd)
                             .padding(5.dp)
                             .clip(CircleShape)
-                            .background(Color(0xFF080A0E).copy(alpha = 0.76f))
+                            .background(Color(0xFF080A0E).copy(alpha = 0.78f))
                             .padding(3.dp)
                     ) {
                         Icon(
@@ -375,11 +573,10 @@ fun GameCoverCard(
 }
 
 /**
- * SteamOS Console & Smart Folder card:
- * - ROM Console tiles: deeply dimmed photorealistic dark-studio hardware backdrop + clean minimal
- *   neutral console text logo + game count (zero vector clip-art silhouettes, zero year clutter).
- * - Smart Folders & Android Games: matte-slate card (#11151C–#171D27) with a clean centered
- *   monochrome Material icon + title + count.
+ * Smoked-Satin Console & Smart Folder card:
+ * - Stays calm, neutral dark smoked glass when unfocused so dark-studio hardware renders breathe.
+ * - Lights up ONLY when focused with the platform's signature brand accent (dual-tone gradient
+ *   ring, soft outer halo, brand-tinted folder icon & monospace game count).
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -393,7 +590,17 @@ fun ConsoleCard(
     cornerSecondaryColor: Color = LocalSecondaryAccentColor.current,
     modifier: Modifier = Modifier
 ) {
-    val focusRingColor = Color(0xFFF8FAFC)
+    val fallbackAccent = accentOverride ?: LocalAccentColor.current
+    val brandPrimary = remember(console.accentHex, fallbackAccent) {
+        InfinityColors.parseHexColorOrNull(console.accentHex) ?: fallbackAccent
+    }
+    val brandSecondary = remember(console.accentHex, brandPrimary, cornerSecondaryColor) {
+        if (InfinityColors.parseHexColorOrNull(console.accentHex) != null) {
+            InfinityColors.complementarySecondaryForColor(brandPrimary)
+        } else {
+            cornerSecondaryColor
+        }
+    }
     val glowAlphaState = animateFloatAsState(
         targetValue = if (isSelected) 1f else 0f,
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -417,40 +624,45 @@ fun ConsoleCard(
                 if (p > 0.01f) {
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
                     drawRoundRect(
-                        color = focusRingColor.copy(alpha = 0.22f * p),
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                brandPrimary.copy(alpha = 0.30f * p),
+                                brandSecondary.copy(alpha = 0.22f * p)
+                            )
+                        ),
                         cornerRadius = cr,
-                        style = Stroke(width = 5.dp.toPx())
+                        style = Stroke(width = 5.2.dp.toPx())
                     )
                 }
             }
     ) {
+        val p = glowAlphaState.value.coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(cardShape)
                 .background(
                     Brush.verticalGradient(
-                        colors = if (isSelected) {
-                            listOf(Color(0xFF171D27), Color(0xFF10141C))
-                        } else {
-                            listOf(Color(0xFF12161E), Color(0xFF0B0E14))
-                        }
+                        colors = listOf(
+                            lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.14f), p),
+                            lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.08f), p)
+                        )
                     )
                 )
                 .drawWithContent {
                     drawContent()
-                    val p = glowAlphaState.value.coerceIn(0f, 1f)
+                    val animP = glowAlphaState.value.coerceIn(0f, 1f)
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
-                    val borderBrush = Brush.verticalGradient(
+                    val borderBrush = Brush.linearGradient(
                         colors = listOf(
-                            lerp(InfinityColors.HairlineTopRim, focusRingColor, p),
-                            lerp(InfinityColors.HairlineBottomRim, focusRingColor.copy(alpha = 0.90f), p)
+                            lerp(InfinityColors.HairlineTopRim, brandPrimary, animP),
+                            lerp(InfinityColors.HairlineBottomRim, brandSecondary.copy(alpha = 0.94f), animP)
                         )
                     )
                     drawRoundRect(
                         brush = borderBrush,
                         cornerRadius = cr,
-                        style = Stroke(width = lerpFloat(0.85.dp.toPx(), 2.0.dp.toPx(), p))
+                        style = Stroke(width = lerpFloat(0.85.dp.toPx(), 2.1.dp.toPx(), animP))
                     )
                 }
                 .combinedClickable(
@@ -466,8 +678,8 @@ fun ConsoleCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val p = glowAlphaState.value.coerceIn(0f, 1f)
-                            alpha = lerpFloat(0.32f, 0.48f, p)
+                            val animP = glowAlphaState.value.coerceIn(0f, 1f)
+                            alpha = lerpFloat(0.32f, 0.50f, animP)
                         }
                 )
                 Box(
@@ -476,9 +688,9 @@ fun ConsoleCard(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to Color(0xFF080A0E).copy(alpha = 0.34f),
+                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.10f * p).copy(alpha = 0.34f),
                                     0.52f to Color(0xFF080A0E).copy(alpha = 0.56f),
-                                    1.0f to Color(0xFF080A0E).copy(alpha = 0.90f)
+                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.12f * p).copy(alpha = 0.88f)
                                 )
                             )
                         )
@@ -487,6 +699,11 @@ fun ConsoleCard(
 
             val padH = if (compact) 8.dp else 12.dp
             val padV = if (compact) 8.dp else 12.dp
+            val countColor = lerp(
+                InfinityColors.TextSecondary.copy(alpha = 0.88f),
+                lerp(Color.White, brandPrimary, 0.72f),
+                p
+            )
 
             if (isSmartOrAndroid) {
                 val folderIcon = remember(console.id, console.kind) {
@@ -498,6 +715,7 @@ fun ConsoleCard(
                         else -> ConsoleStudioArtCatalog.monochromeIconForFolder(console.id)
                     }
                 }
+                val iconTint = lerp(Color.White.copy(alpha = 0.68f), brandPrimary, p)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -514,7 +732,7 @@ fun ConsoleCard(
                         Icon(
                             imageVector = folderIcon,
                             contentDescription = console.displayName,
-                            tint = Color.White.copy(alpha = if (isSelected) 0.94f else 0.68f),
+                            tint = iconTint,
                             modifier = Modifier.size(if (compact) 30.dp else 42.dp)
                         )
                     }
@@ -527,18 +745,19 @@ fun ConsoleCard(
                         AuthenticConsoleWordmark(
                             console = console,
                             compact = compact,
-                            accentHint = focusRingColor,
+                            accentHint = brandPrimary,
                             modifier = Modifier.fillMaxWidth()
                         )
                         Text(
                             text = formatShowcaseGameCount(console),
                             style = MaterialTheme.typography.bodySmall.copy(
-                                fontSize = if (compact) 9.5.sp else 11.sp,
-                                lineHeight = if (compact) 11.5.sp else 13.sp,
+                                fontFamily = InfinityMonoFont,
+                                fontSize = if (compact) 9.5.sp else 10.5.sp,
+                                lineHeight = if (compact) 11.5.sp else 12.5.sp,
                                 fontFeatureSettings = "tnum"
                             ),
-                            fontWeight = FontWeight.Medium,
-                            color = InfinityColors.TextSecondary.copy(alpha = 0.88f),
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            color = countColor,
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             softWrap = false,
@@ -548,7 +767,7 @@ fun ConsoleCard(
                     }
                 }
             } else {
-                // Clean minimal console text logo + game count anchored cleanly over dark studio render
+                // Clean minimal console text logo + monospace game count over dark studio render
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -559,19 +778,20 @@ fun ConsoleCard(
                     AuthenticConsoleWordmark(
                         console = console,
                         compact = compact,
-                        accentHint = focusRingColor,
+                        accentHint = brandPrimary,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
                     Text(
                         text = formatShowcaseGameCount(console),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = if (compact) 9.5.sp else 11.sp,
-                            lineHeight = if (compact) 11.5.sp else 13.sp,
+                            fontFamily = InfinityMonoFont,
+                            fontSize = if (compact) 9.5.sp else 10.5.sp,
+                            lineHeight = if (compact) 11.5.sp else 12.5.sp,
                             fontFeatureSettings = "tnum"
                         ),
-                        fontWeight = FontWeight.Medium,
-                        color = InfinityColors.TextSecondary.copy(alpha = 0.90f),
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                        color = countColor,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         softWrap = false,
@@ -915,7 +1135,9 @@ fun ConsoleCardCaption(
     accentOverride: Color? = null,
     modifier: Modifier = Modifier
 ) {
-    val unifiedAccent = accentOverride ?: Color(0xFFF8FAFC)
+    val unifiedAccent = InfinityColors.parseHexColorOrNull(console.accentHex)
+        ?: accentOverride
+        ?: LocalAccentColor.current
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,

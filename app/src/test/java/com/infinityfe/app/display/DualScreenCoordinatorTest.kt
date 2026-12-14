@@ -718,9 +718,8 @@ class DualScreenCoordinatorTest {
             sortTitle = "castlevania",
             fileName = "castlevania.nds"
         )
-        // Fixed 5-slot GameDetailDialog: 0=Launch, 1=Choose Emu, 2=Verify ROM, 3=Notes, 4=Scrape
+        // Fixed 4-slot GameDetailDialog (no launch button): 0=Choose Emu, 1=Collections, 2=Notes, 3=Scrape
         coordinator.openDetailModal(77L)
-        coordinator.moveDetailModalFocus(1, 5)
         val emuPrompts = contextButtonPromptsFor(
             uiState = InfinityUiState(
                 coordinator = coordinator.state.value,
@@ -731,7 +730,7 @@ class DualScreenCoordinatorTest {
         )
         assertEquals("Pick Player", emuPrompts.first { it.highlighted }.label)
 
-        coordinator.moveDetailModalFocus(1, 5)
+        coordinator.moveDetailModalFocus(1, 4)
         val detailPrompts = contextButtonPromptsFor(
             uiState = InfinityUiState(
                 coordinator = coordinator.state.value,
@@ -1084,7 +1083,7 @@ class DualScreenCoordinatorTest {
         val textFieldPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertEquals("Type", textFieldPrompts.first { it.highlighted }.label)
 
-        // 5. Game Detail Modal Notes & Scrape Title slots (fixed indices 3 and 4)
+        // 5. Game Detail Modal Notes & Scrape Title slots (fixed indices 2 and 3)
         val sampleGame = GameEntity(
             id = 5L,
             platformId = "snes",
@@ -1095,7 +1094,7 @@ class DualScreenCoordinatorTest {
             fileName = "Super Metroid.sfc"
         )
         coordinator.openDetailModal(5L)
-        repeat(3) { coordinator.moveDetailModalFocus(1, 5) }
+        repeat(2) { coordinator.moveDetailModalFocus(1, 4) }
         val notesModalPrompts = contextButtonPromptsFor(
             InfinityUiState(coordinator = coordinator.state.value, detailGame = sampleGame),
             inDetailModal = true

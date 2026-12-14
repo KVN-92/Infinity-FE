@@ -33,7 +33,6 @@ import androidx.compose.material.icons.rounded.CollectionsBookmark
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -68,6 +67,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.infinityfe.app.data.db.CollectionWithCount
 import com.infinityfe.app.data.db.CustomEmulatorEntity
@@ -82,9 +82,12 @@ import com.infinityfe.app.emulator.SystemEmulatorScanResult
 import com.infinityfe.app.emulator.buildGroupedEmulatorOptions
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityDisplayFont
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
 import com.infinityfe.app.ui.theme.LocalButtonGlyphStyle
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -100,7 +103,7 @@ fun GameDetailDialog(
     prompts: List<ButtonPrompt> = emptyList(),
     onTouchInput: () -> Unit = {},
     onDismiss: () -> Unit,
-    onLaunch: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onLaunch: () -> Unit = {},
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit,
     onUpdateNotes: (String) -> Unit,
@@ -123,7 +126,12 @@ fun GameDetailDialog(
     isDestructiveLocked: Boolean = false,
     powerContent: (@Composable () -> Unit)? = null
 ) {
-    val accent = LocalAccentColor.current
+    val accent = remember(game.platformId, platform?.accentHex, LocalAccentColor.current) {
+        resolvePlatformSignatureColor(game.platformId, platform?.accentHex)
+    }
+    val secondaryAccent = remember(accent, LocalSecondaryAccentColor.current) {
+        InfinityColors.complementarySecondaryForColor(accent)
+    }
     val isControllerMode = inputMode == InputMode.CONTROLLER
     var notesDraft by remember(game.id, game.notes) { mutableStateOf(game.notes) }
     var scrapeQuery by remember(game.id) { mutableStateOf(game.title) }
@@ -158,6 +166,15 @@ fun GameDetailDialog(
     }
 
     val wideHeroSource = heroScreenshotPath ?: game.screenshotPath ?: game.heroArtPath
+    val panelRimBrush = remember(accent) {
+        Brush.verticalGradient(
+            listOf(
+                InfinityColors.TopLitRimWhite,
+                accent.copy(alpha = 0.22f),
+                InfinityColors.HairlineBorder
+            )
+        )
+    }
 
     ConsoleModalBackdrop(
         onDismiss = onDismiss,
@@ -178,11 +195,12 @@ fun GameDetailDialog(
                     }
                 }
         ) {
-            // Soft deeply dimmed blur of focused game cover art / hero screenshot
+            // Blurred cover art blended with dual radial color pools
             LivingFullBleedArtworkBackdrop(
                 artworkPath = wideHeroSource ?: game.coverArtPath,
                 accent = accent,
-                darkenAlpha = 0.84f,
+                secondaryAccent = secondaryAccent,
+                darkenAlpha = 0.80f,
                 modifier = Modifier.fillMaxSize()
             )
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -197,10 +215,11 @@ fun GameDetailDialog(
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            // Wide SteamOS hero banner: wide screenshot hero if available + crisp cover on left
+                            // Widescreen hero banner with authentic cover poster / cartridge fallback
                             WideDetailHeroStage(
                                 game = game,
                                 platform = platform,
+                                accent = accent,
                                 wideScreenshotPath = wideHeroSource,
                                 setupWarning = combinedSetupWarning,
                                 onDismiss = onDismiss
@@ -212,14 +231,23 @@ fun GameDetailDialog(
                                     .fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(14.dp)
                             ) {
-                                // Left Column: Primary Play / Favorite / Hide actions & stats
+                                // Left Column: Floating Smoked-Glass Bento Spec Cards + Favorite/Hide pills
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = InfinityColors.GlassSurfaceTop.copy(alpha = 0.88f),
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, panelRimBrush),
                                     modifier = Modifier
                                         .weight(0.36f)
                                         .fillMaxHeight()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    InfinityColors.SmokedGlassTop.copy(alpha = 0.90f),
+                                                    InfinityColors.SmokedGlassBottom.copy(alpha = 0.94f)
+                                                )
+                                            )
+                                        )
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -232,9 +260,7 @@ fun GameDetailDialog(
                                             game = game,
                                             accent = accent,
                                             isControllerMode = isControllerMode,
-                                            focusIndex = focusIndex,
                                             isDestructiveLocked = isDestructiveLocked,
-                                            onLaunch = onLaunch,
                                             onToggleFavorite = onToggleFavorite,
                                             onToggleHidden = onToggleHidden
                                         )
@@ -243,22 +269,67 @@ fun GameDetailDialog(
                                             modifier = Modifier.fillMaxWidth(),
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
-                                            StatBadge("Launches", "${game.launchCount}", Modifier.weight(1f))
+                                            StatBadge(
+                                                label = "PLAYTIME",
+                                                value = formatPlaytime(game.playtimeSeconds),
+                                                accent = accent,
+                                                monospace = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            StatBadge(
+                                                label = "LAUNCHES",
+                                                value = "${game.launchCount}",
+                                                accent = secondaryAccent,
+                                                monospace = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
                                         }
-                                        StatBadge("Genre", game.genre ?: "—", Modifier.fillMaxWidth())
-                                        StatBadge("File", game.fileName, Modifier.fillMaxWidth())
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            StatBadge(
+                                                label = "GENRE",
+                                                value = game.genre?.takeIf { it.isNotBlank() } ?: "—",
+                                                accent = accent,
+                                                monospace = false,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            StatBadge(
+                                                label = "RELEASE",
+                                                value = game.releaseDate?.takeIf { it.isNotBlank() } ?: "—",
+                                                accent = secondaryAccent,
+                                                monospace = true,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                        }
+                                        StatBadge(
+                                            label = "ROM FILE",
+                                            value = game.fileName,
+                                            accent = accent,
+                                            monospace = true,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
                                     }
                                 }
 
-                                // Right Column: Clean SteamOS Overview, Emulator, Collections, Notes & Metadata
+                                // Right Column: Smoked-Glass Overview, Emulator, Collections, Notes & Metadata
                                 Surface(
                                     shape = RoundedCornerShape(14.dp),
-                                    color = InfinityColors.GlassSurfaceBottom.copy(alpha = 0.90f),
-                                    border = BorderStroke(1.dp, InfinityColors.HairlineBorder),
+                                    color = Color.Transparent,
+                                    border = BorderStroke(1.dp, panelRimBrush),
                                     modifier = Modifier
                                         .weight(0.64f)
                                         .fillMaxHeight()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    InfinityColors.SmokedGlassTop.copy(alpha = 0.90f),
+                                                    InfinityColors.SmokedGlassBottom.copy(alpha = 0.95f)
+                                                )
+                                            )
+                                        )
                                 ) {
                                     Column(
                                         modifier = Modifier
@@ -269,8 +340,10 @@ fun GameDetailDialog(
                                     ) {
                                         Text(
                                             text = "Game Overview & Setup",
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.SemiBold,
+                                            style = MaterialTheme.typography.titleSmall.copy(
+                                                fontFamily = InfinityDisplayFont
+                                            ),
+                                            fontWeight = FontWeight.Bold,
                                             color = InfinityColors.TextPrimary
                                         )
 
@@ -282,6 +355,7 @@ fun GameDetailDialog(
                                             isControllerMode = isControllerMode,
                                             focusIndex = focusIndex,
                                             accent = accent,
+                                            secondaryAccent = secondaryAccent,
                                             notesDraft = notesDraft,
                                             onNotesDraftChange = { notesDraft = it },
                                             scrapeQuery = scrapeQuery,
@@ -316,6 +390,7 @@ fun GameDetailDialog(
                             WideDetailHeroStage(
                                 game = game,
                                 platform = platform,
+                                accent = accent,
                                 wideScreenshotPath = wideHeroSource,
                                 setupWarning = combinedSetupWarning,
                                 compact = true,
@@ -330,9 +405,7 @@ fun GameDetailDialog(
                                     game = game,
                                     accent = accent,
                                     isControllerMode = isControllerMode,
-                                    focusIndex = focusIndex,
                                     isDestructiveLocked = isDestructiveLocked,
-                                    onLaunch = onLaunch,
                                     onToggleFavorite = onToggleFavorite,
                                     onToggleHidden = onToggleHidden
                                 )
@@ -341,9 +414,27 @@ fun GameDetailDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    StatBadge("Playtime", formatPlaytime(game.playtimeSeconds), Modifier.weight(1f))
-                                    StatBadge("Launches", "${game.launchCount}", Modifier.weight(1f))
-                                    StatBadge("Genre", game.genre ?: "—", Modifier.weight(1f))
+                                    StatBadge(
+                                        label = "PLAYTIME",
+                                        value = formatPlaytime(game.playtimeSeconds),
+                                        accent = accent,
+                                        monospace = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatBadge(
+                                        label = "LAUNCHES",
+                                        value = "${game.launchCount}",
+                                        accent = secondaryAccent,
+                                        monospace = true,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    StatBadge(
+                                        label = "GENRE",
+                                        value = game.genre?.takeIf { it.isNotBlank() } ?: "—",
+                                        accent = accent,
+                                        monospace = false,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
 
                                 DetailConfigBody(
@@ -354,6 +445,7 @@ fun GameDetailDialog(
                                     isControllerMode = isControllerMode,
                                     focusIndex = focusIndex,
                                     accent = accent,
+                                    secondaryAccent = secondaryAccent,
                                     notesDraft = notesDraft,
                                     onNotesDraftChange = { notesDraft = it },
                                     scrapeQuery = scrapeQuery,
@@ -412,24 +504,37 @@ fun GameDetailDialog(
 private fun WideDetailHeroStage(
     game: GameEntity,
     platform: PlatformEntity?,
+    accent: Color,
     wideScreenshotPath: String?,
     setupWarning: String?,
     compact: Boolean = false,
     onDismiss: () -> Unit
 ) {
-    val stageHeight = if (compact) 140.dp else 188.dp
+    val stageHeight = if (compact) 144.dp else 192.dp
     val shape = if (compact) RoundedCornerShape(0.dp) else RoundedCornerShape(14.dp)
 
     Surface(
         shape = shape,
         color = InfinityColors.ObsidianElevated,
-        border = if (compact) null else BorderStroke(1.dp, InfinityColors.HairlineBorder),
+        border = if (compact) {
+            null
+        } else {
+            BorderStroke(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    listOf(
+                        InfinityColors.TopLitRimWhite,
+                        accent.copy(alpha = 0.34f),
+                        InfinityColors.HairlineBorder
+                    )
+                )
+            )
+        },
         modifier = Modifier
             .fillMaxWidth()
             .height(stageHeight)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            // Wide gameplay screenshot hero if available; fallback to deeply dimmed cover backdrop
             val wideModel = artworkModel(wideScreenshotPath ?: game.coverArtPath)
             if (wideModel != null) {
                 AsyncImage(
@@ -439,7 +544,7 @@ private fun WideDetailHeroStage(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            val scrimTopAlpha = if (wideScreenshotPath != null) 0.34f else 0.72f
+            val scrimTopAlpha = if (wideScreenshotPath != null) 0.30f else 0.68f
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -479,7 +584,6 @@ private fun WideDetailHeroStage(
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // Crisp cover poster on the left preserving authentic retail box ratio
                 val coverModel = artworkModel(game.coverArtPath)
                 val coverAspect = remember(game.platformId) {
                     resolveBoxArtAspectRatio(game.platformId).coerceIn(0.62f, 1.35f)
@@ -488,7 +592,7 @@ private fun WideDetailHeroStage(
                 Surface(
                     shape = RoundedCornerShape(10.dp),
                     color = InfinityColors.SurfaceElevated,
-                    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.24f))
+                    border = BorderStroke(1.2.dp, accent.copy(alpha = 0.45f))
                 ) {
                     if (coverModel != null) {
                         AsyncImage(
@@ -500,41 +604,51 @@ private fun WideDetailHeroStage(
                                 .aspectRatio(coverAspect)
                         )
                     } else {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        CartridgeFallbackCover(
+                            title = game.title,
+                            platformShortName = platform?.shortName ?: game.platformId.uppercase(),
+                            consoleColor = resolvePlatformSignatureColor(
+                                platformIdOrSlug = game.platformId,
+                                explicitHex = platform?.accentHex,
+                                fallback = accent
+                            ),
+                            compact = compact,
                             modifier = Modifier
                                 .height(coverHeight)
                                 .aspectRatio(coverAspect)
-                                .background(InfinityColors.SurfaceCard)
-                                .padding(8.dp)
-                        ) {
-                            Text(
-                                text = platform?.shortName ?: game.platformId.uppercase(),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1
-                            )
-                        }
+                        )
                     }
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = platform?.displayName ?: game.platformId.uppercase(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = InfinityColors.TextSecondary,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InfinityPillBadge(
+                            text = platform?.displayName ?: game.platformId.uppercase(),
+                            accent = accent,
+                            filled = false,
+                            compact = true
+                        )
+                        game.region?.takeIf { it.isNotBlank() }?.let { reg ->
+                            InfinityPillBadge(
+                                text = reg,
+                                accent = InfinityColors.TextSecondary,
+                                filled = false,
+                                compact = true,
+                                monospace = true
+                            )
+                        }
+                    }
                     Text(
                         text = game.title,
-                        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
+                        style = (if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
+                            .copy(fontFamily = InfinityDisplayFont),
+                        fontWeight = FontWeight.ExtraBold,
                         color = InfinityColors.TextPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -542,8 +656,7 @@ private fun WideDetailHeroStage(
                     )
                     val metaLine = listOfNotNull(
                         game.releaseDate?.takeIf { it.isNotBlank() },
-                        game.developer?.takeIf { it.isNotBlank() },
-                        game.region?.takeIf { it.isNotBlank() }
+                        game.developer?.takeIf { it.isNotBlank() }
                     ).joinToString(" · ")
                     if (metaLine.isNotBlank()) {
                         Text(
@@ -581,127 +694,42 @@ private fun WideDetailHeroStage(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DetailActionSection(
     game: GameEntity,
     accent: Color,
     isControllerMode: Boolean,
-    focusIndex: Int,
     isDestructiveLocked: Boolean,
-    onLaunch: () -> Unit,
     onToggleFavorite: () -> Unit,
     onToggleHidden: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (isControllerMode) {
-            val launchFocused = focusIndex == 0
-            val launchBringIntoView = remember(game.id) { BringIntoViewRequester() }
-            LaunchedEffect(isControllerMode, focusIndex) {
-                if (launchFocused) {
-                    launchBringIntoView.bringIntoView()
-                }
-            }
-            Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = if (launchFocused) Color.White.copy(alpha = 0.14f) else InfinityColors.SurfaceElevated,
-                border = BorderStroke(
-                    if (launchFocused) 2.dp else 1.dp,
-                    if (launchFocused) InfinityColors.FocusGlowCore else InfinityColors.BorderSubtle
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .bringIntoViewRequester(launchBringIntoView)
-                    .focusProperties { canFocus = false }
-                    .semantics {
-                        role = Role.Button
-                        selected = launchFocused
-                    }
-                    .testTag("detail_controller_launch_tile")
-                    .clip(RoundedCornerShape(10.dp))
-                    .clickable(onClick = onLaunch)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = "Play Game",
-                            tint = InfinityColors.TextPrimary
-                        )
-                        Text(
-                            text = "Play Game",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (game.isFavorite) {
-                            Icon(
-                                imageVector = Icons.Rounded.Favorite,
-                                contentDescription = "Favorite",
-                                tint = InfinityColors.Danger,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                        if (game.isHidden) {
-                            Icon(
-                                imageVector = Icons.Rounded.VisibilityOff,
-                                contentDescription = "Hidden",
-                                tint = InfinityColors.TextMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("detail_touch_actions"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            if (!isControllerMode) {
-                ConsoleOsActionButton(
-                    label = "Play",
-                    leadingIcon = Icons.Rounded.PlayArrow,
-                    accent = accent,
-                    primary = true,
-                    onClick = onLaunch,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("detail_touch_actions"),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        ConsoleOsActionButton(
+            label = if (game.isFavorite) "Favorited" else "Favorite",
+            leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+            accent = if (game.isFavorite) InfinityColors.Danger else accent,
+            primary = game.isFavorite,
+            compact = isControllerMode,
+            onClick = onToggleFavorite,
+            modifier = Modifier.weight(1f)
+        )
+        if (!isDestructiveLocked) {
             ConsoleOsActionButton(
-                label = if (game.isFavorite) "Favorited" else "Favorite",
-                leadingIcon = if (game.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                accent = if (game.isFavorite) InfinityColors.Danger else accent,
+                label = if (game.isHidden) "Unhide" else "Hide Game",
+                leadingIcon = if (game.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
+                accent = accent,
                 primary = false,
                 compact = isControllerMode,
-                onClick = onToggleFavorite,
-                modifier = if (isControllerMode) Modifier.weight(1f) else Modifier
+                onClick = onToggleHidden,
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("detail_hide_game_button")
             )
-            if (!isDestructiveLocked) {
-                ConsoleOsActionButton(
-                    label = if (game.isHidden) "Unhide" else "Hide Game",
-                    leadingIcon = if (game.isHidden) Icons.Rounded.Visibility else Icons.Rounded.VisibilityOff,
-                    accent = accent,
-                    primary = false,
-                    compact = isControllerMode,
-                    onClick = onToggleHidden,
-                    modifier = Modifier
-                        .then(if (isControllerMode) Modifier.weight(1f) else Modifier)
-                        .testTag("detail_hide_game_button")
-                )
-            }
         }
     }
 }
@@ -716,6 +744,7 @@ private fun DetailConfigBody(
     isControllerMode: Boolean,
     focusIndex: Int,
     accent: Color,
+    secondaryAccent: Color,
     notesDraft: String,
     onNotesDraftChange: (String) -> Unit,
     scrapeQuery: String,
@@ -741,6 +770,9 @@ private fun DetailConfigBody(
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
     val glyphs = buttonGlyphsFor(glyphGeneration)
+    val dualToneFocusBrush = remember(accent, secondaryAccent) {
+        Brush.horizontalGradient(listOf(accent, secondaryAccent))
+    }
 
     if (!game.synopsis.isNullOrBlank()) {
         Text(
@@ -750,8 +782,8 @@ private fun DetailConfigBody(
         )
     }
 
-    // Slot 1: Emulator Override
-    val emuFocused = isControllerMode && focusIndex == 1
+    // Slot 0: Emulator Override
+    val emuFocused = isControllerMode && focusIndex == 0
     val emuBringIntoView = remember(game.id) { BringIntoViewRequester() }
     LaunchedEffect(isControllerMode, focusIndex) {
         if (emuFocused) {
@@ -785,12 +817,13 @@ private fun DetailConfigBody(
             color = InfinityColors.TextPrimary
         )
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = if (emuFocused) Color.White.copy(alpha = 0.12f) else InfinityColors.SurfaceElevated,
-            border = BorderStroke(
-                width = if (emuFocused) 2.dp else 1.dp,
-                color = if (emuFocused) InfinityColors.FocusGlowCore else InfinityColors.BorderSubtle
-            ),
+            shape = RoundedCornerShape(12.dp),
+            color = if (emuFocused) accent.copy(alpha = 0.16f) else InfinityColors.SmokedGlassTop,
+            border = if (emuFocused) {
+                BorderStroke(2.dp, dualToneFocusBrush)
+            } else {
+                BorderStroke(1.dp, InfinityColors.TopLitGlassEdge)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .bringIntoViewRequester(emuBringIntoView)
@@ -800,7 +833,7 @@ private fun DetailConfigBody(
                     selected = emuFocused
                 }
                 .testTag("detail_emulator_override_row")
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onOpenEmulatorPicker)
         ) {
             Row(
@@ -811,7 +844,7 @@ private fun DetailConfigBody(
                 Icon(
                     imageVector = Icons.Rounded.SportsEsports,
                     contentDescription = "Choose Emulator",
-                    tint = InfinityColors.TextSecondary,
+                    tint = if (emuFocused) accent else accent.copy(alpha = 0.85f),
                     modifier = Modifier.size(20.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -834,15 +867,15 @@ private fun DetailConfigBody(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = InfinityColors.TextMuted,
+                    tint = if (emuFocused) accent else InfinityColors.TextMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
         }
     }
 
-    // Slot 2: Quick Multi-Check "Add to Collections" Sheet + Inline Collection Chips
-    val collectionsSlotIndex = 2
+    // Slot 1: Quick Multi-Check "Add to Collections" Sheet + Inline Collection Chips
+    val collectionsSlotIndex = 1
     val collectionsFocused = isControllerMode && focusIndex == collectionsSlotIndex
     val collectionsBringIntoView = remember(game.id) { BringIntoViewRequester() }
     LaunchedEffect(isControllerMode, focusIndex) {
@@ -872,19 +905,20 @@ private fun DetailConfigBody(
                 Text(
                     text = "+ New Collection",
                     style = MaterialTheme.typography.labelMedium,
-                    color = InfinityColors.TextPrimary,
+                    color = accent,
                     modifier = Modifier.clickable(onClick = onOpenNewCollection)
                 )
             }
         }
 
         Surface(
-            shape = RoundedCornerShape(10.dp),
-            color = if (collectionsFocused) Color.White.copy(alpha = 0.12f) else InfinityColors.SurfaceElevated,
-            border = BorderStroke(
-                width = if (collectionsFocused) 2.dp else 1.dp,
-                color = if (collectionsFocused) InfinityColors.FocusGlowCore else InfinityColors.BorderSubtle
-            ),
+            shape = RoundedCornerShape(12.dp),
+            color = if (collectionsFocused) accent.copy(alpha = 0.16f) else InfinityColors.SmokedGlassTop,
+            border = if (collectionsFocused) {
+                BorderStroke(2.dp, dualToneFocusBrush)
+            } else {
+                BorderStroke(1.dp, InfinityColors.TopLitGlassEdge)
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .focusProperties { canFocus = false }
@@ -893,7 +927,7 @@ private fun DetailConfigBody(
                     selected = collectionsFocused
                 }
                 .testTag("detail_add_to_collections_row")
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onOpenQuickCollectionPicker)
         ) {
             Row(
@@ -904,7 +938,7 @@ private fun DetailConfigBody(
                 Icon(
                     imageVector = Icons.Rounded.CollectionsBookmark,
                     contentDescription = "Add to Collections",
-                    tint = InfinityColors.TextSecondary,
+                    tint = if (collectionsFocused) secondaryAccent else secondaryAccent.copy(alpha = 0.85f),
                     modifier = Modifier.size(19.dp)
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -927,7 +961,7 @@ private fun DetailConfigBody(
                 Icon(
                     imageVector = Icons.Rounded.ChevronRight,
                     contentDescription = null,
-                    tint = InfinityColors.TextMuted,
+                    tint = if (collectionsFocused) accent else InfinityColors.TextMuted,
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -953,8 +987,8 @@ private fun DetailConfigBody(
 
     powerContent?.invoke()
 
-    // Slot 3: Editable Companion Notes (Hover-then-A)
-    val notesSlotIndex = 3
+    // Slot 2: Editable Companion Notes (Hover-then-A)
+    val notesSlotIndex = 2
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "Notes",
@@ -998,8 +1032,8 @@ private fun DetailConfigBody(
         }
     }
 
-    // Slot 4: Cover Art & Info (Hover-then-A Search Title + Find Art)
-    val scrapeSlotIndex = 4
+    // Slot 3: Cover Art & Info (Hover-then-A Search Title + Find Art)
+    val scrapeSlotIndex = 3
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = "Cover Art & Metadata",
@@ -1055,20 +1089,61 @@ private fun DetailConfigBody(
 }
 
 @Composable
-private fun StatBadge(label: String, value: String, modifier: Modifier = Modifier) {
+private fun StatBadge(
+    label: String,
+    value: String,
+    accent: Color,
+    monospace: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(12.dp)
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = InfinityColors.SurfaceElevated,
-        border = BorderStroke(1.dp, InfinityColors.BorderSubtle),
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    InfinityColors.TopLitRimWhite,
+                    accent.copy(alpha = 0.24f),
+                    InfinityColors.HairlineBorder
+                )
+            )
+        ),
         modifier = modifier
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        InfinityColors.SmokedGlassTop,
+                        InfinityColors.SmokedGlassBottom
+                    )
+                )
+            )
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            Text(text = label, style = MaterialTheme.typography.labelSmall, color = InfinityColors.TextMuted)
-            Spacer(Modifier.height(2.dp))
+        Column(modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 9.5.sp,
+                    letterSpacing = 0.6.sp
+                ),
+                fontWeight = FontWeight.Bold,
+                color = accent.copy(alpha = 0.90f),
+                maxLines = 1
+            )
+            Spacer(Modifier.height(3.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = if (monospace) {
+                    MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = InfinityMonoFont,
+                        fontFeatureSettings = "tnum"
+                    )
+                } else {
+                    MaterialTheme.typography.bodyMedium
+                },
+                fontWeight = FontWeight.Bold,
                 color = InfinityColors.TextPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis

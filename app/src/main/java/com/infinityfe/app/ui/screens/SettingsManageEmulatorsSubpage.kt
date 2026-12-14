@@ -504,16 +504,13 @@ internal fun ManageAllEmulatorsSubpage(
         groupedConsoles.forEach { (_, rowsForLetter) ->
             currentRow++
             rowsForLetter.forEachIndexed { i, row ->
-                val col = i % 2
-                val rowWithinGroup = i / 2
-                val absRow = currentRow + rowWithinGroup
+                val absRow = currentRow + i
                 val modelIdx = modelIndexMap[row.pwc.platform.id]
                 if (modelIdx != null) {
-                    positions[consolesStartIdx + modelIdx] = Pair(absRow, col)
+                    positions[consolesStartIdx + modelIdx] = Pair(absRow, 0)
                 }
             }
-            val rowsUsed = (rowsForLetter.size + 1) / 2
-            currentRow += rowsUsed
+            currentRow += rowsForLetter.size
         }
         positions
     }
@@ -1064,7 +1061,7 @@ internal fun ManageAllEmulatorsSubpage(
                 }
             } else {
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = GridCells.Fixed(1),
                     state = gridState,
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 26.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1075,13 +1072,7 @@ internal fun ManageAllEmulatorsSubpage(
                 ) {
                     items(
                         count = gridItems.size,
-                        span = { idx ->
-                            when (gridItems.getOrNull(idx)) {
-                                is ManageEmulatorGridItem.Header -> GridItemSpan(2)
-                                is ManageEmulatorGridItem.Console -> GridItemSpan(1)
-                                null -> GridItemSpan(1)
-                            }
-                        },
+                        span = { GridItemSpan(1) },
                         key = { idx ->
                             when (val item = gridItems.getOrNull(idx)) {
                                 is ManageEmulatorGridItem.Header -> "hdr_${item.letter}"

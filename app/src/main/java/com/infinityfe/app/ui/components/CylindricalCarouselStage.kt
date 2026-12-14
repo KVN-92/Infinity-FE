@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,12 +28,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -133,7 +139,7 @@ data class CylindricalSlotProjection(
     val zIndex: Float
 )
 
-data class CylindricalItemRenderState<T>(
+data class CylindricalItemRenderState<T : Any>(
     val item: T,
     val itemIndex: Int,
     val isCentered: Boolean,
@@ -262,7 +268,7 @@ fun Modifier.carouselStageBlur(blurRadiusDp: Float): Modifier {
 }
 
 @Composable
-fun <T> Cylindrical3DBoxCarouselStage(
+fun <T : Any> Cylindrical3DBoxCarouselStage(
     items: List<T>,
     activeIndex: Int,
     itemKey: (T) -> Any,
@@ -277,6 +283,7 @@ fun <T> Cylindrical3DBoxCarouselStage(
     pagerTestTag: String,
     onSelectIndex: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    heroReflectionContent: (@Composable (CylindricalItemRenderState<T>) -> Unit)? = null,
     itemContent: @Composable (CylindricalItemRenderState<T>) -> Unit
 ) {
     if (items.isEmpty()) return
@@ -460,6 +467,14 @@ fun <T> Cylindrical3DBoxCarouselStage(
                     }
                 }
 
+                val renderState = CylindricalItemRenderState(
+                    item = item,
+                    itemIndex = slot.itemIndex,
+                    isCentered = isCentered,
+                    projection = projection,
+                    requestCenterOrActivate = requestCenterOrActivate
+                )
+
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
@@ -472,29 +487,97 @@ fun <T> Cylindrical3DBoxCarouselStage(
                             .height(maxCardHeight),
                         contentAlignment = Alignment.Center
                     ) {
-                        itemContent(
-                            CylindricalItemRenderState(
-                                item = item,
-                                itemIndex = slot.itemIndex,
-                                isCentered = isCentered,
-                                projection = projection,
-                                requestCenterOrActivate = requestCenterOrActivate
-                            )
-                        )
+                        itemContent(renderState)
                     }
 
                     Spacer(modifier = Modifier.height(shadowGap))
 
-                    CylindricalFloorShadow(
-                        projection = projection,
-                        isCentered = isCentered,
-                        rimTint = if (isCentered) animatedSpotlightPrimary else null,
-                        modifier = Modifier
-                            .width((heroSlotWidth * 0.94f).coerceAtLeast(52.dp))
-                            .height(shadowHeight)
-                    )
+                    if (isCentered && heroReflectionContent != null) {
+                        Box(
+                            contentAlignment = Alignment.TopCenter,
+                            modifier = Modifier
+                                .width(heroSlotWidth)
+                                .height(shadowHeight)
+                        ) {
+                            CylindricalFloorShadow(
+                                projection = projection,
+                                isCentered = true,
+                                rimTint = animatedSpotlightPrimary,
+                                modifier = Modifier
+                                    .width((heroSlotWidth * 0.96f).coerceAtLeast(52.dp))
+                                    .height((shadowHeight * 0.42f).coerceAtLeast(10.dp))
+                            )
+                            heroReflectionContent(renderState)
+                        }
+                    } else {
+                        CylindricalFloorShadow(
+                            projection = projection,
+                            isCentered = isCentered,
+                            rimTint = if (isCentered) animatedSpotlightPrimary else null,
+                            modifier = Modifier
+                                .width((heroSlotWidth * 0.94f).coerceAtLeast(52.dp))
+                                .height(shadowHeight)
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Glossy OLED stage floor mirror reflection directly beneath the centered 3D carousel hero cover.
+ * Vertically flips the full-height hero artwork and masks the top reflection band with an offscreen
+ * `DstIn` alpha fade (`0.32f -> 0f`) at 0 FPS when resting.
+ */
+@Composable
+fun OledHeroFloorReflection(
+    cardWidth: Dp,
+    fullCardHeight: Dp,
+    reflectionHeight: Dp,
+    cardShape: Shape,
+    reflectionFadeProgress: Float = 1f,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val clampedFade = reflectionFadeProgress.coerceIn(0f, 1f)
+    if (clampedFade <= 0.02f || reflectionHeight <= 2.dp) return
+
+    Box(
+        contentAlignment = Alignment.TopCenter,
+        modifier = modifier
+            .width(cardWidth)
+            .height(reflectionHeight)
+            .clipToBounds()
+            .graphicsLayer {
+                compositingStrategy = CompositingStrategy.Offscreen
+                alpha = clampedFade
+            }
+            .drawWithContent {
+                drawContent()
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to Color.White.copy(alpha = 0.30f),
+                            0.46f to Color.White.copy(alpha = 0.11f),
+                            1.0f to Color.Transparent
+                        )
+                    ),
+                    blendMode = BlendMode.DstIn
+                )
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .wrapContentHeight(align = Alignment.Top, unbounded = true)
+                .width(cardWidth)
+                .height(fullCardHeight)
+                .graphicsLayer {
+                    scaleY = -1f
+                }
+                .clip(cardShape)
+        ) {
+            content()
         }
     }
 }

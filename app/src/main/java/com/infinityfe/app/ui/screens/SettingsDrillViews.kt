@@ -97,21 +97,18 @@ internal fun SettingsLeftCategoryRail(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 4.dp),
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Icon(
-                imageVector = Icons.Rounded.Settings,
-                contentDescription = null,
-                tint = InfinityColors.TextPrimary,
-                modifier = Modifier.size(16.dp)
+            com.infinityfe.app.ui.components.HudGlowingInfinityMark(
+                accent = activeAccent
             )
             Text(
                 text = "Settings",
                 style = MaterialTheme.typography.labelLarge.copy(
                     fontFamily = InfinityDisplayFont,
-                    fontSize = 13.sp
+                    fontSize = 13.5.sp
                 ),
                 fontWeight = FontWeight.Bold,
                 color = InfinityColors.TextPrimary,
@@ -130,12 +127,14 @@ internal fun SettingsLeftCategoryRail(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             SettingsCategory.entries.forEach { category ->
                 val isSelected = category == activeCategory
                 val isFocused = isRailFocused && isControllerMode && isSelected
-                val railShape = RoundedCornerShape(9.dp)
+                val catAccent = settingsCategoryAccentColor(category)
+                val catSecondary = settingsCategorySecondaryColor(category)
+                val railShape = RoundedCornerShape(10.dp)
 
                 Box(
                     modifier = Modifier
@@ -145,10 +144,10 @@ internal fun SettingsLeftCategoryRail(
                         .background(
                             when {
                                 isFocused -> Brush.horizontalGradient(
-                                    listOf(Color.White.copy(alpha = 0.18f), activeAccent.copy(alpha = 0.12f))
+                                    listOf(catAccent.copy(alpha = 0.24f), catSecondary.copy(alpha = 0.14f))
                                 )
                                 isSelected -> Brush.horizontalGradient(
-                                    listOf(Color.White.copy(alpha = 0.11f), Color.White.copy(alpha = 0.05f))
+                                    listOf(catAccent.copy(alpha = 0.15f), catSecondary.copy(alpha = 0.08f))
                                 )
                                 else -> Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                             }
@@ -156,8 +155,13 @@ internal fun SettingsLeftCategoryRail(
                         .then(
                             if (isFocused || isSelected) {
                                 Modifier.border(
-                                    width = if (isFocused) 1.5.dp else 0.8.dp,
-                                    color = if (isFocused) Color.White else InfinityColors.TopLitRimWhite,
+                                    width = if (isFocused) 1.6.dp else 1.dp,
+                                    brush = Brush.horizontalGradient(
+                                        listOf(
+                                            catAccent.copy(alpha = if (isFocused) 0.96f else 0.62f),
+                                            catSecondary.copy(alpha = if (isFocused) 0.88f else 0.44f)
+                                        )
+                                    ),
                                     shape = railShape
                                 )
                             } else Modifier
@@ -183,7 +187,9 @@ internal fun SettingsLeftCategoryRail(
                                 .width(3.dp)
                                 .fillMaxHeight()
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(if (isFocused) Color.White else activeAccent)
+                                .background(
+                                    Brush.verticalGradient(listOf(catAccent, catSecondary))
+                                )
                         )
                     }
                     Row(
@@ -197,9 +203,8 @@ internal fun SettingsLeftCategoryRail(
                             imageVector = settingsCategoryIcon(category),
                             contentDescription = null,
                             tint = when {
-                                isFocused -> Color.White
-                                isSelected -> InfinityColors.TextPrimary
-                                else -> InfinityColors.TextSecondary
+                                isFocused || isSelected -> catAccent
+                                else -> catAccent.copy(alpha = 0.78f)
                             },
                             modifier = Modifier.size(17.dp)
                         )

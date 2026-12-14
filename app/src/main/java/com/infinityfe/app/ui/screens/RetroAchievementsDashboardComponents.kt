@@ -489,24 +489,13 @@ fun RaPosterGameCard(
                 }
             }
 
-            // Thin SteamOS bottom progress bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.5.dp)
-                    .clip(CircleShape)
-                    .background(InfinityColors.TrackGraphite)
-            ) {
-                if (game.completionFraction > 0f) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(game.completionFraction.coerceIn(0f, 1f))
-                            .fillMaxHeight()
-                            .clip(CircleShape)
-                            .background(if (isMastered) RaTrophyGold else InfinityColors.SteamCoolBlue)
-                    )
-                }
-            }
+            // Dual-tone cyan-to-mint progress meter with glowing tip (Trophy Gold when 100% Mastered)
+            ThinGlowingProgressBar(
+                fraction = game.completionFraction.coerceIn(0f, 1f),
+                startColor = if (isMastered) RaWarmAmber else InfinityColors.DownloadsPrimary,
+                endColor = if (isMastered) RaTrophyGold else InfinityColors.DownloadsSecondary,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -798,13 +787,15 @@ fun RaSplitGameDetailView(
                                     label = "Hardcore",
                                     percentText = detail.userCompletionHardcoreText,
                                     fraction = hcFrac,
-                                    barColor = RaTrophyGold
+                                    startColor = if (hcFrac >= 1f) RaWarmAmber else InfinityColors.DownloadsPrimary,
+                                    endColor = if (hcFrac >= 1f) RaTrophyGold else InfinityColors.DownloadsSecondary
                                 )
                                 RaMiniDualProgressBar(
                                     label = "Standard",
                                     percentText = detail.userCompletionText,
                                     fraction = scFrac,
-                                    barColor = InfinityColors.SteamCoolBlue
+                                    startColor = InfinityColors.DownloadsPrimary,
+                                    endColor = InfinityColors.DownloadsSecondary
                                 )
                             }
                         }
@@ -1051,9 +1042,10 @@ private fun RaMiniDualProgressBar(
     label: String,
     percentText: String,
     fraction: Float,
-    barColor: Color
+    startColor: Color,
+    endColor: Color
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -1068,23 +1060,14 @@ private fun RaMiniDualProgressBar(
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
                 fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.Bold,
-                color = barColor
+                color = endColor
             )
         }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(4.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(InfinityColors.TrackGraphite)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(barColor)
-            )
-        }
+        ThinGlowingProgressBar(
+            fraction = fraction.coerceIn(0f, 1f),
+            startColor = startColor,
+            endColor = endColor,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }

@@ -630,7 +630,7 @@ class GamepadNavigationTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF3B82F6), xboxFav.accentColor)
         assertEquals(androidx.compose.ui.graphics.Color(0xFFFACC15), xboxSearch.accentColor)
 
-        // PlayStation default (PS5 DualSense): ✕/○/□/△ Frosted Crystal White; L1/R1, L2/R2, Create/Opt
+        // PlayStation (PS5 DualSense): ✕ Blue, ○ Coral, □ Pink, △ Mint on frosted caps; L1/R1, L2/R2, Create/Opt
         val ps = buttonGlyphsFor(ButtonGlyphStyle.PLAYSTATION)
         assertEquals("✕", ps.confirm)
         assertEquals("○", ps.back)
@@ -649,10 +649,10 @@ class GamepadNavigationTest {
         assertEquals(PlayStationSymbol.SQUARE, psFav.psSymbol)
         assertEquals(PlayStationSymbol.TRIANGLE, psSearch.psSymbol)
         assertEquals(ButtonGlyphCapShape.FROSTED_CIRCLE, psConfirm.capShape)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psConfirm.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psBack.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psFav.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFF1F5F9), psSearch.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF60A5FA), psConfirm.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFB7185), psBack.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF472B6), psFav.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF34D399), psSearch.accentColor)
 
         // Nintendo Switch: B/A/Y/X monochrome white on matte slate charcoal; L/R, ZL/ZR, -/+
         val nin = buttonGlyphsFor(ButtonGlyphStyle.NINTENDO)
@@ -671,8 +671,8 @@ class GamepadNavigationTest {
         assertEquals(androidx.compose.ui.graphics.Color(0xFF232A38), ninConfirm.capContainerColor)
         assertTrue(ninConfirm.isCircularCap)
 
-        // Generic: Physical AYN Thor & AYN Odin dark-matte circular dome face caps with crisp white legends,
-        // AYN L1/R1 bumpers, L2/R2 triggers, Select/Start pills, and Swap Confirm/Back obedience
+        // Generic: Physical AYN Thor & AYN Odin dark-matte circular dome face caps with colored letters & rims
+        // (A Mint-Emerald, B Coral-Rose, X Electric Sky, Y Warm Amber), AYN L1/R1 bumpers, L2/R2 triggers, Select/Start pills
         val gen = buttonGlyphsFor(ButtonGlyphStyle.GENERIC)
         assertEquals("A", gen.confirm)
         assertEquals("B", gen.back)
@@ -685,6 +685,8 @@ class GamepadNavigationTest {
         assertEquals("A", genSwapped.back)
         val genConfirm = buttonGlyphVisualSpec(gen.confirm, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
         val genBack = buttonGlyphVisualSpec(gen.back, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
+        val genFav = buttonGlyphVisualSpec(gen.favorite, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
+        val genSearch = buttonGlyphVisualSpec(gen.search, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
         val genBumper = buttonGlyphVisualSpec(gen.leftBumper, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
         val genTrigger = buttonGlyphVisualSpec(gen.leftTrigger, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
         val genSelect = buttonGlyphVisualSpec(gen.select, ButtonGlyphStyle.GENERIC, fallbackAccent, highlighted = false)
@@ -694,7 +696,10 @@ class GamepadNavigationTest {
         assertEquals(ButtonGlyphCapShape.AYN_TRIGGER, genTrigger.capShape)
         assertEquals(ButtonGlyphCapShape.AYN_SYSTEM_PILL, genSelect.capShape)
         assertNull(genConfirm.psSymbol)
-        assertEquals(genConfirm.accentColor, genBack.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF34D399), genConfirm.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFB7185), genBack.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF38BDF8), genFav.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFBBF24), genSearch.accentColor)
     }
 
     @Test

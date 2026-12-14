@@ -8,6 +8,7 @@ import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.ui.screens.settingsCategoryAccentColor
 import com.infinityfe.app.ui.screens.settingsCategorySecondaryColor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,56 +16,62 @@ import org.junit.Test
 class ObsidianThemeRedesignTest {
 
     @Test
-    fun defaultAccentUsesCrispSteamOsWhiteAndSlateSecondary() {
-        assertEquals("#F8FAFC", InfinityColors.DefaultAccentHex)
-        assertEquals(0xFFF8FAFCL, InfinityColors.DefaultAccentArgb)
-        assertEquals(0xFFCBD5E1L, InfinityColors.DefaultSecondaryAccentArgb)
+    fun defaultAccentUsesAutoConsoleAndPageSignatureWithElectricCyanFallback() {
+        assertEquals("#00E5FF", InfinityColors.DefaultAccentHex)
+        assertEquals(0xFF00E5FFL, InfinityColors.DefaultAccentArgb)
+        assertEquals(0xFF38BDF8L, InfinityColors.DefaultSecondaryAccentArgb)
+        assertEquals("AUTO", InfinityColors.AUTO_PER_PAGE_ACCENT_HEX)
         assertEquals(InfinityColors.AUTO_PER_PAGE_ACCENT_HEX, AppSettings().fixedAccentHex)
         assertTrue(InfinityColors.isPerPageAuto(AppSettings().fixedAccentHex))
+        assertTrue(InfinityColors.isPerPageAuto("auto"))
+        assertFalse(InfinityColors.isPerPageAuto("#00E5FF"))
     }
 
     @Test
-    fun calibratedSteamOsAccentSwatchesExposeFiveCleanPresets() {
-        assertEquals(5, STEAMOS_ACCENT_OPTIONS.size)
-        assertEquals(STEAMOS_ACCENT_OPTIONS, CYBERPUNK_THEME_SWATCHES)
-        assertEquals("#F8FAFC" to "SteamOS White", STEAMOS_ACCENT_OPTIONS.first())
+    fun coolTechAccentOptionsExposeAutoPlusFiveSwatches() {
+        assertEquals(6, STEAMOS_ACCENT_OPTIONS.size)
+        assertEquals(5, CYBERPUNK_THEME_SWATCHES.size)
+        assertEquals("AUTO" to "Auto (Console & Page)", STEAMOS_ACCENT_OPTIONS.first())
         val labels = STEAMOS_ACCENT_OPTIONS.map { it.second }
         assertEquals(
             listOf(
-                "SteamOS White",
-                "Deck Blue",
-                "Cool Slate",
-                "Muted Emerald",
-                "Warm Amber"
+                "Auto (Console & Page)",
+                "Electric Cyan",
+                "Anodized Cobalt",
+                "Cyber Teal",
+                "Cool Indigo",
+                "Classic White"
             ),
             labels
         )
-        STEAMOS_ACCENT_OPTIONS.forEach { (hex, _) ->
+        CYBERPUNK_THEME_SWATCHES.forEach { (hex, _) ->
             assertTrue("Expected valid #RRGGBB hex for $hex", hex.matches(Regex("^#[0-9A-Fa-f]{6}$")))
         }
     }
 
     @Test
-    fun fiveFrontendPagesShareUnifiedSteamOsWhiteChromeAndCohesiveMatteConsolePalettes() {
-        FrontendSection.entries.forEach { section ->
-            assertEquals(0xFFF8FAFCL, InfinityColors.sectionSignatureArgb(section))
-            assertEquals("SteamOS White", InfinityColors.sectionPalette(section).label)
-        }
+    fun fiveFrontendPagesExposeDistinctCoolTechSignaturePalettes() {
+        val signatures = FrontendSection.entries.map { InfinityColors.sectionSignatureArgb(it) }
+        assertEquals(5, signatures.toSet().size)
+        assertEquals(0xFF00E5FFL, InfinityColors.sectionSignatureArgb(FrontendSection.LOCAL_LIBRARY))
+        assertEquals(0xFF3B82F6L, InfinityColors.sectionSignatureArgb(FrontendSection.ROMM_SERVER))
+        assertEquals(0xFF14B8A6L, InfinityColors.sectionSignatureArgb(FrontendSection.RETRO_ACHIEVEMENTS))
+        assertEquals(0xFF06B6D4L, InfinityColors.sectionSignatureArgb(FrontendSection.DOWNLOADS))
+        assertEquals(0xFF38BDF8L, InfinityColors.sectionSignatureArgb(FrontendSection.SETTINGS))
 
         // Semantic status tokens
-        assertEquals(0xFF10B981L, InfinityColors.EnabledGreen.value.toLong() ushr 32)
-        assertEquals(0xFFF8FAFCL, InfinityColors.ActiveSelectionPaleYellow.value.toLong() ushr 32)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF10B981), InfinityColors.EnabledGreen)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF7DD3FC), InfinityColors.ActiveSelectionPaleYellow)
         assertNotEquals(InfinityColors.TextPrimary, InfinityColors.EnabledLabelTint)
         assertEquals(InfinityColors.TextPrimary, InfinityColors.ActiveSelectionLabelTint)
 
-        // Unified matte charcoal-slate console card palette (no rainbow per-console cards)
         val defaultPalette = platformGlassPalette("snes")
-        assertEquals(InfinityColors.SteamWhite, defaultPalette.rimGlow)
+        assertEquals(InfinityColors.ElectricCyan, defaultPalette.rimGlow)
         assertEquals(InfinityColors.SteamWhite, InfinityColors.parseHexColorOrNull("#F8FAFC"))
     }
 
     @Test
-    fun directSevenTabSettingsTaxonomyExposesSevenCategoriesAndTenSubcategories() {
+    fun directSevenTabSettingsTaxonomyExposesSevenCategoriesWithCoolTechAccents() {
         assertEquals(7, SettingsCategory.entries.size)
         assertEquals(
             listOf(
@@ -97,9 +104,13 @@ class ObsidianThemeRedesignTest {
                 category.subcategories.size
             )
             assertEquals(category.subcategories.first(), category.primarySubcategory)
-            assertEquals(InfinityColors.SteamWhite, settingsCategoryAccentColor(category))
-            assertEquals(InfinityColors.SteamSlateSecondary, settingsCategorySecondaryColor(category))
+            assertNotEquals(
+                settingsCategoryAccentColor(category),
+                settingsCategorySecondaryColor(category)
+            )
         }
+        val distinctCategoryColors = SettingsCategory.entries.map { settingsCategoryAccentColor(it) }.toSet()
+        assertEquals(7, distinctCategoryColors.size)
 
         val assigned = SettingsCategory.entries.flatMap { it.subcategories }.toSet()
         assertEquals(10, assigned.size)

@@ -322,9 +322,12 @@ private val XboxYellow = Color(0xFFFACC15)
 private val XboxSlate = Color(0xFFCBD5E1)
 private val XboxDarkCap = Color(0xFF11151F)
 
-private val Ps5CrystalWhite = Color(0xFFF1F5F9)
-private val Ps5FrostedCap = Color(0xFF1D2536)
-private val Ps5CrystalRim = Color(0xFF94A3B8)
+private val Ps5CrossBlue = Color(0xFF60A5FA)
+private val Ps5CircleRose = Color(0xFFFB7185)
+private val Ps5SquarePink = Color(0xFFF472B6)
+private val Ps5TriangleMint = Color(0xFF34D399)
+private val Ps5FrostedCap = Color(0xFF171E2C)
+private val Ps5CrystalRim = Color(0xFF64748B)
 
 private val SwitchWhite = Color(0xFFF8FAFC)
 private val SwitchSlateRim = Color(0xFF7B87A0)
@@ -332,19 +335,22 @@ private val SwitchSlateCap = Color(0xFF232A38)
 private val SwitchShoulderText = Color(0xFFE2E8F0)
 private val SwitchShoulderCap = Color(0xFF1B212E)
 
-private val GenericText = Color(0xFFF8FAFC)
-private val GenericMuted = Color(0xFFE2E8F0)
-private val GenericCap = Color(0xFF171B24)
-private val GenericBorder = Color(0xFF4C566E)
-private val AynMatteDish = Color(0xFF0E1118)
-private val AynSatinSheen = Color(0x2EFFFFFF)
-private val AynShoulderFill = Color(0xFF1A1F2B)
+private val AynFaceEmeraldA = Color(0xFF34D399)
+private val AynFaceCoralB = Color(0xFFFB7185)
+private val AynFaceSkyX = Color(0xFF38BDF8)
+private val AynFaceAmberY = Color(0xFFFBBF24)
+private val GenericText = Color(0xFFE2E8F0)
+private val GenericMuted = Color(0xFFCBD5E1)
+private val GenericCap = Color(0xFF141821)
+private val AynMatteDish = Color(0xFF0B0E14)
+private val AynSatinSheen = Color(0x28FFFFFF)
+private val AynShoulderFill = Color(0xFF181D29)
 private val AynShoulderRim = Color(0xFF56627D)
 
 fun buttonGlyphVisualSpec(
     key: String,
     style: ButtonGlyphStyle,
-    fallbackAccent: Color = Color(0xFFF8FAFC),
+    fallbackAccent: Color = Color(0xFF00E5FF),
     highlighted: Boolean = false,
     swapConfirmBack: Boolean = false
 ): ButtonGlyphVisualSpec = buttonGlyphVisualSpec(
@@ -358,7 +364,7 @@ fun buttonGlyphVisualSpec(
 fun buttonGlyphVisualSpec(
     key: String,
     generation: ButtonGlyphGeneration,
-    fallbackAccent: Color = Color(0xFFF8FAFC),
+    fallbackAccent: Color = Color(0xFF00E5FF),
     highlighted: Boolean = false,
     swapConfirmBack: Boolean = false
 ): ButtonGlyphVisualSpec {
@@ -371,16 +377,20 @@ fun buttonGlyphVisualSpec(
 
     return when (generation) {
         ButtonGlyphGeneration.XBOX_SERIES -> {
-            val brandColor = when (role) {
-                ButtonGlyphRole.CONFIRM -> XboxGreen
-                ButtonGlyphRole.BACK -> XboxRed
-                ButtonGlyphRole.FAVORITE -> XboxBlue
-                ButtonGlyphRole.SEARCH -> XboxYellow
-                ButtonGlyphRole.BUMPER,
-                ButtonGlyphRole.TRIGGER,
-                ButtonGlyphRole.SELECT,
-                ButtonGlyphRole.START -> if (highlighted) fallbackAccent else XboxSlate
-                ButtonGlyphRole.OTHER -> if (highlighted) fallbackAccent else GenericMuted
+            val brandColor = when {
+                trimmed.equals("A", ignoreCase = true) -> XboxGreen
+                trimmed.equals("B", ignoreCase = true) -> XboxRed
+                trimmed.equals("X", ignoreCase = true) -> XboxBlue
+                trimmed.equals("Y", ignoreCase = true) -> XboxYellow
+                role == ButtonGlyphRole.CONFIRM -> XboxGreen
+                role == ButtonGlyphRole.BACK -> XboxRed
+                role == ButtonGlyphRole.FAVORITE -> XboxBlue
+                role == ButtonGlyphRole.SEARCH -> XboxYellow
+                role == ButtonGlyphRole.BUMPER ||
+                    role == ButtonGlyphRole.TRIGGER ||
+                    role == ButtonGlyphRole.SELECT ||
+                    role == ButtonGlyphRole.START -> if (highlighted) fallbackAccent else XboxSlate
+                else -> if (highlighted) fallbackAccent else GenericMuted
             }
             ButtonGlyphVisualSpec(
                 role = role,
@@ -394,24 +404,39 @@ fun buttonGlyphVisualSpec(
         }
 
         ButtonGlyphGeneration.PLAYSTATION_PS5 -> {
-            val tint = if (highlighted) fallbackAccent else if (isFaceButton) Ps5CrystalWhite else Color(0xFFCBD5E1)
-            val psSymbol = when (role) {
-                ButtonGlyphRole.CONFIRM -> PlayStationSymbol.CROSS
-                ButtonGlyphRole.BACK -> PlayStationSymbol.CIRCLE
-                ButtonGlyphRole.FAVORITE -> PlayStationSymbol.SQUARE
-                ButtonGlyphRole.SEARCH -> PlayStationSymbol.TRIANGLE
+            val psSymbol = when {
+                trimmed == "✕" -> PlayStationSymbol.CROSS
+                trimmed == "○" -> PlayStationSymbol.CIRCLE
+                trimmed == "□" -> PlayStationSymbol.SQUARE
+                trimmed == "△" -> PlayStationSymbol.TRIANGLE
+                role == ButtonGlyphRole.CONFIRM -> PlayStationSymbol.CROSS
+                role == ButtonGlyphRole.BACK -> PlayStationSymbol.CIRCLE
+                role == ButtonGlyphRole.FAVORITE -> PlayStationSymbol.SQUARE
+                role == ButtonGlyphRole.SEARCH -> PlayStationSymbol.TRIANGLE
                 else -> null
+            }
+            val symbolColor = when (psSymbol) {
+                PlayStationSymbol.CROSS -> Ps5CrossBlue
+                PlayStationSymbol.CIRCLE -> Ps5CircleRose
+                PlayStationSymbol.SQUARE -> Ps5SquarePink
+                PlayStationSymbol.TRIANGLE -> Ps5TriangleMint
+                null -> if (highlighted) fallbackAccent else Color(0xFFCBD5E1)
+            }
+            val rimColor = when {
+                psSymbol != null -> symbolColor.copy(alpha = if (highlighted) 0.90f else 0.68f)
+                highlighted -> fallbackAccent
+                else -> Ps5CrystalRim
             }
             ButtonGlyphVisualSpec(
                 role = role,
-                accentColor = tint,
-                capContainerColor = if (isFaceButton) Ps5FrostedCap else Color(0xFF192130),
-                capBorderColor = if (highlighted) fallbackAccent else Ps5CrystalRim,
-                contentColor = tint,
+                accentColor = symbolColor,
+                capContainerColor = if (isFaceButton) Ps5FrostedCap else Color(0xFF171E2C),
+                capBorderColor = rimColor,
+                contentColor = symbolColor,
                 isCircularCap = isFaceButton,
                 capShape = if (isFaceButton) ButtonGlyphCapShape.FROSTED_CIRCLE else ButtonGlyphCapShape.CAPSULE,
-                secondarySurfaceColor = Color.White.copy(alpha = 0.12f),
-                sheenHighlightColor = Color.White.copy(alpha = 0.22f),
+                secondarySurfaceColor = Color.White.copy(alpha = 0.10f),
+                sheenHighlightColor = Color.White.copy(alpha = 0.20f),
                 psSymbol = psSymbol
             )
         }
@@ -438,16 +463,26 @@ fun buttonGlyphVisualSpec(
                 role == ButtonGlyphRole.SELECT || role == ButtonGlyphRole.START -> ButtonGlyphCapShape.AYN_SYSTEM_PILL
                 else -> ButtonGlyphCapShape.CAPSULE
             }
-            val labelTint = if (isFaceButton) GenericText else if (highlighted) Color.White else GenericMuted
+            val faceColor = when {
+                trimmed.equals("A", ignoreCase = true) -> AynFaceEmeraldA
+                trimmed.equals("B", ignoreCase = true) -> AynFaceCoralB
+                trimmed.equals("X", ignoreCase = true) -> AynFaceSkyX
+                trimmed.equals("Y", ignoreCase = true) -> AynFaceAmberY
+                role == ButtonGlyphRole.CONFIRM -> AynFaceEmeraldA
+                role == ButtonGlyphRole.BACK -> AynFaceCoralB
+                role == ButtonGlyphRole.FAVORITE -> AynFaceSkyX
+                role == ButtonGlyphRole.SEARCH -> AynFaceAmberY
+                else -> null
+            }
+            val labelTint = faceColor ?: if (highlighted) Color.White else GenericMuted
             val borderTint = when {
-                isFaceButton && highlighted -> Color(0xFF7C89A8)
-                isFaceButton -> GenericBorder
-                highlighted -> fallbackAccent.copy(alpha = 0.82f)
+                faceColor != null -> faceColor.copy(alpha = if (highlighted) 0.92f else 0.72f)
+                highlighted -> fallbackAccent.copy(alpha = 0.84f)
                 else -> AynShoulderRim
             }
             ButtonGlyphVisualSpec(
                 role = role,
-                accentColor = if (highlighted) fallbackAccent else GenericText,
+                accentColor = faceColor ?: if (highlighted) fallbackAccent else GenericText,
                 capContainerColor = if (isFaceButton) GenericCap else AynShoulderFill,
                 capBorderColor = borderTint,
                 contentColor = labelTint,

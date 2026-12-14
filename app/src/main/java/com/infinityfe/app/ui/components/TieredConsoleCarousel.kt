@@ -37,12 +37,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -65,6 +70,7 @@ import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
+import kotlin.math.abs
 
 fun orderFlatCoverflowTiles(
     tiers: List<ConsoleTierGroup>,
@@ -180,6 +186,8 @@ fun TieredConsolesCarouselView(
                         BrandFilterChipPill(
                             label = label,
                             selected = activeBrandFilterId == filterId,
+                            accent = unifiedAccent,
+                            secondaryAccent = secondaryAccent,
                             onClick = { onSelectBrandFilter?.invoke(filterId) },
                             modifier = Modifier.testTag("${testTagPrefix}_brand_filter_$tagSuffix")
                         )
@@ -249,17 +257,28 @@ fun TieredConsolesCarouselView(
                 ) {
                     val stageMaxWidth = maxWidth
                     val compactHeight = maxHeight < 250.dp
-                    val shadowReserve = if (compactHeight) 12.dp else 18.dp
-                    val shadowGap = if (compactHeight) 4.dp else 6.dp
+                    val shadowReserve = if (compactHeight) 24.dp else 44.dp
+                    val shadowGap = if (compactHeight) 3.dp else 5.dp
                     val targetHeroHeight = ((maxHeight - shadowReserve - shadowGap) * 0.90f)
-                        .coerceIn(112.dp, 382.dp)
+                        .coerceIn(108.dp, 376.dp)
                     val heroCardSize = computeMaxHeroSlotWidthDp(
                         stageMaxWidth = stageMaxWidth,
                         maxHeroHeight = targetHeroHeight,
                         dominantAspect = 1.0f
-                    ).coerceIn(108.dp, 376.dp)
+                    ).coerceIn(104.dp, 368.dp)
 
-                    val focusRingColor = Color(0xFFF8FAFC)
+                    val activeConsole = tiles.getOrNull(activeIndex)
+                    val activeBrandPrimary = remember(activeConsole?.accentHex, unifiedAccent) {
+                        InfinityColors.parseHexColorOrNull(activeConsole?.accentHex) ?: unifiedAccent
+                    }
+                    val activeBrandSecondary = remember(activeConsole?.accentHex, activeBrandPrimary, secondaryAccent) {
+                        if (InfinityColors.parseHexColorOrNull(activeConsole?.accentHex) != null) {
+                            InfinityColors.complementarySecondaryForColor(activeBrandPrimary)
+                        } else {
+                            secondaryAccent
+                        }
+                    }
+
                     val density = LocalDensity.current
                     val latestHighlightedId by rememberUpdatedState(highlightedTileId)
 
@@ -274,8 +293,8 @@ fun TieredConsolesCarouselView(
                             shadowHeight = shadowReserve,
                             shadowGap = shadowGap,
                             hasPendingPagination = false,
-                            spotlightPrimaryColor = focusRingColor,
-                            spotlightSecondaryColor = secondaryAccent,
+                            spotlightPrimaryColor = activeBrandPrimary,
+                            spotlightSecondaryColor = activeBrandSecondary,
                             pagerTestTag = "${testTagPrefix}_tier_pager_all",
                             onSelectIndex = { idx ->
                                 val target = tiles.getOrNull(idx)
@@ -283,7 +302,31 @@ fun TieredConsolesCarouselView(
                                     onHighlightTile(target.id)
                                 }
                             },
-                            modifier = Modifier.fillMaxSize()
+                            modifier = Modifier.fillMaxSize(),
+                            heroReflectionContent = { render ->
+                                val console = render.item
+                                val centerCalm = (1f - abs(render.projection.signedOffset) * 1.9f).coerceIn(0f, 1f)
+                                val cardClipShape = RoundedCornerShape(if (compactHeight) 14.dp else 16.dp)
+                                OledHeroFloorReflection(
+                                    cardWidth = heroCardSize,
+                                    fullCardHeight = heroCardSize,
+                                    reflectionHeight = minOf(shadowReserve, heroCardSize * 0.28f),
+                                    cardShape = cardClipShape,
+                                    reflectionFadeProgress = centerCalm
+                                ) {
+                                    ConsoleCard(
+                                        console = console,
+                                        isSelected = true,
+                                        onClick = {},
+                                        compact = compactHeight || heroCardSize < 132.dp,
+                                        accentOverride = unifiedAccent,
+                                        cornerSecondaryColor = secondaryAccent,
+                                        modifier = Modifier
+                                            .width(heroCardSize)
+                                            .height(heroCardSize)
+                                    )
+                                }
+                            }
                         ) { render ->
                             val console = render.item
                             val isCentered = render.isCentered
@@ -424,7 +467,6 @@ private fun HolographicConsoleCompactList(
     onOpenTile: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val focusRingColor = Color(0xFFF8FAFC)
     LockedPagedListStage(
         items = tiles,
         selectedIndex = activeIndex,
@@ -445,17 +487,52 @@ private fun HolographicConsoleCompactList(
         val isSmartOrAndroid = console.kind != ConsoleTileKind.ROM_PLATFORM ||
             ConsoleStudioArtCatalog.isSmartOrAndroidFolder(console.id)
         val rowShape = RoundedCornerShape(12.dp)
+        val brandPrimary = remember(console.accentHex, accent) {
+            InfinityColors.parseHexColorOrNull(console.accentHex) ?: accent
+        }
+        val brandSecondary = remember(console.accentHex, brandPrimary, secondaryAccent) {
+            if (InfinityColors.parseHexColorOrNull(console.accentHex) != null) {
+                InfinityColors.complementarySecondaryForColor(brandPrimary)
+            } else {
+                secondaryAccent
+            }
+        }
 
         Surface(
             shape = rowShape,
-            color = if (isSelected) Color(0xFF171D27) else Color(0xFF10131B),
+            color = if (isSelected) {
+                lerp(InfinityColors.GlassSurfaceFocused, brandPrimary, 0.10f)
+            } else {
+                InfinityColors.GlassSurfaceBottom.copy(alpha = 0.88f)
+            },
             border = BorderStroke(
-                width = if (isSelected) 2.dp else 1.dp,
-                color = if (isSelected) focusRingColor else InfinityColors.HairlineBorder
+                width = if (isSelected) 2.dp else 0.9.dp,
+                brush = if (isSelected) {
+                    Brush.horizontalGradient(listOf(brandPrimary, brandSecondary))
+                } else {
+                    Brush.verticalGradient(
+                        listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim)
+                    )
+                }
             ),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .fillMaxSize()
+                .drawBehind {
+                    if (isSelected) {
+                        val outline = rowShape.createOutline(size, layoutDirection, this)
+                        drawOutline(
+                            outline = outline,
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    brandPrimary.copy(alpha = 0.24f),
+                                    brandSecondary.copy(alpha = 0.16f)
+                                )
+                            ),
+                            style = Stroke(width = 4.2.dp.toPx())
+                        )
+                    }
+                }
                 .clip(rowShape)
                 .focusProperties { canFocus = false }
                 .clickable {
@@ -475,7 +552,7 @@ private fun HolographicConsoleCompactList(
                     color = Color(0xFF0C0F15),
                     border = BorderStroke(
                         1.dp,
-                        if (isSelected) focusRingColor.copy(alpha = 0.45f) else InfinityColors.HairlineBorder
+                        if (isSelected) brandPrimary.copy(alpha = 0.52f) else InfinityColors.HairlineBorder
                     ),
                     modifier = Modifier
                         .fillMaxHeight()
@@ -490,7 +567,7 @@ private fun HolographicConsoleCompactList(
                             Icon(
                                 imageVector = ConsoleStudioArtCatalog.monochromeIconForFolder(console.id),
                                 contentDescription = console.displayName,
-                                tint = Color.White.copy(alpha = if (isSelected) 0.94f else 0.68f),
+                                tint = if (isSelected) brandPrimary else Color.White.copy(alpha = 0.68f),
                                 modifier = Modifier.size(20.dp)
                             )
                         } else {
@@ -504,7 +581,7 @@ private fun HolographicConsoleCompactList(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .graphicsLayer { alpha = if (isSelected) 0.72f else 0.48f }
+                                    .graphicsLayer { alpha = if (isSelected) 0.76f else 0.46f }
                             )
                         }
                     }
@@ -538,10 +615,10 @@ private fun HolographicConsoleCompactList(
 
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (isSelected) Color.White.copy(alpha = 0.12f) else InfinityColors.ObsidianBase.copy(alpha = 0.70f),
+                    color = if (isSelected) brandPrimary.copy(alpha = 0.16f) else InfinityColors.ObsidianBase.copy(alpha = 0.70f),
                     border = BorderStroke(
                         width = 1.dp,
-                        color = if (isSelected) focusRingColor.copy(alpha = 0.50f) else InfinityColors.HairlineBorder
+                        color = if (isSelected) brandPrimary.copy(alpha = 0.56f) else InfinityColors.HairlineBorder
                     )
                 ) {
                     Text(
@@ -549,7 +626,7 @@ private fun HolographicConsoleCompactList(
                         style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                         fontFamily = InfinityMonoFont,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (isSelected) focusRingColor else InfinityColors.TextSecondary,
+                        color = if (isSelected) lerp(Color.White, brandPrimary, 0.62f) else InfinityColors.TextSecondary,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
                     )
@@ -563,19 +640,38 @@ private fun HolographicConsoleCompactList(
 private fun BrandFilterChipPill(
     label: String,
     selected: Boolean,
+    accent: Color = LocalAccentColor.current,
+    secondaryAccent: Color = LocalSecondaryAccentColor.current,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(999.dp)
-    val focusRingColor = Color(0xFFF8FAFC)
     Surface(
         shape = shape,
-        color = if (selected) Color.White.copy(alpha = 0.14f) else InfinityColors.ObsidianContainer.copy(alpha = 0.72f),
+        color = if (selected) {
+            lerp(InfinityColors.GlassSurfaceTop, accent, 0.20f)
+        } else {
+            InfinityColors.ObsidianContainer.copy(alpha = 0.72f)
+        },
         border = BorderStroke(
-            width = if (selected) 1.25.dp else 0.85.dp,
-            color = if (selected) focusRingColor else InfinityColors.HairlineBorder
+            width = if (selected) 1.35.dp else 0.85.dp,
+            brush = if (selected) {
+                Brush.horizontalGradient(listOf(accent, secondaryAccent))
+            } else {
+                Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+            }
         ),
         modifier = modifier
+            .drawBehind {
+                if (selected) {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    drawOutline(
+                        outline = outline,
+                        color = accent.copy(alpha = 0.22f),
+                        style = Stroke(width = 3.4.dp.toPx())
+                    )
+                }
+            }
             .clip(shape)
             .focusProperties { canFocus = false }
             .clickable(onClick = onClick)
@@ -587,7 +683,7 @@ private fun BrandFilterChipPill(
             color = if (selected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
             maxLines = 1,
             softWrap = false,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            modifier = Modifier.padding(horizontal = 11.dp, vertical = 4.dp)
         )
     }
 }

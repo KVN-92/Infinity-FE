@@ -40,6 +40,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
@@ -66,6 +68,7 @@ import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+import kotlin.math.abs
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -91,7 +94,6 @@ fun HolographicGameCoverflowStage(
         return
     }
 
-    val focusRingColor = Color(0xFFF8FAFC)
     val activeIndex = remember(games, selectedGameId) {
         games.indexOfFirst { it.id == selectedGameId }.coerceAtLeast(0)
     }
@@ -113,11 +115,11 @@ fun HolographicGameCoverflowStage(
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
         val titleReserve = if (compactHeight) 26.dp else 32.dp
-        val shadowReserve = if (compactHeight) 10.dp else 14.dp
-        val shadowGap = if (compactHeight) 3.dp else 5.dp
+        val shadowReserve = if (compactHeight) 24.dp else 44.dp
+        val shadowGap = if (compactHeight) 2.dp else 4.dp
         val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
-        val maxBoxHeight = (maxHeight * 0.75f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
-            .coerceIn(132.dp, 420.dp)
+        val maxBoxHeight = (maxHeight * 0.74f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
+            .coerceIn(124.dp, 412.dp)
         val heroSlotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = stageMaxWidth,
             maxHeroHeight = maxBoxHeight,
@@ -143,7 +145,7 @@ fun HolographicGameCoverflowStage(
                         shadowHeight = shadowReserve,
                         shadowGap = shadowGap,
                         hasPendingPagination = false,
-                        spotlightPrimaryColor = focusRingColor,
+                        spotlightPrimaryColor = accent,
                         spotlightSecondaryColor = secondaryAccent,
                         pagerTestTag = "game_coverflow_pager",
                         onSelectIndex = { idx ->
@@ -154,7 +156,49 @@ fun HolographicGameCoverflowStage(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxWidth(),
+                        heroReflectionContent = { render ->
+                            val game = render.item
+                            val platform = platformsById[game.platformId]
+                            val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
+                            val coverModel = remember(artPath, context) {
+                                artworkImageRequest(context, artPath, 256, 256)
+                            }
+                            val boxAspect = remember(game.platformId) {
+                                resolveBoxArtAspectRatio(game.platformId)
+                            }
+                            val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
+                            val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
+                            val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
+                            val centerCalm = (1f - abs(render.projection.signedOffset) * 1.9f).coerceIn(0f, 1f)
+                            val cartridgeColor = remember(game.platformId, platform?.accentHex, accent) {
+                                resolvePlatformSignatureColor(game.platformId, platform?.accentHex, accent)
+                            }
+
+                            OledHeroFloorReflection(
+                                cardWidth = boxWidth,
+                                fullCardHeight = boxHeight,
+                                reflectionHeight = minOf(shadowReserve, boxHeight * 0.30f),
+                                cardShape = cardShape,
+                                reflectionFadeProgress = centerCalm
+                            ) {
+                                if (coverModel != null) {
+                                    AsyncImage(
+                                        model = coverModel,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    CartridgeFallbackCover(
+                                        title = game.title,
+                                        platformShortName = platform?.shortName ?: game.platformId.uppercase(),
+                                        consoleColor = cartridgeColor,
+                                        compact = compactHeight
+                                    )
+                                }
+                            }
+                        }
                     ) { render ->
                         val game = render.item
                         val isCentered = render.isCentered
@@ -173,6 +217,9 @@ fun HolographicGameCoverflowStage(
                         val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
                         val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
                         val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
+                        val cartridgeColor = remember(game.platformId, platform?.accentHex, accent) {
+                            resolvePlatformSignatureColor(game.platformId, platform?.accentHex, accent)
+                        }
 
                         Box(
                             modifier = Modifier
@@ -190,7 +237,12 @@ fun HolographicGameCoverflowStage(
                                         val outline = cardShape.createOutline(size, layoutDirection, this)
                                         drawOutline(
                                             outline = outline,
-                                            color = focusRingColor.copy(alpha = 0.24f),
+                                            brush = Brush.linearGradient(
+                                                listOf(
+                                                    accent.copy(alpha = 0.32f),
+                                                    secondaryAccent.copy(alpha = 0.22f)
+                                                )
+                                            ),
                                             style = Stroke(width = 5.5.dp.toPx())
                                         )
                                     }
@@ -210,8 +262,8 @@ fun HolographicGameCoverflowStage(
                                     drawOutline(
                                         outline = outline,
                                         brush = if (isCentered) {
-                                            Brush.verticalGradient(
-                                                listOf(focusRingColor, focusRingColor.copy(alpha = 0.90f))
+                                            Brush.linearGradient(
+                                                listOf(accent, secondaryAccent.copy(alpha = 0.94f))
                                             )
                                         } else {
                                             Brush.verticalGradient(
@@ -221,7 +273,7 @@ fun HolographicGameCoverflowStage(
                                                 )
                                             )
                                         },
-                                        style = Stroke(width = if (isCentered) 2.1.dp.toPx() else 0.85.dp.toPx())
+                                        style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 0.85.dp.toPx())
                                     )
                                 }
                                 .combinedClickable(
@@ -250,35 +302,13 @@ fun HolographicGameCoverflowStage(
                                         .carouselStageBlur(stageBlurDp)
                                 )
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .carouselStageBlur(stageBlurDp)
-                                        .padding(12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = platform?.shortName ?: game.platformId.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = InfinityMonoFont,
-                                            color = InfinityColors.TextMuted,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = game.title,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = InfinityDisplayFont),
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = InfinityColors.TextPrimary,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 4,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                                CartridgeFallbackCover(
+                                    title = game.title,
+                                    platformShortName = platform?.shortName ?: game.platformId.uppercase(),
+                                    consoleColor = cartridgeColor,
+                                    compact = compactHeight,
+                                    modifier = Modifier.carouselStageBlur(stageBlurDp)
+                                )
                             }
                             if (game.isFavorite) {
                                 Box(
@@ -286,7 +316,7 @@ fun HolographicGameCoverflowStage(
                                         .align(Alignment.TopEnd)
                                         .padding(6.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF080A0E).copy(alpha = 0.76f))
+                                        .background(Color(0xFF080A0E).copy(alpha = 0.78f))
                                         .padding(4.dp)
                                 ) {
                                     Icon(
@@ -355,7 +385,6 @@ fun HolographicRommCoverflowStage(
 ) {
     if (roms.isEmpty()) return
 
-    val focusRingColor = Color(0xFFF8FAFC)
     val activeIndex = remember(roms, selectedRomId) {
         roms.indexOfFirst { it.id == selectedRomId }.coerceAtLeast(0)
     }
@@ -383,11 +412,11 @@ fun HolographicRommCoverflowStage(
         val stageMaxWidth = maxWidth
         val compactHeight = maxHeight < 280.dp
         val titleReserve = if (compactHeight) 26.dp else 32.dp
-        val shadowReserve = if (compactHeight) 10.dp else 14.dp
-        val shadowGap = if (compactHeight) 3.dp else 5.dp
+        val shadowReserve = if (compactHeight) 24.dp else 44.dp
+        val shadowGap = if (compactHeight) 2.dp else 4.dp
         val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
-        val maxBoxHeight = (maxHeight * 0.75f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
-            .coerceIn(132.dp, 420.dp)
+        val maxBoxHeight = (maxHeight * 0.74f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
+            .coerceIn(124.dp, 412.dp)
         val heroSlotWidth = computeMaxHeroSlotWidthDp(
             stageMaxWidth = stageMaxWidth,
             maxHeroHeight = maxBoxHeight,
@@ -413,7 +442,7 @@ fun HolographicRommCoverflowStage(
                         shadowHeight = shadowReserve,
                         shadowGap = shadowGap,
                         hasPendingPagination = canLoadMore,
-                        spotlightPrimaryColor = focusRingColor,
+                        spotlightPrimaryColor = accent,
                         spotlightSecondaryColor = secondaryAccent,
                         pagerTestTag = "romm_coverflow_pager",
                         onSelectIndex = { idx ->
@@ -424,7 +453,47 @@ fun HolographicRommCoverflowStage(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth()
+                            .fillMaxWidth(),
+                        heroReflectionContent = { render ->
+                            val rom = render.item
+                            val coverModel = remember(rom.coverUrl, authHeader, context) {
+                                rommImageRequest(context, rom.coverUrl, authHeader, 256, 256)
+                            }
+                            val boxAspect = remember(rom.platformSlug) {
+                                resolveBoxArtAspectRatio(rom.platformSlug)
+                            }
+                            val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
+                            val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
+                            val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
+                            val centerCalm = (1f - abs(render.projection.signedOffset) * 1.9f).coerceIn(0f, 1f)
+                            val cartridgeColor = remember(rom.platformSlug, accent) {
+                                resolvePlatformSignatureColor(rom.platformSlug, null, accent)
+                            }
+
+                            OledHeroFloorReflection(
+                                cardWidth = boxWidth,
+                                fullCardHeight = boxHeight,
+                                reflectionHeight = minOf(shadowReserve, boxHeight * 0.30f),
+                                cardShape = cardShape,
+                                reflectionFadeProgress = centerCalm
+                            ) {
+                                if (coverModel != null) {
+                                    AsyncImage(
+                                        model = coverModel,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    CartridgeFallbackCover(
+                                        title = rom.name,
+                                        platformShortName = rom.platformSlug.uppercase(),
+                                        consoleColor = cartridgeColor,
+                                        compact = compactHeight
+                                    )
+                                }
+                            }
+                        }
                     ) { render ->
                         val rom = render.item
                         val isCentered = render.isCentered
@@ -442,6 +511,9 @@ fun HolographicRommCoverflowStage(
                         val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
                         val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
                         val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
+                        val cartridgeColor = remember(rom.platformSlug, accent) {
+                            resolvePlatformSignatureColor(rom.platformSlug, null, accent)
+                        }
 
                         Box(
                             modifier = Modifier
@@ -459,7 +531,12 @@ fun HolographicRommCoverflowStage(
                                         val outline = cardShape.createOutline(size, layoutDirection, this)
                                         drawOutline(
                                             outline = outline,
-                                            color = focusRingColor.copy(alpha = 0.24f),
+                                            brush = Brush.linearGradient(
+                                                listOf(
+                                                    accent.copy(alpha = 0.32f),
+                                                    secondaryAccent.copy(alpha = 0.22f)
+                                                )
+                                            ),
                                             style = Stroke(width = 5.5.dp.toPx())
                                         )
                                     }
@@ -479,8 +556,8 @@ fun HolographicRommCoverflowStage(
                                     drawOutline(
                                         outline = outline,
                                         brush = if (isCentered) {
-                                            Brush.verticalGradient(
-                                                listOf(focusRingColor, focusRingColor.copy(alpha = 0.90f))
+                                            Brush.linearGradient(
+                                                listOf(accent, secondaryAccent.copy(alpha = 0.94f))
                                             )
                                         } else {
                                             Brush.verticalGradient(
@@ -490,12 +567,16 @@ fun HolographicRommCoverflowStage(
                                                 )
                                             )
                                         },
-                                        style = Stroke(width = if (isCentered) 2.1.dp.toPx() else 0.85.dp.toPx())
+                                        style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 0.85.dp.toPx())
                                     )
                                 }
                                 .clickable {
                                     requestCenterOrActivate {
-                                        onDownloadRom(rom)
+                                        if (localMatch != null) {
+                                            onLaunchLocalGame(localMatch.id)
+                                        } else {
+                                            onDownloadRom(rom)
+                                        }
                                     }
                                 }
                                 .testTag("romm_coverflow_card_${rom.id}")
@@ -516,35 +597,13 @@ fun HolographicRommCoverflowStage(
                                         .carouselStageBlur(stageBlurDp)
                                 )
                             } else {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .carouselStageBlur(stageBlurDp)
-                                        .padding(12.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                                    ) {
-                                        Text(
-                                            text = rom.platformSlug.uppercase(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontFamily = InfinityMonoFont,
-                                            color = InfinityColors.TextMuted,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Text(
-                                            text = rom.name,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = InfinityDisplayFont),
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = InfinityColors.TextPrimary,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 4,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
+                                CartridgeFallbackCover(
+                                    title = rom.name,
+                                    platformShortName = rom.platformSlug.uppercase(),
+                                    consoleColor = cartridgeColor,
+                                    compact = compactHeight,
+                                    modifier = Modifier.carouselStageBlur(stageBlurDp)
+                                )
                             }
                             if (localMatch != null && isCentered) {
                                 Box(
@@ -601,11 +660,11 @@ fun HolographicRommCoverflowStage(
                                 text = "${(activeDl.fraction * 100f).toInt()}%",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontFamily = InfinityMonoFont,
-                                color = focusRingColor
+                                color = accent
                             )
                         } else if (isLoadingMore) {
                             CircularProgressIndicator(
-                                color = focusRingColor,
+                                color = accent,
                                 strokeWidth = 2.dp,
                                 modifier = Modifier.size(14.dp)
                             )
@@ -676,6 +735,7 @@ fun HolographicGamePosterGrid(
             isSelected = selected,
             centerInUniformCell = isMixedPlatforms,
             fillCellBounds = true,
+            platformAccentHex = plat?.accentHex,
             onClick = {
                 if (selected) onLaunchGame(game) else onSelectGame(game.id)
             },
@@ -706,7 +766,6 @@ fun HolographicRommPosterGrid(
     modifier: Modifier = Modifier
 ) {
     if (roms.isEmpty()) return
-    val focusRingColor = Color(0xFFF8FAFC)
     val context = LocalContext.current
     val selectedIdx = remember(roms, selectedRomId) {
         roms.indexOfFirst { it.id == selectedRomId }.coerceAtLeast(0)
@@ -748,7 +807,10 @@ fun HolographicRommPosterGrid(
             val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {
                 resolveBoxArtAspectRatio(rom.platformSlug, imageNaturalAspect)
             }
-            val cardShape = RoundedCornerShape(10.dp)
+            val cardShape = RoundedCornerShape(12.dp)
+            val cartridgeColor = remember(rom.platformSlug, accent) {
+                resolvePlatformSignatureColor(rom.platformSlug, null, accent)
+            }
 
             Column(
                 verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -769,6 +831,45 @@ fun HolographicRommPosterGrid(
                         modifier = Modifier
                             .width(targetW)
                             .height(targetH)
+                            .graphicsLayer {
+                                val s = if (selected) 1.05f else 1f
+                                scaleX = s
+                                scaleY = s
+                            }
+                            .drawBehind {
+                                if (selected) {
+                                    val poolWidth = size.width * 0.96f
+                                    val poolHeight = 16.dp.toPx()
+                                    val poolCenter = Offset(size.width * 0.5f, size.height + 2.dp.toPx())
+                                    drawOval(
+                                        brush = Brush.radialGradient(
+                                            colorStops = arrayOf(
+                                                0.0f to accent.copy(alpha = 0.34f),
+                                                0.52f to secondaryAccent.copy(alpha = 0.14f),
+                                                1.0f to Color.Transparent
+                                            ),
+                                            center = poolCenter,
+                                            radius = (poolWidth * 0.52f).coerceAtLeast(12f)
+                                        ),
+                                        topLeft = Offset(
+                                            x = (size.width - poolWidth) * 0.5f,
+                                            y = size.height - poolHeight * 0.36f
+                                        ),
+                                        size = Size(poolWidth, poolHeight)
+                                    )
+                                    val outline = cardShape.createOutline(size, layoutDirection, this)
+                                    drawOutline(
+                                        outline = outline,
+                                        brush = Brush.linearGradient(
+                                            listOf(
+                                                accent.copy(alpha = 0.30f),
+                                                secondaryAccent.copy(alpha = 0.22f)
+                                            )
+                                        ),
+                                        style = Stroke(width = 4.6.dp.toPx())
+                                    )
+                                }
+                            }
                             .clip(cardShape)
                             .background(Color(0xFF12161F))
                             .drawWithContent {
@@ -776,14 +877,29 @@ fun HolographicRommPosterGrid(
                                 val outline = cardShape.createOutline(size, layoutDirection, this)
                                 drawOutline(
                                     outline = outline,
-                                    color = if (selected) focusRingColor else InfinityColors.HairlineBorder,
-                                    style = Stroke(width = if (selected) 2.dp.toPx() else 0.85.dp.toPx())
+                                    brush = if (selected) {
+                                        Brush.linearGradient(
+                                            listOf(accent, secondaryAccent.copy(alpha = 0.94f))
+                                        )
+                                    } else {
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                InfinityColors.HairlineTopRim,
+                                                InfinityColors.HairlineBottomRim
+                                            )
+                                        )
+                                    },
+                                    style = Stroke(width = if (selected) 2.1.dp.toPx() else 0.85.dp.toPx())
                                 )
                             }
                             .combinedClickable(
                                 onClick = {
                                     if (selected) {
-                                        onDownloadRom(rom)
+                                        if (localMatch != null) {
+                                            onLaunchLocalGame(localMatch.id)
+                                        } else {
+                                            onDownloadRom(rom)
+                                        }
                                     } else {
                                         onSelectRom(rom.id)
                                     }
@@ -805,38 +921,12 @@ fun HolographicRommPosterGrid(
                                 modifier = Modifier.fillMaxSize()
                             )
                         } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(Color(0xFF161B25), Color(0xFF0E1118))
-                                        )
-                                    )
-                                    .padding(8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = rom.platformSlug.uppercase(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = InfinityMonoFont,
-                                        color = InfinityColors.TextMuted
-                                    )
-                                    Text(
-                                        text = rom.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = InfinityColors.TextPrimary,
-                                        fontWeight = FontWeight.SemiBold,
-                                        textAlign = TextAlign.Center,
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
+                            CartridgeFallbackCover(
+                                title = rom.name,
+                                platformShortName = rom.platformSlug.uppercase(),
+                                consoleColor = cartridgeColor,
+                                compact = true
+                            )
                         }
                         if (localMatch != null && selected) {
                             Box(
@@ -860,7 +950,7 @@ fun HolographicRommPosterGrid(
                                 modifier = Modifier
                                     .align(Alignment.BottomCenter)
                                     .fillMaxWidth()
-                                    .background(Color(0xFF080A0E).copy(alpha = 0.82f))
+                                    .background(Color(0xFF080A0E).copy(alpha = 0.84f))
                                     .padding(vertical = 3.dp),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -868,7 +958,7 @@ fun HolographicRommPosterGrid(
                                     text = "${(dl.fraction * 100f).toInt()}%",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontFamily = InfinityMonoFont,
-                                    color = focusRingColor
+                                    color = accent
                                 )
                             }
                         }
@@ -906,7 +996,7 @@ fun HolographicRommPosterGrid(
 
         if (isLoadingMore) {
             CircularProgressIndicator(
-                color = focusRingColor,
+                color = accent,
                 strokeWidth = 2.dp,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

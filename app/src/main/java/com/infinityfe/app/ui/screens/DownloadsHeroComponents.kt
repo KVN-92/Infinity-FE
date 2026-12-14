@@ -423,11 +423,11 @@ private fun ActiveRomTransferHeroCard(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                // Sleek glowing thin progress bar
+                // Dual-tone cyan-to-mint gradient progress bar with glowing tip
                 ThinGlowingProgressBar(
                     fraction = entry.fraction.coerceIn(0.02f, 1f),
-                    startColor = accent,
-                    endColor = secondary,
+                    startColor = InfinityColors.DownloadsPrimary,
+                    endColor = InfinityColors.DownloadsSecondary,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -532,8 +532,8 @@ private fun ActiveArtworkScrapeHeroCard(
 
             ThinGlowingProgressBar(
                 fraction = fraction.coerceIn(0.02f, 1f),
-                startColor = accent,
-                endColor = secondary,
+                startColor = InfinityColors.DownloadsPrimary,
+                endColor = InfinityColors.DownloadsSecondary,
                 modifier = Modifier.fillMaxWidth()
             )
 
@@ -590,19 +590,19 @@ private fun HeroTelemetryChip(
 }
 
 /**
- * Minimalist thin glowing progress bar used across active ROM transfers, artwork scraping,
- * and download rows.
+ * Dual-tone cyan-to-mint glowing progress bar with a luminous leading tip, used across
+ * active ROM transfers, artwork scraping, and RetroAchievements mastery meters.
  */
 @Composable
 internal fun ThinGlowingProgressBar(
     fraction: Float,
-    startColor: Color,
-    endColor: Color,
+    startColor: Color = InfinityColors.DownloadsPrimary,
+    endColor: Color = InfinityColors.DownloadsSecondary,
     modifier: Modifier = Modifier
 ) {
     val clamped = fraction.coerceIn(0f, 1f)
     Box(
-        modifier = modifier.height(10.dp),
+        modifier = modifier.height(11.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         // Subtle outer glow bloom beneath the active progress bar
@@ -610,25 +610,25 @@ internal fun ThinGlowingProgressBar(
             Box(
                 modifier = Modifier
                     .fillMaxWidth(clamped)
-                    .height(10.dp)
+                    .height(11.dp)
                     .clip(CircleShape)
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                startColor.copy(alpha = 0.24f),
-                                endColor.copy(alpha = 0.34f)
+                                startColor.copy(alpha = 0.22f),
+                                endColor.copy(alpha = 0.38f)
                             )
                         )
                     )
             )
         }
-        // Thin hairline glass track
+        // Thin smoked-glass track
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(3.5.dp)
+                .height(4.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.12f))
+                .background(Color.White.copy(alpha = 0.11f))
         ) {
             if (clamped > 0f) {
                 Box(
@@ -638,6 +638,30 @@ internal fun ThinGlowingProgressBar(
                         .clip(CircleShape)
                         .background(Brush.horizontalGradient(listOf(startColor, endColor)))
                 )
+            }
+        }
+        // Luminous glowing leading tip positioned at the active fill edge
+        if (clamped > 0.015f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(clamped)
+                    .height(11.dp),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(endColor.copy(alpha = 0.46f))
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(4.5.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.96f))
+                    )
+                }
             }
         }
     }

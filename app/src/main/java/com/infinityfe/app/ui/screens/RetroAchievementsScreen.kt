@@ -152,6 +152,9 @@ fun RaNavigatorPane(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        com.infinityfe.app.ui.components.HudGlowingInfinityMark(
+                            accent = accent
+                        )
                         if (!isControllerMode) {
                             ConsoleOsActionButton(
                                 label = "Back",
@@ -186,58 +189,73 @@ fun RaNavigatorPane(
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 10.dp, end = 10.dp, top = 26.dp, bottom = 6.dp),
+                        .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 6.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = 144.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        com.infinityfe.app.ui.components.HudGlowingInfinityMark(
+                            accent = accent
+                        )
+                        val subTabs = RaSubTab.entries
+                        val activeSubTabIndex = subTabs.indexOf(ra.activeSubTab).coerceAtLeast(0)
+                        Row(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ShoulderBumperStepCap(
+                                isLeft = true,
+                                canStep = activeSubTabIndex > 0,
+                                accent = accent,
+                                glyphStyle = uiState.settings.buttonGlyphStyle,
+                                onStep = {
+                                    if (activeSubTabIndex > 0) {
+                                        onSelectSubTab(subTabs[activeSubTabIndex - 1])
+                                    }
+                                },
+                                testTag = "ra_subtab_lb"
+                            )
+                            subTabs.forEach { tab ->
+                                val count = when (tab) {
+                                    RaSubTab.MY_GAMES -> ra.completionGames.size
+                                    RaSubTab.WANT_TO_PLAY -> ra.wantToPlayGames.size
+                                }
+                                ConsoleOsPill(
+                                    label = "${tab.label} ($count)",
+                                    selected = ra.activeSubTab == tab,
+                                    accent = accent,
+                                    onClick = { onSelectSubTab(tab) }
+                                )
+                            }
+                            ShoulderBumperStepCap(
+                                isLeft = false,
+                                canStep = activeSubTabIndex < subTabs.lastIndex,
+                                accent = accent,
+                                glyphStyle = uiState.settings.buttonGlyphStyle,
+                                onStep = {
+                                    if (activeSubTabIndex < subTabs.lastIndex) {
+                                        onSelectSubTab(subTabs[activeSubTabIndex + 1])
+                                    }
+                                },
+                                testTag = "ra_subtab_rb"
+                            )
+                        }
+                    }
+
                     RaTrophyGoldHeroBanner(
                         ra = ra,
                         isControllerMode = isControllerMode,
                         onRefresh = onRefresh,
                         onLogout = onLogout
                     )
-
-                    val subTabs = RaSubTab.entries
-                    val activeSubTabIndex = subTabs.indexOf(ra.activeSubTab).coerceAtLeast(0)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        ShoulderBumperStepCap(
-                            isLeft = true,
-                            canStep = activeSubTabIndex > 0,
-                            accent = accent,
-                            glyphStyle = uiState.settings.buttonGlyphStyle,
-                            onStep = {
-                                if (activeSubTabIndex > 0) {
-                                    onSelectSubTab(subTabs[activeSubTabIndex - 1])
-                                }
-                            },
-                            testTag = "ra_subtab_lb"
-                        )
-                        subTabs.forEach { tab ->
-                            ConsoleOsPill(
-                                label = tab.label,
-                                selected = ra.activeSubTab == tab,
-                                accent = accent,
-                                onClick = { onSelectSubTab(tab) }
-                            )
-                        }
-                        ShoulderBumperStepCap(
-                            isLeft = false,
-                            canStep = activeSubTabIndex < subTabs.lastIndex,
-                            accent = accent,
-                            glyphStyle = uiState.settings.buttonGlyphStyle,
-                            onStep = {
-                                if (activeSubTabIndex < subTabs.lastIndex) {
-                                    onSelectSubTab(subTabs[activeSubTabIndex + 1])
-                                }
-                            },
-                            testTag = "ra_subtab_rb"
-                        )
-                    }
 
                     if (!ra.errorMessage.isNullOrBlank()) {
                         Surface(

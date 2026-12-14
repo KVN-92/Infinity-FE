@@ -152,13 +152,18 @@ fun ConsoleFocusItem(
             }
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
-                val haloStrength = lerpFloat(restingHaloAlpha, 0.16f, p)
+                val haloStrength = lerpFloat(restingHaloAlpha, 0.24f, p)
                 if (haloStrength > 0.01f) {
                     val outline = shape.createOutline(size, layoutDirection, this)
                     drawOutline(
                         outline = outline,
-                        color = accent.copy(alpha = haloStrength),
-                        style = Stroke(width = 3.5.dp.toPx())
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = haloStrength),
+                                secondaryAccent.copy(alpha = haloStrength * 0.85f)
+                            )
+                        ),
+                        style = Stroke(width = 4.5.dp.toPx())
                     )
                 }
             }
@@ -181,14 +186,14 @@ fun ConsoleFocusItem(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val restingWidth = if (restingHaloAlpha > 0f) 1.1.dp.toPx() else 0.8.dp.toPx()
+                val restingWidth = if (restingHaloAlpha > 0f) 1.15.dp.toPx() else 0.85.dp.toPx()
                 val borderW = lerpFloat(restingWidth, 2.0.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
-                    brush = Brush.verticalGradient(
+                    brush = Brush.linearGradient(
                         colors = listOf(
                             lerp(resolvedRestingBorderColor, accent, p),
-                            lerp(resolvedRestingSecondaryBorderColor, accent.copy(alpha = 0.88f), p)
+                            lerp(resolvedRestingSecondaryBorderColor, secondaryAccent, p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -296,13 +301,13 @@ fun InfinityCard(
                 drawContent()
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 val outline = shape.createOutline(size, layoutDirection, this)
-                val borderW = lerpFloat(0.8.dp.toPx(), 1.75.dp.toPx(), p)
+                val borderW = lerpFloat(0.85.dp.toPx(), 1.85.dp.toPx(), p)
                 drawOutline(
                     outline = outline,
-                    brush = Brush.verticalGradient(
+                    brush = Brush.linearGradient(
                         colors = listOf(
                             lerp(resolvedBorderColor, accent, p),
-                            lerp(resolvedSecondaryBorderColor, lerp(accent, secondaryAccent, 0.35f), p)
+                            lerp(resolvedSecondaryBorderColor, secondaryAccent, p)
                         )
                     ),
                     style = Stroke(width = borderW)
@@ -455,9 +460,9 @@ fun InfinitySectionHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Canvas(modifier = Modifier.size(width = 3.dp, height = 16.dp)) {
+        Canvas(modifier = Modifier.size(width = 3.5.dp, height = 16.dp)) {
             drawRoundRect(
-                color = accent.copy(alpha = 0.90f),
+                brush = Brush.verticalGradient(listOf(accent, secondaryAccent)),
                 cornerRadius = CornerRadius(size.width / 2f, size.width / 2f)
             )
         }
@@ -490,7 +495,11 @@ fun InfinitySectionHeader(
                 .padding(horizontal = 4.dp)
                 .height(1.dp)
                 .clip(RoundedCornerShape(999.dp))
-                .background(InfinityColors.HairlineBorder)
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(accent.copy(alpha = 0.30f), InfinityColors.HairlineBorder)
+                    )
+                )
         )
 
         if (!badgeText.isNullOrBlank()) {

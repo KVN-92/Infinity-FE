@@ -99,6 +99,7 @@ import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 
@@ -139,7 +140,8 @@ fun LivingFullBleedArtworkBackdrop(
     artworkPath: String?,
     accent: Color = LocalAccentColor.current,
     modifier: Modifier = Modifier,
-    darkenAlpha: Float = 0.68f,
+    secondaryAccent: Color = LocalSecondaryAccentColor.current,
+    darkenAlpha: Float = 0.66f,
     customArtworkModel: Any? = null
 ) {
     val context = LocalContext.current
@@ -165,7 +167,7 @@ fun LivingFullBleedArtworkBackdrop(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .neonAmbientBackdrop(accent = accent)
+            .neonAmbientBackdrop(accent = accent, secondaryAccent = secondaryAccent)
     ) {
         AnimatedContent(
             targetState = blurredRequest,
@@ -189,29 +191,50 @@ fun LivingFullBleedArtworkBackdrop(
                                 scaleY = 1.08f
                             }
                     )
-                    // Silky darkened cinema veil with subtle radial ambient edge wash
+                    // Silky darkened cinema veil blended with dual radial color pools
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawBehind {
+                                val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
                                 drawRect(
                                     brush = Brush.verticalGradient(
                                         colors = listOf(
-                                            InfinityColors.ObsidianBase.copy(alpha = (darkenAlpha - 0.08f).coerceIn(0.45f, 0.85f)),
-                                            InfinityColors.ObsidianBase.copy(alpha = darkenAlpha.coerceIn(0.55f, 0.88f)),
-                                            InfinityColors.OledBlack.copy(alpha = (darkenAlpha + 0.14f).coerceIn(0.68f, 0.94f))
+                                            InfinityColors.ObsidianBase.copy(alpha = (darkenAlpha - 0.10f).coerceIn(0.42f, 0.84f)),
+                                            InfinityColors.ObsidianBase.copy(alpha = darkenAlpha.coerceIn(0.52f, 0.86f)),
+                                            InfinityColors.OledBlack.copy(alpha = (darkenAlpha + 0.14f).coerceIn(0.66f, 0.94f))
                                         )
                                     )
                                 )
                                 drawRect(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            accent.copy(alpha = 0.14f),
+                                            accent.copy(alpha = 0.21f),
+                                            accent.copy(alpha = 0.07f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.36f, size.height * 0.28f),
+                                        radius = maxDim * 0.78f
+                                    )
+                                )
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            secondaryAccent.copy(alpha = 0.16f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.82f, size.height * 0.78f),
+                                        radius = maxDim * 0.68f
+                                    )
+                                )
+                                drawRect(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
                                             Color.Transparent,
                                             InfinityColors.OledBlack.copy(alpha = 0.42f)
                                         ),
-                                        center = Offset(size.width * 0.5f, size.height * 0.42f),
-                                        radius = maxOf(size.width, size.height) * 0.72f
+                                        center = Offset(size.width * 0.5f, size.height * 0.48f),
+                                        radius = maxDim * 0.82f
                                     )
                                 )
                             }
@@ -488,38 +511,45 @@ fun LeftSlideOutPageDrawerOverlay(
             )
 
             var sheetSwipeDrag by remember { mutableFloatStateOf(0f) }
-            Box(
+            val bladeInset = if (metrics.isCompactHeight) 8.dp else 10.dp
+            val bladeShape = RoundedCornerShape(18.dp)
+            Surface(
+                shape = bladeShape,
+                color = Color.Transparent,
+                border = BorderStroke(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        listOf(
+                            lerp(InfinityColors.HairlineTopRim, accent, 0.35f),
+                            InfinityColors.HairlineBottomRim
+                        )
+                    )
+                ),
                 modifier = Modifier
                     .align(Alignment.CenterStart)
+                    .padding(start = bladeInset, top = bladeInset, bottom = bladeInset)
                     .fillMaxHeight()
                     .width(drawerWidth)
                     .animateEnterExit(
                         enter = slideInHorizontally(
                             animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
-                            initialOffsetX = { -it }
+                            initialOffsetX = { -it - 24 }
                         ),
                         exit = slideOutHorizontally(
                             animationSpec = tween(150),
-                            targetOffsetX = { -it }
+                            targetOffsetX = { -it - 24 }
                         )
                     )
                     .testTag("left_page_drawer_sheet")
+                    .clip(bladeShape)
                     .background(
                         Brush.verticalGradient(
                             colors = listOf(
-                                InfinityColors.DrawerSheetTop,
+                                lerp(InfinityColors.DrawerSheetTop, accent, 0.06f),
                                 InfinityColors.DrawerSheetBottom
                             )
                         )
                     )
-                    .drawBehind {
-                        drawLine(
-                            color = InfinityColors.HairlineTopRim,
-                            start = Offset(size.width - 1f, 0f),
-                            end = Offset(size.width - 1f, size.height),
-                            strokeWidth = 1.dp.toPx()
-                        )
-                    }
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures(
                             onDragStart = { sheetSwipeDrag = 0f },
@@ -544,7 +574,7 @@ fun LeftSlideOutPageDrawerOverlay(
                         .fillMaxSize()
                         .padding(
                             horizontal = if (metrics.isCompactDisplay) 10.dp else 12.dp,
-                            vertical = if (metrics.isCompactHeight) 10.dp else 14.dp
+                            vertical = if (metrics.isCompactHeight) 10.dp else 13.dp
                         ),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -560,29 +590,47 @@ fun LeftSlideOutPageDrawerOverlay(
                                 .padding(horizontal = 4.dp, vertical = 2.dp)
                                 .testTag("left_drawer_brand_header")
                         ) {
-                            InfinityBrandMark(
-                                width = 28.dp,
-                                height = 14.dp,
-                                accent = Color.White,
-                                showAmbientHalo = false,
-                                contentDescriptionText = "Infinity"
-                            )
-                            if (onOpenPageActions != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                InfinityBrandMark(
+                                    width = 30.dp,
+                                    height = 15.dp,
+                                    accent = accent,
+                                    showAmbientHalo = true,
+                                    contentDescriptionText = "Infinity"
+                                )
                                 Text(
-                                    text = "Options",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = InfinityColors.TextSecondary,
+                                    text = "INFINITY FE",
+                                    style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 1.1.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = InfinityColors.TextPrimary
+                                )
+                            }
+                            if (onOpenPageActions != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = lerp(InfinityColors.GlassSurfaceTop, accent, 0.14f),
+                                    border = BorderStroke(0.85.dp, accent.copy(alpha = 0.45f)),
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(999.dp))
                                         .focusProperties { canFocus = false }
                                         .clickable {
                                             InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
                                             onDismiss()
                                             onOpenPageActions()
                                         }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
                                         .testTag("left_drawer_page_actions_pill")
-                                )
+                                ) {
+                                    Text(
+                                        text = "Options",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = accent,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                                    )
+                                }
                             }
                         }
 
@@ -777,11 +825,13 @@ private fun LeftDrawerSteamPageCard(
     badgeText: String?,
     isActivePage: Boolean,
     isFocused: Boolean,
-    accent: Color,
+    @Suppress("UNUSED_PARAMETER") accent: Color,
     compact: Boolean,
     onClick: () -> Unit,
     testTag: String
 ) {
+    val sectionAccent = InfinityColors.sectionSignatureColor(section)
+    val sectionSecondary = InfinityColors.sectionSecondaryColor(section)
     val highlighted = isFocused || isActivePage
     val scale by animateFloatAsState(
         targetValue = if (isFocused) 1.018f else 1.0f,
@@ -790,8 +840,8 @@ private fun LeftDrawerSteamPageCard(
     )
     val bgColor by animateColorAsState(
         targetValue = when {
-            isFocused -> InfinityColors.GlassSurfaceFocusedTop
-            isActivePage -> InfinityColors.GlassSurfaceTop.copy(alpha = 0.86f)
+            isFocused -> lerp(InfinityColors.GlassSurfaceFocusedTop, sectionAccent, 0.20f)
+            isActivePage -> lerp(InfinityColors.GlassSurfaceTop, sectionAccent, 0.14f)
             else -> Color.Transparent
         },
         animationSpec = ConsoleMotion.MicroColorSpec,
@@ -806,14 +856,22 @@ private fun LeftDrawerSteamPageCard(
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
         label = "drawerActiveBarHeight"
     )
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(12.dp)
 
     Surface(
         shape = shape,
         color = bgColor,
         border = when {
-            isFocused -> BorderStroke(1.75.dp, accent)
-            isActivePage -> BorderStroke(0.85.dp, InfinityColors.HairlineTopRim)
+            isFocused -> BorderStroke(
+                width = 1.75.dp,
+                brush = Brush.linearGradient(listOf(sectionAccent, sectionSecondary))
+            )
+            isActivePage -> BorderStroke(
+                width = 1.05.dp,
+                brush = Brush.linearGradient(
+                    listOf(sectionAccent.copy(alpha = 0.70f), sectionSecondary.copy(alpha = 0.45f))
+                )
+            )
             else -> null
         },
         modifier = Modifier
@@ -844,17 +902,34 @@ private fun LeftDrawerSteamPageCard(
         ) {
             Box(
                 modifier = Modifier
-                    .width(2.5.dp)
+                    .width(3.dp)
                     .height(barHeight)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(if (highlighted) accent else Color.Transparent)
+                    .background(
+                        if (highlighted) {
+                            Brush.verticalGradient(listOf(sectionAccent, sectionSecondary))
+                        } else {
+                            Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                        }
+                    )
             )
-            Icon(
-                imageVector = pageDrawerIconFor(section),
-                contentDescription = null,
-                tint = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
-                modifier = Modifier.size(if (compact) 19.dp else 21.dp)
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (compact) 28.dp else 30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (highlighted) sectionAccent.copy(alpha = 0.22f)
+                        else sectionAccent.copy(alpha = 0.11f)
+                    )
+            ) {
+                Icon(
+                    imageVector = pageDrawerIconFor(section),
+                    contentDescription = null,
+                    tint = if (isFocused) InfinityColors.TextPrimary else sectionAccent,
+                    modifier = Modifier.size(if (compact) 16.dp else 18.dp)
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = section.label,
@@ -877,8 +952,11 @@ private fun LeftDrawerSteamPageCard(
             if (!badgeText.isNullOrBlank()) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = InfinityColors.ObsidianElevated,
-                    border = BorderStroke(0.75.dp, InfinityColors.HairlineBorder)
+                    color = sectionAccent.copy(alpha = if (highlighted) 0.24f else 0.14f),
+                    border = BorderStroke(
+                        width = 0.85.dp,
+                        color = sectionAccent.copy(alpha = if (highlighted) 0.78f else 0.42f)
+                    )
                 ) {
                     Text(
                         text = badgeText,
@@ -887,9 +965,9 @@ private fun LeftDrawerSteamPageCard(
                             fontFeatureSettings = "tnum"
                         ),
                         fontFamily = InfinityMonoFont,
-                        fontWeight = FontWeight.SemiBold,
-                        color = InfinityColors.TextPrimary,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        fontWeight = FontWeight.Bold,
+                        color = if (highlighted) InfinityColors.TextPrimary else sectionAccent,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.5.dp)
                     )
                 }
             }
@@ -1017,12 +1095,20 @@ private fun DrawerSingleScreenTelemetryStrip(
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             chips.forEach { (k, v) ->
+                val chipColor = when {
+                    k == "TEMP" && isHot -> InfinityColors.Danger
+                    k == "TEMP" -> Color(0xFF22D3EE)
+                    k == "CPU" -> Color(0xFF60A5FA)
+                    k == "GPU" -> Color(0xFF2DD4BF)
+                    k == "RAM" -> Color(0xFF818CF8)
+                    else -> accent
+                }
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = k,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
                         fontFamily = InfinityMonoFont,
-                        color = InfinityColors.TextMuted
+                        color = chipColor.copy(alpha = 0.85f)
                     )
                     Text(
                         text = v,
@@ -1032,7 +1118,7 @@ private fun DrawerSingleScreenTelemetryStrip(
                         ),
                         fontFamily = InfinityMonoFont,
                         fontWeight = FontWeight.SemiBold,
-                        color = if (k == "TEMP" && isHot) InfinityColors.Danger else InfinityColors.TextPrimary
+                        color = if (k == "TEMP" && isHot) InfinityColors.Danger else chipColor
                     )
                 }
             }

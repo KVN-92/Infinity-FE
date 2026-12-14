@@ -1052,7 +1052,7 @@ fun SingleScreenHomeScreen(
                                                                 )
                                                                 if (!uiState.settings.isChildModeActive) {
                                                                     ConsoleOsActionButton(
-                                                                        label = "",
+                                                                        label = "Details",
                                                                         leadingIcon = Icons.Rounded.Info,
                                                                         accent = accent,
                                                                         primary = false,
@@ -1060,14 +1060,6 @@ fun SingleScreenHomeScreen(
                                                                         onClick = { onOpenDetails(selectedGame.id) }
                                                                     )
                                                                 }
-                                                                ConsoleOsActionButton(
-                                                                    label = "Play",
-                                                                    leadingIcon = Icons.Rounded.PlayArrow,
-                                                                    accent = accent,
-                                                                    primary = true,
-                                                                    compact = true,
-                                                                    onClick = { onLaunchGame(selectedGame) }
-                                                                )
                                                             }
                                                         }
                                                     }
@@ -1390,27 +1382,21 @@ private fun SingleScreenLandscapeShowcasePane(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ConsoleOsActionButton(
-                                label = "Play",
-                                leadingIcon = Icons.Rounded.PlayArrow,
-                                accent = accent,
-                                primary = true,
-                                onClick = { onLaunchGame(targetGame) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            ConsoleOsActionButton(
-                                label = "",
+                                label = if (targetGame.isFavorite) "Favorited" else "Favorite",
                                 leadingIcon = if (targetGame.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                accent = InfinityColors.Danger,
-                                primary = false,
-                                onClick = { onToggleFavorite(targetGame.id) }
+                                accent = if (targetGame.isFavorite) InfinityColors.Danger else accent,
+                                primary = targetGame.isFavorite,
+                                onClick = { onToggleFavorite(targetGame.id) },
+                                modifier = Modifier.weight(1f)
                             )
                             if (!isChildMode) {
                                 ConsoleOsActionButton(
-                                    label = "",
+                                    label = "Details",
                                     leadingIcon = Icons.Rounded.Info,
                                     accent = accent,
                                     primary = false,
-                                    onClick = { onOpenDetails(targetGame.id) }
+                                    onClick = { onOpenDetails(targetGame.id) },
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }

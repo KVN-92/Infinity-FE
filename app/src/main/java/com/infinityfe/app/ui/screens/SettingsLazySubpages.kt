@@ -413,7 +413,7 @@ internal fun SettingsLazyDetailSubcategory(
             .fillMaxSize()
             .neonAmbientBackdrop(accent)
     ) {
-        val isTwoColumn = maxWidth >= 600.dp
+        val isTwoColumn = false
 
         val visualRows: List<List<LazyDetailEntry>> = remember(deduplicatedEntries, isTwoColumn) {
             if (!isTwoColumn) {

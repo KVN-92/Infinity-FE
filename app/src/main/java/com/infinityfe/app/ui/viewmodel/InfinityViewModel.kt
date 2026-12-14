@@ -491,7 +491,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 shortName = "ANDROID",
                 manufacturer = "Android",
                 releaseYear = 2026,
-                accentHex = "#94A3B8",
+                accentHex = "#34D399",
                 gameCount = androidGamesApps.size,
                 totalPlaytimeSeconds = 0L,
                 usesDualScreen = false,
@@ -525,7 +525,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             shortName = "ALL",
             manufacturer = "Library",
             releaseYear = 2026,
-            accentHex = "#94A3B8",
+            accentHex = "#00E5FF",
             gameCount = allGames.size,
             totalPlaytimeSeconds = allGames.sumOf { it.playtimeSeconds },
             usesDualScreen = false,
@@ -542,7 +542,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             shortName = "FAVORITES",
             manufacturer = if (snap.effectiveSettings.isChildModeActive) "Kid Favorites" else "Library",
             releaseYear = 2026,
-            accentHex = "#94A3B8",
+            accentHex = "#FB7185",
             gameCount = favoriteGames.size,
             totalPlaytimeSeconds = favoriteGames.sumOf { it.playtimeSeconds },
             usesDualScreen = false,
@@ -560,7 +560,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 shortName = "COLLECTIONS",
                 manufacturer = "Library",
                 releaseYear = 2026,
-                accentHex = "#94A3B8",
+                accentHex = "#818CF8",
                 gameCount = collections.size,
                 totalPlaytimeSeconds = collectionGames.sumOf { it.playtimeSeconds },
                 usesDualScreen = false,
@@ -1491,28 +1491,59 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                         onConsoleLevel1 -> state.highlightedConsole?.previewCovers?.firstOrNull()
                         else -> state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
                     }
+                    val consoleSignatureHex = when {
+                        usesKidChrome || activeSection != FrontendSection.LOCAL_LIBRARY -> null
+                        onConsoleLevel1 -> state.highlightedConsole?.accentHex
+                        state.coordinator.openedConsoleId != null ->
+                            state.openedFolderTile?.accentHex ?: state.selectedPlatform?.accentHex
+                        else -> state.selectedPlatform?.accentHex
+                    }?.takeIf { it.isNotBlank() }
                     val accentKey = if (childProfile != null) {
                         "CHILD:${childProfile.accentHex}:${childProfile.resolvedKidWorld.secondaryHex}"
                     } else {
                         state.settings.fixedAccentHex
                     }
-                    Triple(activeSection, artPath, state.settings.dynamicAccentEnabled) to accentKey
+                    listOf(
+                        activeSection.name,
+                        artPath.orEmpty(),
+                        state.settings.dynamicAccentEnabled.toString(),
+                        accentKey,
+                        consoleSignatureHex.orEmpty()
+                    )
                 }
                 .distinctUntilChanged()
-                .collectLatest { (tuple, accentKey) ->
-                    val (activeSection, artPath, dynamicEnabled) = tuple
-                    val (primaryArgb, secondaryArgb) = if (accentKey.startsWith("CHILD:")) {
+                .collectLatest { values ->
+                    val activeSection = FrontendSection.valueOf(values[0])
+                    val artPath = values[1].ifBlank { null }
+                    val dynamicEnabled = values[2].toBoolean()
+                    val accentKey = values[3]
+                    val consoleSignatureHex = values[4].ifBlank { null }
+
+                    val (primaryArgb, secondaryArgb, fallbackHex) = if (accentKey.startsWith("CHILD:")) {
                         val parts = accentKey.removePrefix("CHILD:").split(':')
                         val pHex = parts.getOrNull(0).orEmpty().ifBlank { InfinityColors.DefaultAccentHex }
                         val sHex = parts.getOrNull(1).orEmpty().ifBlank { pHex }
-                        DynamicPaletteExtractor.parseColorArgb(pHex) to DynamicPaletteExtractor.parseColorArgb(sHex)
+                        Triple(
+                            DynamicPaletteExtractor.parseColorArgb(pHex),
+                            DynamicPaletteExtractor.parseColorArgb(sHex),
+                            pHex
+                        )
                     } else if (InfinityColors.isPerPageAuto(accentKey)) {
-                        val palette = InfinityColors.sectionPalette(activeSection)
-                        palette.primaryArgb to palette.secondaryArgb
+                        if (activeSection == FrontendSection.LOCAL_LIBRARY && consoleSignatureHex != null) {
+                            val consolePrimary = DynamicPaletteExtractor.parseColorArgb(
+                                consoleSignatureHex,
+                                InfinityColors.LocalLibraryAccentArgb
+                            )
+                            val consoleSecondary = InfinityColors.complementarySecondaryArgb(consoleSignatureHex)
+                            Triple(consolePrimary, consoleSecondary, consoleSignatureHex)
+                        } else {
+                            val palette = InfinityColors.sectionPalette(activeSection)
+                            Triple(palette.primaryArgb, palette.secondaryArgb, InfinityColors.DefaultAccentHex)
+                        }
                     } else {
                         val customPrimary = DynamicPaletteExtractor.parseColorArgb(accentKey)
                         val customSecondary = InfinityColors.complementarySecondaryArgb(accentKey)
-                        customPrimary to customSecondary
+                        Triple(customPrimary, customSecondary, accentKey)
                     }
                     if (activeSection != FrontendSection.LOCAL_LIBRARY || !dynamicEnabled) {
                         coordinator.setAccentColors(
@@ -1535,18 +1566,18 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                         )
                         return@collectLatest
                     }
-                    // Cache miss: apply page neon pair immediately, then debounce + yield during rapid scroll bursts
+                    // Cache miss: apply console/page dual-tone pair immediately, then debounce + yield during rapid scroll bursts
                     coordinator.setAccentColors(
                         unifiedArgb = primaryArgb,
                         secondaryArgb = secondaryArgb,
-                        backdropGlowArgb = coordinator.state.value.dynamicAccentColorArgb
+                        backdropGlowArgb = primaryArgb
                     )
                     delay(220L)
                     UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 1_500L)
                     val backdropArgb = DynamicPaletteExtractor.extractAccentArgb(
                         context = container.appContext,
                         imagePathOrUri = artPath,
-                        fallbackHex = InfinityColors.DefaultAccentHex,
+                        fallbackHex = fallbackHex,
                         dynamicEnabled = true
                     )
                     coordinator.setAccentColors(

@@ -1466,7 +1466,7 @@ private fun CompanionLocalGameShowcase(
                             ) {
                                 CompanionBadge(
                                     text = platform?.shortName ?: game.platformId.uppercase(),
-                                    color = InfinityColors.SteamSteel,
+                                    color = platAccent,
                                     filled = false
                                 )
                                 game.region?.takeIf { it.isNotBlank() }?.let { region ->
@@ -1520,17 +1520,9 @@ private fun CompanionLocalGameShowcase(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             ConsoleOsActionButton(
-                                label = "Play",
-                                leadingIcon = Icons.Rounded.PlayArrow,
-                                accent = platAccent,
-                                primary = true,
-                                compact = true,
-                                onClick = { onLaunchGame(game) }
-                            )
-                            ConsoleOsActionButton(
                                 label = "Details",
                                 leadingIcon = Icons.Rounded.Info,
-                                accent = InfinityColors.SteamSteel,
+                                accent = platAccent,
                                 primary = false,
                                 compact = true,
                                 onClick = { onOpenDetails(game.id) }

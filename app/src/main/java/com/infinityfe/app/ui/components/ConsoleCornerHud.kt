@@ -36,9 +36,77 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
+import com.infinityfe.app.audio.InfinityAudioBridge
+import com.infinityfe.app.audio.UiSoundKind
+import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+
+/**
+ * Glowing ∞ Infinity-FE HUD mark anchored top-left across headers (tappable on touch to open
+ * the floating [Start] navigation blade when provided).
+ */
+@Composable
+fun HudGlowingInfinityMark(
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    secondaryAccent: Color = LocalSecondaryAccentColor.current,
+    onClick: (() -> Unit)? = null
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Surface(
+        shape = shape,
+        color = Color.Transparent,
+        border = BorderStroke(
+            width = 0.9.dp,
+            brush = Brush.linearGradient(
+                listOf(accent.copy(alpha = 0.62f), secondaryAccent.copy(alpha = 0.34f))
+            )
+        ),
+        modifier = modifier
+            .height(32.dp)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        lerp(InfinityColors.GlassSurfaceTop, accent, 0.14f),
+                        InfinityColors.GlassSurfaceBottom
+                    )
+                )
+            )
+            .focusProperties { canFocus = false }
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable {
+                        InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+                        onClick()
+                    }
+                } else Modifier
+            )
+            .testTag("hud_glowing_infinity_mark")
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.padding(horizontal = 10.dp)
+        ) {
+            InfinityBrandMark(
+                width = 24.dp,
+                height = 12.dp,
+                accent = accent,
+                showAmbientHalo = true,
+                contentDescriptionText = "Infinity FE"
+            )
+        }
+    }
+}
+
 /**
  * Borderless floating top-right status HUD:
- * Crisp small white Wi-Fi, Battery, and Clock indicators with soft dark drop shadow so they float
+ * Crisp Wi-Fi, color-coded Battery, and monospace Clock indicators with soft dark drop shadow so they float
  * effortlessly over full-bleed blurred cover art without reserving a full-width top bar.
  * Discreetly includes Child Mode / Guest Lock status pill only when active.
  */
@@ -53,6 +121,7 @@ fun ConsoleCornerHud(
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.compactHud
+    val accent = LocalAccentColor.current
     val textShadow = Shadow(
         color = Color.Black.copy(alpha = 0.82f),
         offset = Offset(0f, 1.5f),
@@ -60,7 +129,13 @@ fun ConsoleCornerHud(
     )
     val batteryTint = when {
         telemetry.batteryPercent < 15 -> InfinityColors.Danger
+        telemetry.isCharging -> InfinityColors.Success
         else -> Color.White.copy(alpha = 0.94f)
+    }
+    val wifiTint = if (telemetry.isWifiConnected) {
+        lerp(Color.White, accent, 0.35f).copy(alpha = 0.95f)
+    } else {
+        InfinityColors.TextMuted
     }
 
     Row(
@@ -143,11 +218,11 @@ fun ConsoleCornerHud(
             }
         }
 
-        // Borderless crisp white Wi-Fi icon
+        // Borderless crisp Wi-Fi icon
         Icon(
             imageVector = if (telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
             contentDescription = if (telemetry.isWifiConnected) "Wi-Fi Connected" else "Wi-Fi Offline",
-            tint = if (telemetry.isWifiConnected) Color.White.copy(alpha = 0.92f) else InfinityColors.TextMuted,
+            tint = wifiTint,
             modifier = Modifier.size(if (compact) 13.dp else 14.dp)
         )
 

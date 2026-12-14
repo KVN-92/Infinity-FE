@@ -537,8 +537,8 @@ internal fun CompanionRaOverview(
                     } else 0f
                     ThinGlowingProgressBar(
                         fraction = progressFraction,
-                        startColor = accent,
-                        endColor = InfinityColors.TrophyGold,
+                        startColor = if (progressFraction >= 1f) Color(0xFFF59E0B) else InfinityColors.DownloadsPrimary,
+                        endColor = if (progressFraction >= 1f) InfinityColors.TrophyGold else InfinityColors.DownloadsSecondary,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -651,8 +651,8 @@ internal fun CompanionRaOverview(
 
                     ThinGlowingProgressBar(
                         fraction = highlightedGame.completionFraction,
-                        startColor = accent,
-                        endColor = InfinityColors.TrophyGold,
+                        startColor = if (highlightedGame.completionFraction >= 1f) Color(0xFFF59E0B) else InfinityColors.DownloadsPrimary,
+                        endColor = if (highlightedGame.completionFraction >= 1f) InfinityColors.TrophyGold else InfinityColors.DownloadsSecondary,
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -797,7 +797,7 @@ internal fun CompanionDownloadsOverview(
                         }
                         ThinGlowingProgressBar(
                             fraction = activeTransfer.fraction,
-                            startColor = accent,
+                            startColor = InfinityColors.DownloadsPrimary,
                             endColor = InfinityColors.DownloadsSecondary,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -863,8 +863,8 @@ internal fun CompanionDownloadsOverview(
                         }
                         ThinGlowingProgressBar(
                             fraction = scrapeFrac,
-                            startColor = InfinityColors.DownloadsSecondary,
-                            endColor = accent,
+                            startColor = InfinityColors.DownloadsPrimary,
+                            endColor = InfinityColors.DownloadsSecondary,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }

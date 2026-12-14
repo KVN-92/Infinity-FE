@@ -81,8 +81,9 @@ object DynamicPaletteExtractor {
             }
 
             val palette = Palette.from(bitmap).maximumColorCount(16).generate()
-            val rawRgb = palette.mutedSwatch?.rgb
-                ?: palette.vibrantSwatch?.rgb
+            val rawRgb = palette.vibrantSwatch?.rgb
+                ?: palette.lightVibrantSwatch?.rgb
+                ?: palette.mutedSwatch?.rgb
                 ?: palette.lightMutedSwatch?.rgb
                 ?: palette.dominantSwatch?.rgb
                 ?: fallbackArgb.toInt()
@@ -98,9 +99,9 @@ object DynamicPaletteExtractor {
     private fun softenBackdropTint(argb: Int): Int {
         val hsl = FloatArray(3)
         ColorUtils.colorToHSL(argb, hsl)
-        // Restrain saturation and luminance so backdrop glows stay calm and never clash with obsidian UI
-        hsl[1] = hsl[1].coerceIn(0.24f, 0.50f)
-        hsl[2] = hsl[2].coerceIn(0.46f, 0.64f)
+        // Keep saturation vivid enough for lush atmospheric color pools over matte obsidian glass
+        hsl[1] = hsl[1].coerceIn(0.45f, 0.84f)
+        hsl[2] = hsl[2].coerceIn(0.48f, 0.66f)
         return ColorUtils.HSLToColor(hsl)
     }
 }

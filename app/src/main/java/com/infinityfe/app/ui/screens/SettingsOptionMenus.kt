@@ -118,10 +118,12 @@ import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.buttonGlyphMenuLabel
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.data.prefs.DEFAULT_STEAM_ACCENT_HEX
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.STEAMOS_ACCENT_OPTIONS
 import com.infinityfe.app.ui.theme.UiTokens
 import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -882,7 +884,7 @@ private fun DisplayTabMenu(
     // ── Play Companion & Hardware Telemetry ──────────────────────────────────
     ConsoleSettingsSectionHeader(
         title = "Play Companion & Telemetry",
-        subtitle = "Bottom-screen guides, two-screen emulator handoff, and monochrome hardware telemetry"
+        subtitle = "Bottom-screen guides, two-screen emulator handoff, and color-coded hardware telemetry"
     )
 
     val compEnabled = uiState.settings.companionEnabled
@@ -943,7 +945,7 @@ private fun DisplayTabMenu(
         meta = FocusedSettingsItemMeta(
             key = "disp_companion_telemetry_master",
             title = "Show Hardware Telemetry Bar",
-            description = "Displays clean monochrome Temp, Fan, CPU, GPU, Wattage, and RAM chips on Display 1 (alerts red only >= 70°C). Turning off shuts down sensor polling completely.",
+            description = "Displays color-coded Cool-Tech Temp, Fan, CPU, GPU, Wattage, and RAM micro-gauges on Display 1 (alerts red >= 70°C). Turning off shuts down sensor polling completely.",
             currentValue = if (telemetryMasterOn) "Enabled" else "Off (Zero Polling)",
             kind = SettingsControlKind.TOGGLE,
             confirmLabel = "Toggle",
@@ -953,7 +955,7 @@ private fun DisplayTabMenu(
     ) { actions.onSetCompanionTelemetryBarEnabled(!telemetryMasterOn) }
     ConsoleToggleRow(
         title = "Show Hardware Telemetry Bar",
-        subtitle = if (telemetryMasterOn) "Low-overhead monochrome stats on Display 1" else "Sensor polling fully stopped for zero background wakeups",
+        subtitle = if (telemetryMasterOn) "Color-coded sensor icons, monospace stats & glowing micro-bars on Display 1" else "Sensor polling fully stopped for zero background wakeups",
         checked = telemetryMasterOn,
         onCheckedChange = {
             actions.onTouchInput()
@@ -1144,10 +1146,51 @@ private fun DisplayTabMenu(
         }
     }
 
-    // ── Backdrop, Launch Motion & Idle AMOLED Protection ─────────────────────
+    // ── Accent Theme, Backdrop, Launch Motion & Idle AMOLED Protection ───────
     ConsoleSettingsSectionHeader(
-        title = "Backdrop, Launch Motion & OLED Protection",
-        subtitle = "Dimmed cover-art blur, 350ms cover-zoom ignition, and pure #000000 idle saver"
+        title = "Accent Theme, Backdrop & OLED Protection",
+        subtitle = "Dynamic console/page signature colors, dual radial backdrop pools, and #000000 idle saver"
+    )
+
+    val currentAccentRaw = uiState.settings.fixedAccentHex
+    val accentIdx = STEAMOS_ACCENT_OPTIONS.indexOfFirst { (hex, _) ->
+        hex.equals(currentAccentRaw, ignoreCase = true)
+    }.let { if (it >= 0) it else 0 }
+    val currentAccentPair = STEAMOS_ACCENT_OPTIONS[accentIdx]
+    val isDefaultAutoAccent = InfinityColors.isPerPageAuto(currentAccentRaw)
+    val stepAccentOption: (Int) -> Unit = { delta ->
+        val nextIdx = (accentIdx + delta).mod(STEAMOS_ACCENT_OPTIONS.size)
+        actions.onSetFixedAccentHex(STEAMOS_ACCENT_OPTIONS[nextIdx].first)
+    }
+    val fAccentTheme = focusScope.item(
+        "disp_accent_theme", 80,
+        meta = FocusedSettingsItemMeta(
+            key = "disp_accent_theme",
+            title = "Accent Color Theme",
+            description = "Auto adapts focus rings, pills, and ambient lighting to each console brand and page signature color, or lock a fixed Cool-Tech tone.",
+            currentValue = currentAccentPair.second,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Next Theme",
+            secondaryLabel = if (!isDefaultAutoAccent) "Reset Auto" else null
+        ),
+        onStep = stepAccentOption,
+        onSecondary = if (!isDefaultAutoAccent) ({ actions.onSetFixedAccentHex(DEFAULT_STEAM_ACCENT_HEX) }) else null
+    ) { stepAccentOption(1) }
+    ConsoleStepperRow(
+        title = "Accent Color Theme",
+        subtitle = if (isDefaultAutoAccent) {
+            "Per-console & per-page signature colors with dual-tone focus rings"
+        } else {
+            "Locked across all menus and shelves (${currentAccentPair.first})"
+        },
+        currentValue = currentAccentPair.second,
+        isFocused = fAccentTheme,
+        secondaryBadgeLabel = if (!isDefaultAutoAccent) "${glyphs.favorite} Auto" else null,
+        onStep = { delta ->
+            actions.onTouchInput()
+            stepAccentOption(delta)
+        },
+        modifier = Modifier.testTag("settings_accent_color_stepper")
     )
 
     val dynBackdrop = uiState.settings.dynamicAccentEnabled

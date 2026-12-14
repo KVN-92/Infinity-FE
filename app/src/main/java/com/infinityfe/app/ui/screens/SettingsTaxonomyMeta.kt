@@ -45,17 +45,31 @@ internal fun settingsSubcategoryIcon(subcategory: SettingsSubcategory): ImageVec
     SettingsSubcategory.ABOUT_OVERVIEW -> Icons.Rounded.Info
 }
 
-internal fun settingsCategoryAccentColor(@Suppress("UNUSED_PARAMETER") category: SettingsCategory): Color =
-    InfinityColors.SteamWhite
+internal fun settingsCategoryAccentColor(category: SettingsCategory): Color = when (category) {
+    SettingsCategory.LIBRARY -> Color(0xFF00E5FF)    // Electric Cyan
+    SettingsCategory.EMULATORS -> Color(0xFF3B82F6)  // Anodized Cobalt
+    SettingsCategory.DISPLAY -> Color(0xFF38BDF8)    // Steel Sky
+    SettingsCategory.CONTROLS -> Color(0xFF14B8A6)   // Cyber Teal
+    SettingsCategory.AUDIO -> Color(0xFF818CF8)      // Cool Indigo
+    SettingsCategory.ONLINE -> Color(0xFF06B6D4)     // Glacier Aqua
+    SettingsCategory.SYSTEM -> Color(0xFF60A5FA)     // Ice Sky
+}
 
-internal fun settingsCategorySecondaryColor(@Suppress("UNUSED_PARAMETER") category: SettingsCategory): Color =
-    InfinityColors.SteamSlateSecondary
+internal fun settingsCategorySecondaryColor(category: SettingsCategory): Color = when (category) {
+    SettingsCategory.LIBRARY -> Color(0xFF38BDF8)
+    SettingsCategory.EMULATORS -> Color(0xFF60A5FA)
+    SettingsCategory.DISPLAY -> Color(0xFF818CF8)
+    SettingsCategory.CONTROLS -> Color(0xFF34D399)
+    SettingsCategory.AUDIO -> Color(0xFFC084FC)
+    SettingsCategory.ONLINE -> Color(0xFF2DD4BF)
+    SettingsCategory.SYSTEM -> Color(0xFF38BDF8)
+}
 
-internal fun settingsSubcategoryAccentColor(@Suppress("UNUSED_PARAMETER") subcategory: SettingsSubcategory): Color =
-    InfinityColors.SteamWhite
+internal fun settingsSubcategoryAccentColor(subcategory: SettingsSubcategory): Color =
+    settingsCategoryAccentColor(SettingsCategory.parentOf(subcategory))
 
-internal fun settingsSubcategorySecondaryColor(@Suppress("UNUSED_PARAMETER") subcategory: SettingsSubcategory): Color =
-    InfinityColors.SteamSlateSecondary
+internal fun settingsSubcategorySecondaryColor(subcategory: SettingsSubcategory): Color =
+    settingsCategorySecondaryColor(SettingsCategory.parentOf(subcategory))
 
 internal fun subcategoryMetaKey(sub: SettingsSubcategory): String = when (sub) {
     SettingsSubcategory.EMULATORS_TAB -> "emu_manage_all"

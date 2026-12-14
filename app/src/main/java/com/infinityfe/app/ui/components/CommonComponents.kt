@@ -216,14 +216,30 @@ fun ConsoleOsPill(
                 scaleX = s
                 scaleY = s
             }
+            .drawBehind {
+                val p = focusProgressState.value.coerceIn(0f, 1f)
+                if (p > 0.02f) {
+                    val cr = CornerRadius(size.height / 2f, size.height / 2f)
+                    drawRoundRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                accent.copy(alpha = 0.26f * p),
+                                secondaryAccent.copy(alpha = 0.20f * p)
+                            )
+                        ),
+                        cornerRadius = cr,
+                        style = Stroke(width = 3.6.dp.toPx())
+                    )
+                }
+            }
             .clip(pillShape)
             .drawBehind {
                 val p = focusProgressState.value.coerceIn(0f, 1f)
                 drawRect(
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            lerp(InfinityColors.tintedGlassTop(accent, false), accent.copy(alpha = 0.28f), p),
-                            lerp(InfinityColors.tintedGlassBottom(accent, secondaryAccent, false), secondaryAccent.copy(alpha = 0.20f), p)
+                            lerp(InfinityColors.GlassSurfaceTop, lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.28f), p),
+                            lerp(InfinityColors.GlassSurfaceBottom, lerp(InfinityColors.GlassSurfaceFocusedBottom, secondaryAccent, 0.22f), p)
                         )
                     )
                 )
@@ -236,11 +252,11 @@ fun ConsoleOsPill(
                     outline = outline,
                     brush = Brush.linearGradient(
                         colors = listOf(
-                            lerp(accent.copy(alpha = 0.30f), accent, p),
-                            lerp(InfinityColors.HairlineBorder, secondaryAccent, p)
+                            lerp(InfinityColors.HairlineTopRim, accent, p),
+                            lerp(InfinityColors.HairlineBottomRim, secondaryAccent, p)
                         )
                     ),
-                    style = Stroke(width = lerpFloat(1.dp.toPx(), 1.65.dp.toPx(), p))
+                    style = Stroke(width = lerpFloat(0.85.dp.toPx(), 1.65.dp.toPx(), p))
                 )
             }
             .focusProperties { canFocus = false }
