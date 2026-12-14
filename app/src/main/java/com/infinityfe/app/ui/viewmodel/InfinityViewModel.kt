@@ -2729,6 +2729,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun openWizardPlatformEditor(platformId: String?) = coordinator.openWizardPlatformEditor(platformId)
     fun openWizardOnlineEditor(service: String?) = coordinator.openWizardOnlineEditor(service)
     fun setWizardStep(step: Int) = coordinator.setWizardStep(step)
+    fun jumpToWizardStep(step: Int) = jumpToWizardStepImpl(step)
     fun markWizardStepEdited(step: Int) = coordinator.markWizardStepEdited(step)
     fun syncWizardStep3PermSnapshot(mask: Int) = coordinator.syncWizardStep3PermSnapshot(mask)
     fun resetWizardStoragePath(isRom: Boolean) = resetWizardStoragePathImpl(isRom)

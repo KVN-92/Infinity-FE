@@ -223,6 +223,22 @@ internal fun InfinityViewModel.stepBackWizardImpl() {
     }
 }
 
+internal fun InfinityViewModel.jumpToWizardStepImpl(targetStep: Int) {
+    val state = uiState.value
+    val wiz = state.coordinator.setupWizard
+    if (wiz.transitionPhase != WizardTransitionPhase.NONE) return
+    val clamped = targetStep.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
+    val jumped = coordinator.jumpToWizardStep(
+        step = clamped,
+        hasAllFilesAccess = state.systemPermissions.allFilesAccess
+    )
+    if (jumped) {
+        InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+    } else {
+        InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
+    }
+}
+
 private suspend fun InfinityViewModel.writeWizardConfigBackupToDefaultFolder(): Boolean = withContext(Dispatchers.IO) {
     val jsonText = container.backupManager.exportBackupJson().getOrNull() ?: return@withContext false
     runCatching {

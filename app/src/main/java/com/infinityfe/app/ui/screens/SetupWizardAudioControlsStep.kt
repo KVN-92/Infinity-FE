@@ -1,12 +1,19 @@
 package com.infinityfe.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,11 +21,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -27,15 +34,25 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -48,29 +65,32 @@ import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.ui.components.ButtonGlyphCap
-import com.infinityfe.app.ui.components.ConsoleFocusItem
-import com.infinityfe.app.ui.components.InfinityCard
-import com.infinityfe.app.ui.components.InfinityIconBadge
-import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessVerticalHairline
 import com.infinityfe.app.ui.input.ControllerFeedback
 import com.infinityfe.app.ui.input.buttonGlyphsFor
+import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalButtonGlyphGeneration
-import com.infinityfe.app.ui.theme.UiTokens
+import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+import com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 import com.infinityfe.app.ui.viewmodel.InfinityViewModel
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * Step 7 of 8 — Sound, Haptics & Button Glyphs.
- * 2-column layout:
- * - Left column: Live ambient music toggle + interactive 0–100% sliders for Music Volume,
- *   Haptic Audio Volume, and Haptic Vibration Level (with live audio & buzz feedback).
- * - Right column: 2×2 visual controller cards showing real colored A/B/X/Y caps for Xbox,
- *   PlayStation, Nintendo, and Generic glyph styles.
+ * Step 7 of 8 — Sound & Controls (Frameless Hairline Redesign).
+ * - Left column (`col = 0`, `row = 0..2`): Flush hairline slider rows with thin glowing tracks,
+ *   live `tnum` percentages, `[A]` adjust-lock + `[LB]/[RB]` stepping, and a subtle 4-bar
+ *   animated soundwave cue beside Music Volume (active strictly while audible; 0 FPS when muted).
+ * - Right column (`col = 1..2`, `row = 0` & `row = 2`): Borderless 2×2 hairline grid displaying
+ *   matte dome button caps for Generic (AYN), Xbox, PlayStation, and Switch.
  */
 @Composable
 internal fun WizardSoundAndControlsStep(
@@ -82,16 +102,15 @@ internal fun WizardSoundAndControlsStep(
     glyphConfirm: String
 ) {
     val accent = LocalAccentColor.current
+    val secondary = LocalSecondaryAccentColor.current
     val view = LocalView.current
     val settings = uiState.settings
     val wiz = uiState.coordinator.setupWizard
     val glyphs = buttonGlyphsFor(
         generation = LocalButtonGlyphGeneration.current,
-        swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+        swapConfirmBack = LocalSwapConfirmBackButtons.current
     )
     val isStepEdited = 7 in wiz.editedSteps
-    val rowSpacing = UiTokens.wizardRowSpacing(compactWidth)
-    val sectionSpacing = UiTokens.wizardSectionSpacing(compact)
 
     val musicEnabled = settings.homeMusicEnabled
     val rawMusicVolume = settings.musicVolume.coerceIn(0f, 1f)
@@ -107,7 +126,7 @@ internal fun WizardSoundAndControlsStep(
 
     fun updateMusicVolume(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
-        if (fromStep && kotlin.math.abs(clamped - musicVolume) < 0.001f) {
+        if (fromStep && abs(clamped - musicVolume) < 0.001f) {
             ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
@@ -118,7 +137,7 @@ internal fun WizardSoundAndControlsStep(
 
     fun updateUiSoundVolume(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
-        if (fromStep && kotlin.math.abs(clamped - uiSoundVolume) < 0.001f) {
+        if (fromStep && abs(clamped - uiSoundVolume) < 0.001f) {
             ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
@@ -131,7 +150,7 @@ internal fun WizardSoundAndControlsStep(
 
     fun updateHapticStrength(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
-        if (fromStep && kotlin.math.abs(clamped - hapticStrength) < 0.001f) {
+        if (fromStep && abs(clamped - hapticStrength) < 0.001f) {
             ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
@@ -150,11 +169,6 @@ internal fun WizardSoundAndControlsStep(
             val (idxNext, focusNext) = scope.register("wiz_audio_continue", row = 4, col = 0) {
                 viewModel.advanceWizardStep()
             }
-            val ctaAccent = wizardSmartContinueAccent(
-                isEdited = isStepEdited,
-                stepAccent = accent,
-                isFocused = focusNext
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -162,41 +176,31 @@ internal fun WizardSoundAndControlsStep(
             ) {
                 Text(
                     text = if (isAdjustingSlider) {
-                        "Adjusting slider — use ◀/▶ or [${glyphs.bumpers}], press [$glyphConfirm] when done"
+                        "Adjusting level — use ◀/▶ or [${glyphs.bumpers}], press [$glyphConfirm] when done"
                     } else {
-                        "Press [$glyphConfirm] to adjust sliders with ◀/▶ (0% = Off), or [${glyphs.bumpers}] to step"
+                        "Press [$glyphConfirm] on any slider to lock ◀/▶ adjust (0% = Off), or [${glyphs.bumpers}] to quick-step"
                     },
-                    style = MaterialTheme.typography.labelSmall.copy(lineHeight = 14.sp),
-                    color = if (isAdjustingSlider) InfinityColors.ActiveSelectionPaleYellow else InfinityColors.TextSecondary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isAdjustingSlider) InfinityColors.ElectricCyan else InfinityColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(end = 8.dp)
+                        .padding(end = 12.dp)
                 )
-                ConsoleFocusItem(
-                    focusKey = "wiz_step7_next_btn",
-                    isSelected = focusNext,
-                    isControllerMode = scope.isControllerMode,
-                    accent = ctaAccent,
-                    shape = RoundedCornerShape(999.dp),
-                    focusedScale = 1.05f,
-                    onFocused = { scope.onSelectIndex(idxNext) }
-                ) {
-                    WizardSmartContinuePill(
-                        isEdited = isStepEdited,
-                        buttonGlyph = glyphConfirm,
-                        startGlyph = glyphs.start,
-                        isFocused = focusNext,
-                        accent = accent,
-                        onClick = {
-                            viewModel.onTouchInput()
-                            scope.onSelectIndex(idxNext)
-                            viewModel.advanceWizardStep()
-                        },
-                        modifier = Modifier.testTag("wizard_step7_continue_button")
-                    )
-                }
+                WizardSmartContinuePill(
+                    isEdited = isStepEdited,
+                    buttonGlyph = glyphConfirm,
+                    startGlyph = glyphs.start,
+                    isFocused = focusNext,
+                    accent = accent,
+                    onClick = {
+                        viewModel.onTouchInput()
+                        scope.onSelectIndex(idxNext)
+                        viewModel.advanceWizardStep()
+                    },
+                    modifier = Modifier.testTag("wizard_step7_continue_button")
+                )
             }
         }
     ) {
@@ -204,30 +208,31 @@ internal fun WizardSoundAndControlsStep(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .testTag("wizard_sound_controls_step"),
-            horizontalArrangement = Arrangement.spacedBy(rowSpacing)
+                .testTag("wizard_sound_controls_step")
         ) {
-            // LEFT COLUMN: 3 Interactive 0–100% Sliders where 0% is Off (col = 0)
+            // LEFT COLUMN: 3 Flush Hairline Slider Rows (col = 0, row = 0..2)
             Column(
                 modifier = Modifier
-                    .weight(1.10f)
+                    .weight(1.08f)
                     .fillMaxHeight(),
-                verticalArrangement = Arrangement.spacedBy(sectionSpacing)
+                verticalArrangement = Arrangement.SpaceEvenly
             ) {
-                WizardInteractiveLevelSliderCard(
+                WizardFramelessSliderRow(
                     keyPrefix = "wiz_music_vol",
-                    title = "Background Music Volume",
-                    subtitle = if (musicVolume > 0.005f) "Ambient menu music (fades after 2m idle)" else "Off (raise above 0% to enable)",
+                    title = "Background Music",
+                    subtitle = if (musicVolume > 0.005f) "Ambient menu music (fades after 2m idle)" else "Muted — raise above 0% to preview",
                     icon = Icons.Rounded.MusicNote,
                     value = musicVolume,
-                    accent = InfinityColors.SteamCoolBlue,
+                    accent = accent,
+                    secondaryAccent = secondary,
                     row = 0,
                     isAdjusting = isAdjustingSlider,
+                    showSoundwaveBars = true,
                     glyphConfirm = glyphConfirm,
                     bumpersGlyph = glyphs.bumpers,
                     scope = scope,
-                    compactWidth = compactWidth,
                     compact = compact,
+                    drawBottomHairline = true,
                     onTouchInput = viewModel::onTouchInput,
                     onToggleAdjust = { viewModel.setWizardAdjustingSlider(!isAdjustingSlider) },
                     onSetAdjusting = { viewModel.setWizardAdjustingSlider(it) },
@@ -239,20 +244,22 @@ internal fun WizardSoundAndControlsStep(
                         .testTag("wizard_music_volume_slider")
                 )
 
-                WizardInteractiveLevelSliderCard(
+                WizardFramelessSliderRow(
                     keyPrefix = "wiz_ui_sound_vol",
                     title = "Menu Sound Volume",
-                    subtitle = "SteamOS matte focus ticks & confirm cues (0% = Off)",
+                    subtitle = "Focus clicks & confirmation cues (0% = Off)",
                     icon = Icons.AutoMirrored.Rounded.VolumeUp,
                     value = uiSoundVolume,
-                    accent = InfinityColors.SteamCoolBlue,
+                    accent = accent,
+                    secondaryAccent = secondary,
                     row = 1,
                     isAdjusting = isAdjustingSlider,
+                    showSoundwaveBars = false,
                     glyphConfirm = glyphConfirm,
                     bumpersGlyph = glyphs.bumpers,
                     scope = scope,
-                    compactWidth = compactWidth,
                     compact = compact,
+                    drawBottomHairline = true,
                     onTouchInput = viewModel::onTouchInput,
                     onToggleAdjust = { viewModel.setWizardAdjustingSlider(!isAdjustingSlider) },
                     onSetAdjusting = { viewModel.setWizardAdjustingSlider(it) },
@@ -264,20 +271,22 @@ internal fun WizardSoundAndControlsStep(
                         .testTag("wizard_ui_sound_volume_slider")
                 )
 
-                WizardInteractiveLevelSliderCard(
+                WizardFramelessSliderRow(
                     keyPrefix = "wiz_haptic_level",
                     title = "Vibration Level",
-                    subtitle = "Tactile handheld rumble on clicks & boundaries (0% = Off)",
+                    subtitle = "Tactile rumble on navigation & boundaries (0% = Off)",
                     icon = Icons.Rounded.Vibration,
                     value = hapticStrength,
-                    accent = InfinityColors.SteamCoolBlue,
+                    accent = accent,
+                    secondaryAccent = secondary,
                     row = 2,
                     isAdjusting = isAdjustingSlider,
+                    showSoundwaveBars = false,
                     glyphConfirm = glyphConfirm,
                     bumpersGlyph = glyphs.bumpers,
                     scope = scope,
-                    compactWidth = compactWidth,
                     compact = compact,
+                    drawBottomHairline = false,
                     onTouchInput = viewModel::onTouchInput,
                     onToggleAdjust = { viewModel.setWizardAdjustingSlider(!isAdjustingSlider) },
                     onSetAdjusting = { viewModel.setWizardAdjustingSlider(it) },
@@ -290,164 +299,166 @@ internal fun WizardSoundAndControlsStep(
                 )
             }
 
-            // RIGHT COLUMN: 4 Button Glyph Styles (AYN, Xbox, PlayStation, Switch)
-            InfinityCard(
-                isHighlighted = false,
-                accent = InfinityColors.SteamCoolBlue,
-                cornerRadius = 16.dp,
-                containerColor = InfinityColors.GlassSurfaceTop,
-                containerBottomColor = InfinityColors.GlassSurfaceBottom,
-                restingBorderColor = InfinityColors.HairlineBorder,
-                contentPadding = PaddingValues(
-                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-                    vertical = if (compact) 8.dp else 10.dp
-                ),
+            FramelessVerticalHairline(
+                alpha = 0.10f,
                 modifier = Modifier
-                    .weight(0.90f)
+                    .padding(horizontal = if (compactWidth) 8.dp else 14.dp, vertical = 8.dp)
                     .fillMaxHeight()
+            )
+
+            // RIGHT COLUMN: Borderless 2x2 Hairline Button Cap Grid (col = 1..2, row = 0 & 2)
+            Column(
+                modifier = Modifier
+                    .weight(0.92f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
             ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            InfinityIconBadge(
-                                icon = Icons.Rounded.SportsEsports,
-                                accent = InfinityColors.SteamCoolBlue,
-                                isFocused = true,
-                                size = if (compact) 26.dp else 30.dp,
-                                iconSize = if (compact) 14.dp else 16.dp
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = "Button Glyph Style",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = InfinityDisplayFont,
-                                        fontSize = if (compact) 12.5.sp else 14.sp
-                                    ),
-                                    fontWeight = FontWeight.Bold,
-                                    color = InfinityColors.TextPrimary,
-                                    maxLines = 1
-                                )
-                                Text(
-                                    text = "Match your handheld face buttons",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = InfinityColors.TextSecondary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                        InfinityPillBadge(
-                            text = glyphStyleDisplayName(selectedGlyphStyle),
-                            accent = InfinityColors.SteamCoolBlue,
-                            filled = true,
-                            compact = true
+                        Icon(
+                            imageVector = Icons.Rounded.SportsEsports,
+                            contentDescription = null,
+                            tint = accent,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Text(
+                            text = "Button Icons",
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = InfinityDisplayFont,
+                                fontSize = if (compact) 12.sp else 13.5.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary
                         )
                     }
+                    Text(
+                        text = glyphStyleDisplayName(selectedGlyphStyle).uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                }
+                FramelessHairlineDivider(alpha = 0.08f)
 
-                    Row(
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    WizardGlyphHairlineCell(
+                        style = ButtonGlyphStyle.GENERIC,
+                        title = "Generic",
+                        subtitle = "AYN Matte Caps",
+                        cellAccent = Color.White,
+                        isSelected = selectedGlyphStyle == ButtonGlyphStyle.GENERIC,
+                        row = 0,
+                        col = 1,
+                        scope = scope,
+                        compact = compact,
+                        onTouchInput = viewModel::onTouchInput,
+                        onSelect = {
+                            viewModel.setButtonGlyphStyle(ButtonGlyphStyle.GENERIC)
+                            viewModel.markWizardStepEdited(7)
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(rowSpacing)
-                    ) {
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.GENERIC,
-                            title = "AYN",
-                            subtitle = "AYN Matte Caps",
-                            accent = Color.White,
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.GENERIC,
-                            row = 0,
-                            col = 1,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.GENERIC)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_generic")
-                        )
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.XBOX,
-                            title = "Xbox",
-                            subtitle = "ABXY Color Jewels",
-                            accent = Color(0xFF22C55E),
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.XBOX,
-                            row = 0,
-                            col = 2,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.XBOX)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_xbox")
-                        )
-                    }
-
-                    Row(
+                            .fillMaxHeight()
+                            .testTag("wizard_glyph_generic")
+                    )
+                    FramelessVerticalHairline(
+                        alpha = 0.08f,
+                        modifier = Modifier
+                            .padding(vertical = 8.dp)
+                            .fillMaxHeight()
+                    )
+                    WizardGlyphHairlineCell(
+                        style = ButtonGlyphStyle.XBOX,
+                        title = "Xbox",
+                        subtitle = "ABXY Color Caps",
+                        cellAccent = Color(0xFF22C55E),
+                        isSelected = selectedGlyphStyle == ButtonGlyphStyle.XBOX,
+                        row = 0,
+                        col = 2,
+                        scope = scope,
+                        compact = compact,
+                        onTouchInput = viewModel::onTouchInput,
+                        onSelect = {
+                            viewModel.setButtonGlyphStyle(ButtonGlyphStyle.XBOX)
+                            viewModel.markWizardStepEdited(7)
+                        },
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(rowSpacing)
-                    ) {
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.PLAYSTATION,
-                            title = "PlayStation",
-                            subtitle = "Cross • Circle • Square",
-                            accent = Color(0xFF60A5FA),
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.PLAYSTATION,
-                            row = 2,
-                            col = 1,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.PLAYSTATION)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_playstation")
-                        )
-                        WizardGlyphStyleVisualCard(
-                            style = ButtonGlyphStyle.NINTENDO,
-                            title = "Switch",
-                            subtitle = "BAYX Switch Layout",
-                            accent = Color(0xFFEF4444),
-                            isSelected = selectedGlyphStyle == ButtonGlyphStyle.NINTENDO,
-                            row = 2,
-                            col = 2,
-                            scope = scope,
-                            compact = compact,
-                            onTouchInput = viewModel::onTouchInput,
-                            onSelect = {
-                                viewModel.setButtonGlyphStyle(ButtonGlyphStyle.NINTENDO)
-                                viewModel.markWizardStepEdited(7)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("wizard_glyph_nintendo")
-                        )
-                    }
+                            .fillMaxHeight()
+                            .testTag("wizard_glyph_xbox")
+                    )
+                }
+
+                FramelessHairlineDivider(alpha = 0.08f)
+
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    WizardGlyphHairlineCell(
+                        style = ButtonGlyphStyle.PLAYSTATION,
+                        title = "PlayStation",
+                        subtitle = "Cross · Circle · Square",
+                        cellAccent = Color(0xFF60A5FA),
+                        isSelected = selectedGlyphStyle == ButtonGlyphStyle.PLAYSTATION,
+                        row = 2,
+                        col = 1,
+                        scope = scope,
+                        compact = compact,
+                        onTouchInput = viewModel::onTouchInput,
+                        onSelect = {
+                            viewModel.setButtonGlyphStyle(ButtonGlyphStyle.PLAYSTATION)
+                            viewModel.markWizardStepEdited(7)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("wizard_glyph_playstation")
+                    )
+                    FramelessVerticalHairline(
+                        alpha = 0.08f,
+                        modifier = Modifier
+                            .padding(vertical = 8.dp)
+                            .fillMaxHeight()
+                    )
+                    WizardGlyphHairlineCell(
+                        style = ButtonGlyphStyle.NINTENDO,
+                        title = "Nintendo",
+                        subtitle = "BAYX Switch Caps",
+                        cellAccent = Color(0xFFEF4444),
+                        isSelected = selectedGlyphStyle == ButtonGlyphStyle.NINTENDO,
+                        row = 2,
+                        col = 2,
+                        scope = scope,
+                        compact = compact,
+                        onTouchInput = viewModel::onTouchInput,
+                        onSelect = {
+                            viewModel.setButtonGlyphStyle(ButtonGlyphStyle.NINTENDO)
+                            viewModel.markWizardStepEdited(7)
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .testTag("wizard_glyph_nintendo")
+                    )
                 }
             }
         }
@@ -462,20 +473,22 @@ internal fun glyphStyleDisplayName(style: ButtonGlyphStyle): String = when (styl
 }
 
 @Composable
-private fun WizardInteractiveLevelSliderCard(
+private fun WizardFramelessSliderRow(
     keyPrefix: String,
     title: String,
     subtitle: String,
     icon: ImageVector,
     value: Float,
     accent: Color,
+    secondaryAccent: Color,
     row: Int,
     isAdjusting: Boolean,
+    showSoundwaveBars: Boolean,
     glyphConfirm: String,
     bumpersGlyph: String,
     scope: WizardFocusScope,
-    compactWidth: Boolean,
     compact: Boolean,
+    drawBottomHairline: Boolean,
     onTouchInput: () -> Unit,
     onToggleAdjust: () -> Unit,
     onSetAdjusting: (Boolean) -> Unit,
@@ -493,108 +506,103 @@ private fun WizardInteractiveLevelSliderCard(
         onToggleAdjust()
     }
     val activeAdjust = isFocused && isAdjusting
-    val activeAccent = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent
+    val activeAccent = if (activeAdjust) InfinityColors.ElectricCyan else accent
     val readoutText = if (pct == 0) "OFF" else "$pct%"
 
-    ConsoleFocusItem(
-        focusKey = "${keyPrefix}_card",
-        isSelected = isFocused,
+    WizardFramelessRow(
+        focusKey = "${keyPrefix}_row",
+        isFocused = isFocused,
         isControllerMode = scope.isControllerMode,
         accent = activeAccent,
-        shape = RoundedCornerShape(14.dp),
-        focusedScale = if (activeAdjust) 1.035f else 1.02f,
-        containerColor = InfinityColors.GlassSurfaceTop,
-        containerBottomColor = InfinityColors.GlassSurfaceBottom,
-        focusedContainerColor = if (activeAdjust) {
-            InfinityColors.semanticGlassTop(InfinityColors.ActiveSelectionPaleYellow, 0.28f)
-        } else {
-            InfinityColors.semanticGlassTop(accent, 0.24f)
-        },
-        focusedContainerBottomColor = if (activeAdjust) {
-            InfinityColors.semanticGlassBottom(accent, strength = 0.20f)
-        } else {
-            InfinityColors.semanticGlassBottom(accent, strength = 0.16f)
-        },
-        restingBorderColor = accent.copy(alpha = 0.30f),
-        bringIntoViewOnFocus = false,
+        secondaryAccent = secondaryAccent,
+        statusBarColor = if (activeAdjust) InfinityColors.ElectricCyan else null,
+        isHighlighted = activeAdjust,
+        drawBottomHairline = drawBottomHairline,
         onFocused = { scope.onSelectIndex(idx) },
+        onClick = {
+            onTouchInput()
+            scope.onSelectIndex(idx)
+        },
         modifier = modifier
-    ) {
+    ) { focused ->
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .focusProperties { canFocus = false }
-                .clickable {
-                    onTouchInput()
-                    scope.onSelectIndex(idx)
-                }
-                .padding(
-                    horizontal = UiTokens.wizardCardHorizontalPadding(compactWidth),
-                    vertical = if (compact) 4.dp else 6.dp
-                ),
-            verticalArrangement = Arrangement.SpaceBetween
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.SpaceEvenly
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                InfinityIconBadge(
-                    icon = icon,
-                    accent = if (pct > 0 || activeAdjust) activeAccent else InfinityColors.TextMuted,
-                    isFocused = isFocused,
-                    size = if (compact) 24.dp else 28.dp,
-                    iconSize = if (compact) 13.dp else 15.dp
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = if (pct > 0 || activeAdjust) activeAccent else InfinityColors.TextMuted,
+                    modifier = Modifier.size(18.dp)
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(0.dp)
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontSize = if (compact) 11.5.sp else 12.5.sp,
-                            lineHeight = if (compact) 13.5.sp else 14.5.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = InfinityDisplayFont,
+                                fontSize = if (compact) 11.5.sp else 12.5.sp
+                            ),
+                            fontWeight = FontWeight.Bold,
+                            color = InfinityColors.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (showSoundwaveBars && value > 0.005f) {
+                            AnimatedMusicSoundwaveBars(
+                                level = value,
+                                primary = activeAccent,
+                                secondary = secondaryAccent
+                            )
+                        }
+                    }
                     Text(
                         text = subtitle,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = if (compact) 9.5.sp else 10.sp,
-                            lineHeight = if (compact) 11.5.sp else 12.5.sp
-                        ),
-                        color = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.90f) else InfinityColors.TextSecondary,
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = if (compact) 10.sp else 11.sp),
+                        color = if (activeAdjust) InfinityColors.ElectricCyan.copy(alpha = 0.90f) else InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (activeAdjust) {
-                    InfinityPillBadge(
+                    Text(
                         text = "◀ $readoutText ▶",
-                        accent = InfinityColors.ActiveSelectionPaleYellow,
-                        filled = true,
-                        compact = true,
-                        monospace = true
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 12.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.ElectricCyan
                     )
                 } else {
-                    if (isFocused) {
-                        InfinityPillBadge(
-                            text = "$glyphConfirm Adjust • $bumpersGlyph",
-                            accent = accent,
-                            filled = false,
-                            compact = true
+                    if (focused) {
+                        Text(
+                            text = "$glyphConfirm / $bumpersGlyph",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityMonoFont,
+                                fontSize = 9.5.sp
+                            ),
+                            color = InfinityColors.TextMuted
                         )
                     }
-                    InfinityPillBadge(
+                    Text(
                         text = readoutText,
-                        accent = if (pct > 0) accent else InfinityColors.TextMuted,
-                        filled = isFocused && pct > 0,
-                        compact = true,
-                        monospace = true
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 12.5.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = if (pct > 0) activeAccent else InfinityColors.TextMuted
                     )
                 }
             }
@@ -602,21 +610,14 @@ private fun WizardInteractiveLevelSliderCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (activeAdjust) {
-                        InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.22f)
-                    } else {
-                        InfinityColors.ObsidianElevated.copy(alpha = 0.72f)
-                    },
-                    border = BorderStroke(
-                        width = if (activeAdjust) 1.4.dp else 1.dp,
-                        color = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent.copy(alpha = 0.42f)
-                    ),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(if (compact) 26.dp else 30.dp)
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.White.copy(alpha = if (activeAdjust) 0.10f else 0.04f))
                         .focusProperties { canFocus = false }
                         .clickable {
                             onTouchInput()
@@ -625,14 +626,12 @@ private fun WizardInteractiveLevelSliderCard(
                             onStepDelta(-1)
                         }
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Remove,
-                            contentDescription = "Decrease $title",
-                            tint = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Decrease $title",
+                        tint = if (activeAdjust) InfinityColors.ElectricCyan else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
 
                 Slider(
@@ -645,9 +644,9 @@ private fun WizardInteractiveLevelSliderCard(
                     },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(
-                        thumbColor = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else Color.White,
+                        thumbColor = if (activeAdjust) InfinityColors.ElectricCyan else Color.White,
                         activeTrackColor = activeAccent,
-                        inactiveTrackColor = InfinityColors.ObsidianElevated
+                        inactiveTrackColor = Color.White.copy(alpha = 0.10f)
                     ),
                     modifier = Modifier
                         .weight(1f)
@@ -655,19 +654,12 @@ private fun WizardInteractiveLevelSliderCard(
                         .focusProperties { canFocus = false }
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = if (activeAdjust) {
-                        InfinityColors.ActiveSelectionPaleYellow.copy(alpha = 0.22f)
-                    } else {
-                        InfinityColors.ObsidianElevated.copy(alpha = 0.72f)
-                    },
-                    border = BorderStroke(
-                        width = if (activeAdjust) 1.4.dp else 1.dp,
-                        color = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent.copy(alpha = 0.42f)
-                    ),
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(if (compact) 26.dp else 30.dp)
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color.White.copy(alpha = if (activeAdjust) 0.10f else 0.04f))
                         .focusProperties { canFocus = false }
                         .clickable {
                             onTouchInput()
@@ -676,26 +668,70 @@ private fun WizardInteractiveLevelSliderCard(
                             onStepDelta(+1)
                         }
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Increase $title",
-                            tint = if (activeAdjust) InfinityColors.ActiveSelectionPaleYellow else accent,
-                            modifier = Modifier.size(15.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Increase $title",
+                        tint = if (activeAdjust) InfinityColors.ElectricCyan else InfinityColors.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
             }
         }
     }
 }
 
+/**
+ * Subtle 4-bar animated equalizer beside Music Volume.
+ * Only composed when `musicVolume > 0.005f` so muted/idle states remain strictly 0 FPS.
+ */
 @Composable
-private fun WizardGlyphStyleVisualCard(
+private fun AnimatedMusicSoundwaveBars(
+    level: Float,
+    primary: Color,
+    secondary: Color,
+    modifier: Modifier = Modifier
+) {
+    val transition = rememberInfiniteTransition(label = "musicPreviewSoundwave")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "musicWavePhase"
+    )
+    val clampedLevel = level.coerceIn(0.15f, 1f)
+    Canvas(
+        modifier = modifier
+            .size(width = 18.dp, height = 12.dp)
+            .testTag("wizard_music_soundwave_bars")
+    ) {
+        val barCount = 4
+        val gap = 2.dp.toPx()
+        val barW = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(1.5f)
+        val brush = Brush.verticalGradient(listOf(primary, secondary))
+        val phaseOffsets = floatArrayOf(0f, 1.4f, 2.7f, 4.1f)
+        for (i in 0 until barCount) {
+            val wave = 0.5f + 0.5f * sin(phase + phaseOffsets[i])
+            val h = size.height * (0.24f + 0.76f * wave * clampedLevel)
+            val x = i * (barW + gap)
+            drawRoundRect(
+                brush = brush,
+                topLeft = Offset(x, size.height - h),
+                size = Size(barW, h),
+                cornerRadius = CornerRadius(barW * 0.5f, barW * 0.5f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun WizardGlyphHairlineCell(
     style: ButtonGlyphStyle,
     title: String,
     subtitle: String,
-    accent: Color,
+    cellAccent: Color,
     isSelected: Boolean,
     row: Int,
     col: Int,
@@ -706,47 +742,58 @@ private fun WizardGlyphStyleVisualCard(
     modifier: Modifier = Modifier
 ) {
     val generation = ButtonGlyphGeneration.defaultFor(style)
-    val swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
     val styleGlyphs = buttonGlyphsFor(generation, swapConfirmBack = swapConfirmBack)
-    val (idx, focused) = scope.register("wiz_glyph_${style.name}", row = row, col = col) {
+    val (idx, isFocused) = scope.register("wiz_glyph_${style.name}", row = row, col = col) {
         onSelect()
     }
-    val capSize = if (compact) 25.dp else 30.dp
+    val focusRequester = remember("wiz_glyph_cell_${style.name}") { FocusRequester() }
+    LaunchedEffect(isFocused, scope.isControllerMode) {
+        if (scope.isControllerMode && isFocused) {
+            withFrameNanos { }
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
+    val activeFocus = scope.isControllerMode && isFocused
+    val capSize = if (compact) 25.dp else 29.dp
+    val bgColor by animateColorAsState(
+        targetValue = when {
+            activeFocus -> lerp(InfinityColors.GlassSurfaceFocusedTop, cellAccent, 0.16f).copy(alpha = 0.72f)
+            isSelected -> cellAccent.copy(alpha = 0.08f)
+            else -> Color.Transparent
+        },
+        animationSpec = ConsoleMotion.MicroColorSpec,
+        label = "glyphCellBg"
+    )
 
-    ConsoleFocusItem(
-        focusKey = "wiz_glyph_card_${style.name}",
-        isSelected = focused,
-        isControllerMode = scope.isControllerMode,
-        accent = accent,
-        focusedScale = 1.03f,
-        containerColor = if (isSelected) {
-            InfinityColors.semanticGlassTop(accent, 0.24f)
-        } else {
-            InfinityColors.GlassSurfaceTop
-        },
-        containerBottomColor = if (isSelected) {
-            InfinityColors.semanticGlassBottom(accent, strength = 0.15f)
-        } else {
-            InfinityColors.GlassSurfaceBottom
-        },
-        focusedContainerColor = InfinityColors.semanticGlassTop(accent, 0.32f),
-        focusedContainerBottomColor = InfinityColors.semanticGlassBottom(accent, strength = 0.20f),
-        restingBorderColor = if (isSelected) accent.copy(alpha = 0.80f) else InfinityColors.HairlineBorder,
-        restingHaloAlpha = if (isSelected) 0.14f else 0f,
-        bringIntoViewOnFocus = false,
-        onFocused = { scope.onSelectIndex(idx) },
+    Row(
         modifier = modifier
+            .focusRequester(focusRequester)
+            .onFocusChanged { if (it.isFocused && !isFocused && scope.isControllerMode) scope.onSelectIndex(idx) }
+            .focusable()
+            .clip(RoundedCornerShape(6.dp))
+            .background(bgColor)
+            .clickable {
+                InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
+                onTouchInput()
+                scope.onSelectIndex(idx)
+                onSelect()
+            }
+            .padding(vertical = if (compact) 6.dp else 9.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .padding(start = 2.dp, top = 6.dp, bottom = 6.dp)
+                .width(3.dp)
+                .fillMaxHeight()
+                .clip(RoundedCornerShape(999.dp))
+                .background(if (activeFocus || isSelected) cellAccent else Color.Transparent)
+        )
         Column(
             modifier = Modifier
-                .fillMaxSize()
-                .focusProperties { canFocus = false }
-                .clickable {
-                    onTouchInput()
-                    scope.onSelectIndex(idx)
-                    onSelect()
-                }
-                .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 7.dp else 9.dp),
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = if (compact) 8.dp else 10.dp),
             verticalArrangement = Arrangement.SpaceBetween,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -757,88 +804,75 @@ private fun WizardGlyphStyleVisualCard(
             ) {
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.labelLarge.copy(
+                    style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = if (compact) 11.5.sp else 13.sp
+                        fontSize = if (compact) 10.5.sp else 12.sp
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = if (isSelected) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
+                    color = if (isSelected || activeFocus) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (isSelected) {
-                    InfinityPillBadge(
-                        text = "ACTIVE",
-                        accent = accent,
-                        filled = true,
-                        compact = true
+                    Text(
+                        text = "● ACTIVE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 9.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = cellAccent
                     )
                 }
             }
 
-            // Real colored A / B / X / Y button caps in a sleek controller showcase tray
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = InfinityColors.ObsidianElevated.copy(alpha = 0.72f),
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (isSelected || focused) accent.copy(alpha = 0.45f) else InfinityColors.HairlineBorder
-                ),
+            // Bare matte dome button caps resting directly on the frameless surface
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(accent.copy(alpha = 0.08f), Color.Transparent)
-                        )
-                    )
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 6.dp, vertical = if (compact) 6.dp else 8.dp),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ButtonGlyphCap(
-                        key = styleGlyphs.confirm,
-                        style = style,
-                        generation = generation,
-                        accent = accent,
-                        highlighted = true,
-                        capSize = capSize
-                    )
-                    ButtonGlyphCap(
-                        key = styleGlyphs.back,
-                        style = style,
-                        generation = generation,
-                        accent = accent,
-                        highlighted = true,
-                        capSize = capSize
-                    )
-                    ButtonGlyphCap(
-                        key = styleGlyphs.favorite,
-                        style = style,
-                        generation = generation,
-                        accent = accent,
-                        highlighted = true,
-                        capSize = capSize
-                    )
-                    ButtonGlyphCap(
-                        key = styleGlyphs.search,
-                        style = style,
-                        generation = generation,
-                        accent = accent,
-                        highlighted = true,
-                        capSize = capSize
-                    )
-                }
+                ButtonGlyphCap(
+                    key = styleGlyphs.confirm,
+                    style = style,
+                    generation = generation,
+                    accent = cellAccent,
+                    highlighted = isSelected || activeFocus,
+                    capSize = capSize
+                )
+                ButtonGlyphCap(
+                    key = styleGlyphs.back,
+                    style = style,
+                    generation = generation,
+                    accent = cellAccent,
+                    highlighted = isSelected || activeFocus,
+                    capSize = capSize
+                )
+                ButtonGlyphCap(
+                    key = styleGlyphs.favorite,
+                    style = style,
+                    generation = generation,
+                    accent = cellAccent,
+                    highlighted = isSelected || activeFocus,
+                    capSize = capSize
+                )
+                ButtonGlyphCap(
+                    key = styleGlyphs.search,
+                    style = style,
+                    generation = generation,
+                    accent = cellAccent,
+                    highlighted = isSelected || activeFocus,
+                    capSize = capSize
+                )
             }
 
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = if (compact) 9.5.sp else 10.sp),
-                color = if (isSelected) InfinityColors.TextPrimary.copy(alpha = 0.85f) else InfinityColors.TextMuted,
+                color = if (isSelected) InfinityColors.TextSecondary else InfinityColors.TextMuted,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

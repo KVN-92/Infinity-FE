@@ -2057,6 +2057,21 @@ class DualScreenCoordinator(
         }
     }
 
+    fun isWizardStepUnlocked(step: Int, hasAllFilesAccess: Boolean): Boolean {
+        val clamped = step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
+        return clamped <= 3 || hasAllFilesAccess
+    }
+
+    fun jumpToWizardStep(step: Int, hasAllFilesAccess: Boolean): Boolean {
+        val clamped = step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
+        if (!isWizardStepUnlocked(clamped, hasAllFilesAccess)) {
+            postStatus("Allow Full Folder Access on Step 3 first")
+            return false
+        }
+        setWizardStep(clamped)
+        return true
+    }
+
     fun setWizardLayout(
         itemCount: Int,
         gridPositions: Map<Int, Pair<Int, Int>>?,

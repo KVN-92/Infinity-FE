@@ -91,11 +91,11 @@ fun HudGlowingInfinityMark(
     ) {
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = 10.dp)
+            modifier = Modifier.padding(horizontal = 9.dp)
         ) {
             InfinityBrandMark(
-                width = 24.dp,
-                height = 12.dp,
+                width = 28.dp,
+                height = 15.dp,
                 accent = accent,
                 showAmbientHalo = true,
                 contentDescriptionText = "Infinity Launcher"

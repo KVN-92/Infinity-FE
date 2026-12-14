@@ -319,8 +319,8 @@ fun FramelessPageHeader(
                     text = title,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = 19.sp,
-                        letterSpacing = (-0.15).sp
+                        fontSize = 16.5.sp,
+                        letterSpacing = 0.45.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
@@ -493,7 +493,8 @@ fun <T> FramelessUnderlineTabBar(
                                 text = tab.label,
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = if (compact) 12.5.sp else 14.sp
+                                    fontSize = if (compact) 11.2.sp else 12.6.sp,
+                                    letterSpacing = 0.35.sp
                                 ),
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 color = textColor,

@@ -3,11 +3,9 @@ package com.infinityfe.app.ui.screens
 import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.infinityfe.app.BuildConfig
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.diagnostics.LogLevel
@@ -29,12 +28,13 @@ import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.ui.components.ConsoleActionRow
 import com.infinityfe.app.ui.components.ConsoleSettingsSectionHeader
-import com.infinityfe.app.ui.components.InfinityBrandMark
-import com.infinityfe.app.ui.components.InfinityCard
-import com.infinityfe.app.ui.components.InfinityPillBadge
+import com.infinityfe.app.ui.components.FramelessHairlineDivider
+import com.infinityfe.app.ui.components.FramelessHairlineStatStrip
+import com.infinityfe.app.ui.components.InfinityFullLogoLockup
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.input.ButtonGlyphLabels
 import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
 @Composable
@@ -84,7 +84,6 @@ internal fun SetupWizardResetMenu(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AboutOverviewSummaryCard(
     uiState: InfinityUiState,
@@ -98,100 +97,95 @@ internal fun AboutOverviewSummaryCard(
     }
     val t = uiState.telemetry
     val deviceName = remember { "${Build.MANUFACTURER} ${Build.MODEL}".trim() }
-    val neutralAccent = InfinityColors.SteamCoolBlue
 
-    InfinityCard(
-        accent = accent,
-        isHighlighted = true,
-        contentPadding = PaddingValues(14.dp),
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier
             .fillMaxWidth()
+            .padding(vertical = 8.dp)
             .focusProperties { canFocus = false }
             .testTag("settings_about_card")
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            InfinityFullLogoLockup(
+                width = 128.dp,
+                showAmbientHalo = true,
+                haloAlpha = 0.22f,
+                contentDescriptionText = "Infinity Launcher Logo"
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                InfinityBrandMark(
-                    width = 48.dp,
-                    height = 28.dp,
-                    accent = Color.White,
-                    showAmbientHalo = false,
-                    contentDescriptionText = "Infinity Launcher Mark"
-                )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "Infinity Launcher",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = InfinityColors.TextPrimary
-                        )
-                        InfinityPillBadge(
-                            text = "v${BuildConfig.VERSION_NAME}",
-                            accent = neutralAccent,
-                            filled = false,
-                            compact = true,
-                            monospace = true
-                        )
-                        InfinityPillBadge(
-                            text = "Build ${BuildConfig.VERSION_CODE}",
-                            accent = InfinityColors.SteamSteel,
-                            compact = true,
-                            monospace = true
-                        )
-                    }
                     Text(
-                        text = "$deviceName • Android ${Build.VERSION.RELEASE} • ${if (uiState.isDualScreenActive) "Dual-Screen Active" else "Single-Screen"}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = InfinityColors.TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = accent
+                    )
+                    Text(
+                        text = "BUILD ${BuildConfig.VERSION_CODE}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = 10.5.sp,
+                            letterSpacing = 0.7.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = InfinityColors.TextMuted
                     )
                 }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                InfinityPillBadge(
-                    text = "${uiState.allGamesCount} Games • $populatedConsoles Consoles",
-                    accent = neutralAccent,
-                    compact = true
+                Text(
+                    text = "$deviceName · Android ${Build.VERSION.RELEASE}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = InfinityColors.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                InfinityPillBadge(
-                    text = "${formatPlaytime(totalPlaySeconds)} Played",
-                    accent = InfinityColors.SteamSteel,
-                    compact = true
-                )
-                InfinityPillBadge(
-                    text = "${t.batteryPercent}%${if (t.isCharging) " Charging" else ""} • ${if (t.isWifiConnected) "Wi-Fi" else "Offline"}",
-                    accent = neutralAccent,
-                    compact = true
-                )
-                InfinityPillBadge(
-                    text = if (crashCount == 0) "0 Errors" else "$crashCount Errors",
-                    accent = if (crashCount == 0) InfinityColors.Success else InfinityColors.Danger,
-                    filled = crashCount > 0,
-                    compact = true
-                )
-                InfinityPillBadge(
-                    text = "AES-256 Vault",
-                    accent = InfinityColors.SteamSteel,
-                    compact = true
+                Text(
+                    text = "${if (uiState.isDualScreenActive) "Dual-Screen Active" else "Single-Screen"} · AES-256 Credential Vault",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = InfinityColors.TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }
+
+        FramelessHairlineDivider(accent = accent, alpha = 0.12f)
+
+        FramelessHairlineStatStrip(
+            stats = listOf(
+                Triple("Library", "${uiState.allGamesCount} Games · $populatedConsoles Sys", null),
+                Triple("Playtime", formatPlaytime(totalPlaySeconds), null),
+                Triple(
+                    "Device",
+                    "${t.batteryPercent}%${if (t.isCharging) " ⚡" else ""} · ${if (t.isWifiConnected) "Wi-Fi" else "Offline"}",
+                    accent
+                ),
+                Triple(
+                    "Health",
+                    if (crashCount == 0) "0 Errors" else "$crashCount Errors",
+                    if (crashCount == 0) InfinityColors.Success else InfinityColors.Danger
+                )
+            ),
+            compact = false,
+            modifier = Modifier.padding(horizontal = 4.dp)
+        )
+
+        FramelessHairlineDivider(alpha = 0.08f)
     }
 }

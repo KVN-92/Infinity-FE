@@ -375,6 +375,7 @@ fun BottomRoleContent(
         if (!uiState.settings.onboardingComplete) {
             SetupWizardBottomPreview(
                 uiState = uiState,
+                onJumpToStep = viewModel::jumpToWizardStep,
                 modifier = Modifier.fillMaxSize()
             )
         } else {

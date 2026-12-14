@@ -535,8 +535,8 @@ fun LeftSlideOutPageDrawerOverlay(
                                 .testTag("left_drawer_brand_header")
                         ) {
                             InfinityBrandMark(
-                                width = 28.dp,
-                                height = 14.dp,
+                                width = 30.dp,
+                                height = 16.dp,
                                 accent = accent,
                                 showAmbientHalo = true,
                                 contentDescriptionText = "Infinity Launcher"
@@ -545,8 +545,8 @@ fun LeftSlideOutPageDrawerOverlay(
                                 text = "INFINITY LAUNCHER",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = 12.2.sp,
-                                    letterSpacing = 0.85.sp
+                                    fontSize = 10.8.sp,
+                                    letterSpacing = 0.9.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
@@ -700,8 +700,8 @@ private fun LeftDrawerMinimalNavRow(
             text = label,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = InfinityDisplayFont,
-                fontSize = if (compact) 15.sp else 16.sp,
-                letterSpacing = 0.15.sp
+                fontSize = if (compact) 12.5.sp else 13.5.sp,
+                letterSpacing = 0.35.sp
             ),
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
             color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,

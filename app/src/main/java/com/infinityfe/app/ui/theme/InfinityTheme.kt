@@ -407,10 +407,10 @@ val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = STEAMOS_ACCENT_OPTION
 }
 
 val InfinityDisplayFont = FontFamily(
-    Font(R.font.outfit, FontWeight.Normal),
-    Font(R.font.outfit, FontWeight.Medium),
-    Font(R.font.outfit, FontWeight.SemiBold),
-    Font(R.font.outfit, FontWeight.Bold)
+    Font(R.font.orbitron, FontWeight.Normal),
+    Font(R.font.orbitron, FontWeight.Medium),
+    Font(R.font.orbitron, FontWeight.SemiBold),
+    Font(R.font.orbitron, FontWeight.Bold)
 )
 
 val InfinityBodyFont = FontFamily(
@@ -436,36 +436,38 @@ val LocalSwapConfirmBackButtons = compositionLocalOf { false }
 private val InfinityTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 29.sp,
-        lineHeight = 35.sp,
+        fontSize = 25.sp,
+        lineHeight = 32.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.3).sp
+        letterSpacing = 0.5.sp
     ),
     headlineMedium = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 23.sp,
-        lineHeight = 29.sp,
+        fontSize = 20.sp,
+        lineHeight = 26.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.2).sp
+        letterSpacing = 0.45.sp
     ),
     headlineSmall = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 19.sp,
-        lineHeight = 25.sp,
+        fontSize = 17.sp,
+        lineHeight = 23.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = (-0.1).sp
+        letterSpacing = 0.35.sp
     ),
     titleLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 17.5.sp,
-        lineHeight = 23.sp,
-        fontWeight = FontWeight.SemiBold
+        fontSize = 15.5.sp,
+        lineHeight = 21.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.3.sp
     ),
     titleMedium = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 15.5.sp,
-        lineHeight = 21.sp,
-        fontWeight = FontWeight.SemiBold
+        fontSize = 14.sp,
+        lineHeight = 19.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.25.sp
     ),
     bodyLarge = TextStyle(
         fontFamily = InfinityBodyFont,
@@ -487,9 +489,10 @@ private val InfinityTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
-        fontSize = 13.5.sp,
-        lineHeight = 17.sp,
-        fontWeight = FontWeight.SemiBold
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.35.sp
     ),
     labelMedium = TextStyle(
         fontFamily = InfinityBodyFont,

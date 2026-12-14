@@ -483,4 +483,45 @@ class ReleaseUpdateAndWizardRedesignTest {
             )
         )
     }
+
+    @Test
+    fun setupWizardBottomTapJumpRespectsStorageLockAndClearsSubEditors() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.setWizardStep(1)
+
+        // Steps 1–3 are unlocked before storage permission; Steps 4–8 are locked
+        assertTrue(coordinator.isWizardStepUnlocked(1, hasAllFilesAccess = false))
+        assertTrue(coordinator.isWizardStepUnlocked(2, hasAllFilesAccess = false))
+        assertTrue(coordinator.isWizardStepUnlocked(3, hasAllFilesAccess = false))
+        assertFalse(coordinator.isWizardStepUnlocked(4, hasAllFilesAccess = false))
+        assertFalse(coordinator.isWizardStepUnlocked(8, hasAllFilesAccess = false))
+
+        // Jumping to Step 2 succeeds without storage permission
+        assertTrue(coordinator.jumpToWizardStep(2, hasAllFilesAccess = false))
+        assertEquals(2, coordinator.state.value.setupWizard.currentStep)
+
+        // Jumping to Step 5 without storage permission is blocked and posts a clear hint
+        assertFalse(coordinator.jumpToWizardStep(5, hasAllFilesAccess = false))
+        assertEquals(2, coordinator.state.value.setupWizard.currentStep)
+        assertTrue(
+            coordinator.state.value.statusMessage.orEmpty()
+                .contains("Full Folder Access", ignoreCase = true)
+        )
+
+        // Once Full Folder Access is granted, Steps 4–8 unlock and jumping clears active sub-editors & slider lock
+        assertTrue(coordinator.isWizardStepUnlocked(4, hasAllFilesAccess = true))
+        assertTrue(coordinator.isWizardStepUnlocked(8, hasAllFilesAccess = true))
+
+        coordinator.setWizardStep(6)
+        coordinator.openWizardOnlineEditor("romm")
+        coordinator.setWizardAdjustingSlider(true)
+        assertEquals("romm", coordinator.state.value.setupWizard.editingOnlineService)
+        assertTrue(coordinator.state.value.setupWizard.isAdjustingSlider)
+
+        assertTrue(coordinator.jumpToWizardStep(4, hasAllFilesAccess = true))
+        assertEquals(4, coordinator.state.value.setupWizard.currentStep)
+        assertEquals(null, coordinator.state.value.setupWizard.editingOnlineService)
+        assertFalse(coordinator.state.value.setupWizard.isAdjustingSlider)
+    }
 }
+
