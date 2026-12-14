@@ -214,8 +214,9 @@ fun ColdBootWakeSplashOverlay(
                     drawRect(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                accent.copy(alpha = if (isSecondaryCompanionOnly) 0.24f else 0.28f),
-                                secondary.copy(alpha = 0.12f),
+                                Color(0xFFA855F7).copy(alpha = if (isSecondaryCompanionOnly) 0.16f else 0.20f),
+                                accent.copy(alpha = if (isSecondaryCompanionOnly) 0.20f else 0.24f),
+                                secondary.copy(alpha = 0.10f),
                                 Color.Transparent
                             ),
                             center = center,
@@ -241,7 +242,7 @@ fun ColdBootWakeSplashOverlay(
                         width = 64.dp,
                         height = 34.dp,
                         accent = accent,
-                        showAmbientHalo = true,
+                        showAmbientHalo = false,
                         contentDescriptionText = "Infinity"
                     )
                     Text(
@@ -266,7 +267,7 @@ fun ColdBootWakeSplashOverlay(
                 ) {
                     InfinityFullLogoLockup(
                         width = 216.dp,
-                        showAmbientHalo = true,
+                        showAmbientHalo = false,
                         contentDescriptionText = "Infinity"
                     )
                     Box(

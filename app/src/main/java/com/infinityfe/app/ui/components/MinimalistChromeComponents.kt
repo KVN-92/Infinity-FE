@@ -93,6 +93,7 @@ import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.display.FrontendSection
 import com.infinityfe.app.ui.theme.ConsoleMotion
+import com.infinityfe.app.ui.theme.InfinityBrandWordmarkFont
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
@@ -416,6 +417,7 @@ fun LeftSlideOutPageDrawerOverlay(
                 .testTag("left_page_drawer_overlay")
         ) {
             val drawerWidth = (maxWidth * 0.27f).coerceIn(220.dp, 284.dp)
+            val tightHeight = maxHeight < 460.dp || metrics.isCompactHeight
 
             var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
@@ -517,26 +519,26 @@ fun LeftSlideOutPageDrawerOverlay(
                             )
                         )
                         .padding(
-                            horizontal = if (metrics.isCompactDisplay) 10.dp else 14.dp,
-                            vertical = if (metrics.isCompactHeight) 12.dp else 18.dp
+                            horizontal = if (metrics.isCompactDisplay) 9.dp else 13.dp,
+                            vertical = if (tightHeight) 10.dp else 16.dp
                         ),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 10.dp else 16.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (tightHeight) 14.dp else 20.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
                                 .testTag("left_drawer_brand_header")
                         ) {
                             InfinityBrandMark(
-                                width = 30.dp,
-                                height = 16.dp,
+                                width = 28.dp,
+                                height = 15.dp,
                                 accent = accent,
                                 showAmbientHalo = true,
                                 contentDescriptionText = "Infinity Launcher"
@@ -544,8 +546,8 @@ fun LeftSlideOutPageDrawerOverlay(
                             Text(
                                 text = "INFINITY",
                                 style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = InfinityDisplayFont,
-                                    fontSize = 13.sp,
+                                    fontFamily = InfinityBrandWordmarkFont,
+                                    fontSize = 12.5.sp,
                                     letterSpacing = 1.6.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
@@ -556,7 +558,7 @@ fun LeftSlideOutPageDrawerOverlay(
                         }
 
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 3.dp else 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (tightHeight) 10.dp else 14.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .verticalScroll(rememberScrollState())
@@ -578,7 +580,7 @@ fun LeftSlideOutPageDrawerOverlay(
                                     rowSecondary = sectionSecondary,
                                     isActivePage = isCurrentPage,
                                     isFocused = isRowFocused,
-                                    compact = metrics.isCompactHeight,
+                                    compact = tightHeight,
                                     onClick = {
                                         onFocusIndex(idx)
                                         onSelectSection(section)
@@ -590,7 +592,7 @@ fun LeftSlideOutPageDrawerOverlay(
                     }
 
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 6.dp else 8.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (tightHeight) 6.dp else 8.dp)
                     ) {
                         HorizontalDivider(
                             color = Color.White.copy(alpha = 0.08f),
@@ -606,7 +608,7 @@ fun LeftSlideOutPageDrawerOverlay(
                             rowSecondary = secondaryAccent,
                             isActivePage = false,
                             isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
-                            compact = metrics.isCompactHeight,
+                            compact = tightHeight,
                             onClick = {
                                 onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
                                 onOpenAllApps()
@@ -645,21 +647,21 @@ private fun LeftDrawerMinimalNavRow(
     )
     val barHeight by animateDpAsState(
         targetValue = when {
-            isFocused -> 22.dp
-            isActivePage -> 15.dp
+            isFocused -> if (compact) 17.dp else 19.dp
+            isActivePage -> if (compact) 11.dp else 13.dp
             else -> 0.dp
         },
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
         label = "drawerRowBarHeight"
     )
-    val rowShape = RoundedCornerShape(10.dp)
+    val rowShape = RoundedCornerShape(8.dp)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(13.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
+            .heightIn(min = if (compact) 34.dp else 38.dp)
             .clip(rowShape)
             .background(bgColor)
             .testTag(testTag)
@@ -673,7 +675,12 @@ private fun LeftDrawerMinimalNavRow(
                 InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
                 onClick()
             }
-            .padding(start = 6.dp, end = 12.dp, top = if (compact) 6.dp else 8.dp, bottom = if (compact) 6.dp else 8.dp)
+            .padding(
+                start = 5.dp,
+                end = 10.dp,
+                top = if (compact) 4.dp else 5.dp,
+                bottom = if (compact) 4.dp else 5.dp
+            )
     ) {
         Box(
             modifier = Modifier
@@ -693,15 +700,15 @@ private fun LeftDrawerMinimalNavRow(
             imageVector = icon,
             contentDescription = null,
             tint = if (highlighted) rowAccent else rowAccent.copy(alpha = 0.84f),
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(if (compact) 16.5.dp else 18.dp)
         )
 
         Text(
             text = label,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = InfinityDisplayFont,
-                fontSize = if (compact) 12.5.sp else 13.5.sp,
-                letterSpacing = 0.35.sp
+                fontSize = if (compact) 12.sp else 13.sp,
+                letterSpacing = (-0.05).sp
             ),
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
             color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
@@ -714,7 +721,7 @@ private fun LeftDrawerMinimalNavRow(
             Text(
                 text = countText,
                 style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 12.sp,
+                    fontSize = if (compact) 10.5.sp else 11.sp,
                     fontFeatureSettings = "tnum"
                 ),
                 fontFamily = InfinityMonoFont,

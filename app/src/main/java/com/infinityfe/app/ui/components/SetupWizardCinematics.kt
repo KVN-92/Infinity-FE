@@ -30,7 +30,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -148,20 +147,18 @@ fun SetupWizardIntroOverlay(
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .graphicsLayer {
-                    compositingStrategy = CompositingStrategy.Offscreen
                     val p = revealProgress.value
                     val lift = 1f + (1f - overlayAlpha.value) * 0.03f
-                    val s = (0.86f + p * 0.14f) * lift
+                    val s = (0.88f + p * 0.12f) * lift
                     scaleX = s
                     scaleY = s
                     alpha = (p * 1.35f).coerceIn(0f, 1f)
                 }
         ) {
             InfinityFullLogoLockup(
-                width = if (isCompanion) 168.dp else 256.dp,
-                showAmbientHalo = true,
-                haloAlpha = 0.28f,
-                contentDescriptionText = "Infinity Launcher"
+                width = if (isCompanion) 168.dp else 248.dp,
+                showAmbientHalo = false,
+                contentDescriptionText = "Infinity"
             )
             Spacer(modifier = Modifier.height(if (isCompanion) 12.dp else 18.dp))
             Box(
@@ -263,10 +260,9 @@ fun SetupWizardOutroOverlay(
             )
         }
 
-        // Compact Infinity emblem gliding softly into the library
+        // Compact Infinity emblem gliding softly over the full-screen bloom with zero clipped halo box
         Box(
             modifier = Modifier.graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
                 val p = bloomProgress.value
                 val zoomScale = 0.94f + p * 0.34f
                 scaleX = zoomScale
@@ -278,7 +274,7 @@ fun SetupWizardOutroOverlay(
                 width = if (isCompanion) 104.dp else 148.dp,
                 height = if (isCompanion) 54.dp else 76.dp,
                 accent = cyan,
-                showAmbientHalo = true,
+                showAmbientHalo = false,
                 contentDescriptionText = null
             )
         }
@@ -335,11 +331,30 @@ fun ScreenModeTransitionOverlay(
             .background(InfinityColors.ObsidianBase.copy(alpha = 0.94f))
             .testTag("screen_mode_transition_overlay")
     ) {
+        // Full-screen ambient radial glow behind the morphing icon (never clipped by tight icon bounds)
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width * 0.5f
+            val cy = size.height * 0.47f
+            val glowR = (size.minDimension * 0.55f).coerceAtLeast(1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        primary.copy(alpha = 0.20f),
+                        secondary.copy(alpha = 0.10f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = glowR
+                ),
+                radius = glowR,
+                center = Offset(cx, cy)
+            )
+        }
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.graphicsLayer {
-                compositingStrategy = CompositingStrategy.Offscreen
                 val s = 0.92f + morphProgress.value * 0.08f
                 scaleX = s
                 scaleY = s
@@ -350,20 +365,6 @@ fun ScreenModeTransitionOverlay(
                 val dualFactor = if (isTargetingDual) p else (1f - p)
                 val cx = size.width * 0.5f
                 val cy = size.height * 0.5f
-
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            primary.copy(alpha = 0.24f),
-                            secondary.copy(alpha = 0.12f),
-                            Color.Transparent
-                        ),
-                        center = Offset(cx, cy),
-                        radius = size.maxDimension * 0.55f
-                    ),
-                    radius = size.maxDimension * 0.55f,
-                    center = Offset(cx, cy)
-                )
 
                 val topW = size.width * (0.80f - dualFactor * 0.10f)
                 val topH = size.height * (0.56f - dualFactor * 0.16f)

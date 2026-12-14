@@ -221,6 +221,7 @@ fun RightQuickControlsDrawerOverlay(
                 .testTag("right_quick_controls_overlay")
         ) {
             val drawerWidth = (maxWidth * 0.27f).coerceIn(220.dp, 284.dp)
+            val tightHeight = maxHeight < 460.dp || metrics.isCompactHeight
 
             var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
@@ -317,6 +318,14 @@ fun RightQuickControlsDrawerOverlay(
                     visibleItems.filter { it != QuickControlItemId.DIM_SCREENS }
                 }
                 val dimIndex = visibleItems.indexOf(QuickControlItemId.DIM_SCREENS)
+                val listScrollState = rememberScrollState()
+
+                androidx.compose.runtime.LaunchedEffect(focusedIndex, visible) {
+                    if (visible && focusedIndex in mainItems.indices && listScrollState.maxValue > 0) {
+                        val ratio = if (mainItems.size <= 1) 0f else focusedIndex.toFloat() / (mainItems.size - 1).toFloat()
+                        listScrollState.animateScrollTo((listScrollState.maxValue * ratio).roundToInt())
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -327,35 +336,35 @@ fun RightQuickControlsDrawerOverlay(
                             )
                         )
                         .padding(
-                            horizontal = if (metrics.isCompactDisplay) 10.dp else 14.dp,
-                            vertical = if (metrics.isCompactHeight) 12.dp else 18.dp
+                            horizontal = if (metrics.isCompactDisplay) 9.dp else 12.dp,
+                            vertical = if (tightHeight) 7.dp else 14.dp
                         ),
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 8.dp else 12.dp)
+                        verticalArrangement = Arrangement.spacedBy(if (tightHeight) 4.dp else 8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .padding(horizontal = 6.dp, vertical = 1.dp)
                                 .testTag("right_quick_controls_header")
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Tune,
                                 contentDescription = null,
                                 tint = accent,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(if (tightHeight) 14.dp else 16.dp)
                             )
                             Text(
                                 text = "QUICK CONTROLS",
                                 style = MaterialTheme.typography.titleSmall.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = 12.sp,
-                                    letterSpacing = 1.4.sp
+                                    fontSize = if (tightHeight) 10.5.sp else 11.5.sp,
+                                    letterSpacing = 1.0.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
@@ -365,10 +374,10 @@ fun RightQuickControlsDrawerOverlay(
                         }
 
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 3.dp else 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (tightHeight) 2.dp else 4.dp),
                             modifier = Modifier
                                 .weight(1f)
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(listScrollState)
                         ) {
                             mainItems.forEach { item ->
                                 val idx = visibleItems.indexOf(item)
@@ -384,7 +393,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowAccent = accent,
                                             rowSecondary = secondaryAccent,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 val next = if (brightnessFraction >= 0.95f) 0.25f else (brightnessFraction + 0.15f).coerceAtMost(1f)
@@ -408,7 +417,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowAccent = InfinityColors.Success,
                                             rowSecondary = accent,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 val next = if (systemVolumePercent >= 95) 0 else (systemVolumePercent + 15).coerceAtMost(100)
@@ -431,7 +440,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowSecondary = accent,
                                             isActive = musicEnabled,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 onToggleMusic()
@@ -449,7 +458,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowSecondary = accent,
                                             isActive = nightDimEnabled,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 onToggleNightDim()
@@ -467,7 +476,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowSecondary = secondaryAccent,
                                             isActive = false,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 onCycleShelfView()
@@ -486,7 +495,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowSecondary = accent,
                                             isActive = wifiOn,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 onOpenWifiSettings()
@@ -505,7 +514,7 @@ fun RightQuickControlsDrawerOverlay(
                                             rowSecondary = accent,
                                             isActive = btOn,
                                             isFocused = isRowFocused,
-                                            compact = metrics.isCompactHeight,
+                                            compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
                                                 onOpenBluetoothSettings()
@@ -522,7 +531,7 @@ fun RightQuickControlsDrawerOverlay(
 
                     if (dimIndex >= 0) {
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(if (metrics.isCompactHeight) 6.dp else 8.dp)
+                            verticalArrangement = Arrangement.spacedBy(if (tightHeight) 3.dp else 6.dp)
                         ) {
                             HorizontalDivider(
                                 color = Color.White.copy(alpha = 0.08f),
@@ -538,7 +547,7 @@ fun RightQuickControlsDrawerOverlay(
                                 rowSecondary = secondaryAccent,
                                 isActive = false,
                                 isFocused = isControllerMode && focusedIndex == dimIndex,
-                                compact = metrics.isCompactHeight,
+                                compact = tightHeight,
                                 onClick = {
                                     onFocusIndex(dimIndex)
                                     onTriggerInstantDim()
@@ -577,18 +586,18 @@ private fun QuickControlSliderRow(
         label = "qcSliderBg"
     )
     val barHeight by animateDpAsState(
-        targetValue = if (isFocused) 26.dp else 0.dp,
+        targetValue = if (isFocused) (if (compact) 20.dp else 22.dp) else 0.dp,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
         label = "qcSliderAccentBar"
     )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = if (compact) 36.dp else 42.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             .testTag(testTag)
             .semantics {
@@ -600,7 +609,12 @@ private fun QuickControlSliderRow(
                 InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_RIGHT)
                 onClick()
             }
-            .padding(start = 6.dp, end = 10.dp, top = if (compact) 5.dp else 7.dp, bottom = if (compact) 5.dp else 7.dp)
+            .padding(
+                start = 5.dp,
+                end = 9.dp,
+                top = if (compact) 3.dp else 5.dp,
+                bottom = if (compact) 3.dp else 5.dp
+            )
     ) {
         Box(
             modifier = Modifier
@@ -618,25 +632,25 @@ private fun QuickControlSliderRow(
 
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = if (isFocused) rowAccent else rowAccent.copy(alpha = 0.84f),
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(if (compact) 15.dp else 16.dp)
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = InfinityDisplayFont,
                         fontSize = if (compact) 11.5.sp else 12.5.sp,
-                        letterSpacing = 0.3.sp
+                        letterSpacing = (-0.05).sp
                     ),
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
                     color = if (isFocused) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
@@ -647,7 +661,7 @@ private fun QuickControlSliderRow(
                 Text(
                     text = valueText,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 11.sp,
+                        fontSize = if (compact) 10.sp else 11.sp,
                         fontFeatureSettings = "tnum"
                     ),
                     fontFamily = InfinityMonoFont,
@@ -661,7 +675,7 @@ private fun QuickControlSliderRow(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(10.dp)
+                    .height(if (compact) 7.dp else 8.dp)
                     .pointerInput(Unit) {
                         detectHorizontalDragGestures { change, _ ->
                             val w = size.width.toFloat().coerceAtLeast(1f)
@@ -718,8 +732,8 @@ private fun QuickControlActionRow(
     )
     val barHeight by animateDpAsState(
         targetValue = when {
-            isFocused -> 22.dp
-            isActive -> 14.dp
+            isFocused -> if (compact) 16.dp else 18.dp
+            isActive -> if (compact) 10.dp else 12.dp
             else -> 0.dp
         },
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
@@ -728,11 +742,11 @@ private fun QuickControlActionRow(
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .heightIn(min = if (compact) 30.dp else 35.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             .testTag(testTag)
             .semantics {
@@ -745,7 +759,12 @@ private fun QuickControlActionRow(
                 InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM)
                 onClick()
             }
-            .padding(start = 6.dp, end = 10.dp, top = if (compact) 5.dp else 7.dp, bottom = if (compact) 5.dp else 7.dp)
+            .padding(
+                start = 5.dp,
+                end = 9.dp,
+                top = if (compact) 3.dp else 4.dp,
+                bottom = if (compact) 3.dp else 4.dp
+            )
     ) {
         Box(
             modifier = Modifier
@@ -765,7 +784,7 @@ private fun QuickControlActionRow(
             imageVector = icon,
             contentDescription = null,
             tint = if (highlighted) rowAccent else rowAccent.copy(alpha = 0.80f),
-            modifier = Modifier.size(19.dp)
+            modifier = Modifier.size(if (compact) 15.dp else 16.dp)
         )
 
         Text(
@@ -773,7 +792,7 @@ private fun QuickControlActionRow(
             style = MaterialTheme.typography.titleSmall.copy(
                 fontFamily = InfinityDisplayFont,
                 fontSize = if (compact) 11.5.sp else 12.5.sp,
-                letterSpacing = 0.3.sp
+                letterSpacing = (-0.05).sp
             ),
             fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
             color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,
@@ -785,7 +804,7 @@ private fun QuickControlActionRow(
         Text(
             text = valueText,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.sp,
+                fontSize = if (compact) 10.sp else 11.sp,
                 fontFeatureSettings = "tnum"
             ),
             fontFamily = InfinityMonoFont,

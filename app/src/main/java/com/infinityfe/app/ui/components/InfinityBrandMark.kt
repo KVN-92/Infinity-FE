@@ -27,17 +27,17 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import com.infinityfe.app.R
+import com.infinityfe.app.ui.theme.InfinityBrandWordmarkFont
 import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 
 private val BrandHaloViolet = Color(0xFFA855F7)
 private val BrandHaloCyan = Color(0xFF00E5FF)
 
 /**
- * Compact emblem-only Infinity Launcher mark (`img_infinity_logo_emblem.png`):
- * glossy purple-to-cyan 3D Infinity loop with silver inner dual-screen brackets.
- * Used in the top-left HUD, Start navigation menu header, wizard top bar, and outro bloom.
+ * Compact emblem-only Infinity mark (`img_infinity_logo_emblem.png`):
+ * de-fringed glossy purple-to-cyan 3D Infinity loop with silver inner dual-screen brackets.
+ * Used in the top-left HUD, Select page menu header, wizard top bar, and outro bloom.
  */
 @Composable
 fun InfinityBrandMark(
@@ -46,7 +46,7 @@ fun InfinityBrandMark(
     height: Dp = 17.dp,
     @Suppress("UNUSED_PARAMETER") accent: Color = LocalAccentColor.current,
     showAmbientHalo: Boolean = false,
-    contentDescriptionText: String? = "Infinity Launcher"
+    contentDescriptionText: String? = "Infinity"
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -55,12 +55,13 @@ fun InfinityBrandMark(
             .then(
                 if (showAmbientHalo) {
                     Modifier.drawBehind {
-                        val radius = (maxOf(size.width, size.height) * 0.85f).coerceAtLeast(1f)
+                        // Strictly bounded inside half-minDimension so offscreen/fade layers never clip a box edge
+                        val radius = (minOf(size.width, size.height) * 0.49f).coerceAtLeast(1f)
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
                                     BrandHaloViolet.copy(alpha = 0.22f),
-                                    BrandHaloCyan.copy(alpha = 0.14f),
+                                    BrandHaloCyan.copy(alpha = 0.12f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.5f, size.height * 0.5f),
@@ -85,34 +86,44 @@ fun InfinityBrandMark(
 }
 
 /**
- * Hero full brand lockup (`img_infinity_logo_lockup.png`):
- * glossy purple-to-cyan 3D Infinity emblem + silver inner brackets + white `INFINITY LAUNCHER` wordmark.
- * Featured on Startup Wizard Opening Cinematic, Step 1 Welcome, and Settings -> About.
+ * Hero full brand lockup combining the freshly de-fringed 3D Infinity emblem PNG above
+ * razor-sharp vector Orbitron `INFINITY` typography so scaling, fading, and transitions
+ * remain 100% artifact-free at every resolution.
  */
 @Composable
 fun InfinityFullLogoLockup(
     modifier: Modifier = Modifier,
     width: Dp = 216.dp,
-    showAmbientHalo: Boolean = true,
-    haloAlpha: Float = 0.24f,
-    contentDescriptionText: String? = "Infinity Launcher"
+    showAmbientHalo: Boolean = false,
+    haloAlpha: Float = 0.22f,
+    contentDescriptionText: String? = "Infinity"
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
+    val density = LocalDensity.current
+    val wordmarkFontSp = with(density) { (width * 0.142f).toSp() }
+    val emblemWordmarkGap = (width * 0.055f).coerceIn(6.dp, 16.dp)
+
+    androidx.compose.foundation.layout.Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = modifier
             .width(width)
-            .aspectRatio(1024f / 712f)
+            .semantics {
+                if (contentDescriptionText != null) {
+                    contentDescription = contentDescriptionText
+                }
+            }
             .then(
                 if (showAmbientHalo && haloAlpha > 0.005f) {
                     Modifier.drawBehind {
+                        // Strictly inside container bounds so animated/layered parents never crop a halo rectangle
+                        val radius = (minOf(size.width, size.height) * 0.49f).coerceAtLeast(1f)
                         val cx = size.width * 0.5f
-                        val cy = size.height * 0.39f
-                        val radius = (size.width * 0.68f).coerceAtLeast(1f)
+                        val cy = size.height * 0.44f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    BrandHaloViolet.copy(alpha = haloAlpha.coerceIn(0f, 0.42f)),
-                                    BrandHaloCyan.copy(alpha = (haloAlpha * 0.65f).coerceIn(0f, 0.30f)),
+                                    BrandHaloViolet.copy(alpha = haloAlpha.coerceIn(0f, 0.34f)),
+                                    BrandHaloCyan.copy(alpha = (haloAlpha * 0.62f).coerceIn(0f, 0.24f)),
                                     Color.Transparent
                                 ),
                                 center = Offset(cx, cy),
@@ -128,10 +139,28 @@ fun InfinityFullLogoLockup(
             )
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_infinity_logo_lockup),
-            contentDescription = contentDescriptionText,
+            painter = painterResource(id = R.drawable.img_infinity_logo_emblem),
+            contentDescription = null,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .width(width)
+                .aspectRatio(788f / 413f)
+        )
+        androidx.compose.foundation.layout.Spacer(
+            modifier = Modifier.size(width = 1.dp, height = emblemWordmarkGap)
+        )
+        Text(
+            text = "INFINITY",
+            maxLines = 1,
+            softWrap = false,
+            style = TextStyle(
+                fontFamily = InfinityBrandWordmarkFont,
+                fontWeight = FontWeight.Bold,
+                fontSize = wordmarkFontSp,
+                lineHeight = wordmarkFontSp,
+                letterSpacing = 0.24.em,
+                color = InfinityColors.TextPrimary
+            )
         )
     }
 }
@@ -159,7 +188,7 @@ fun InfinityStylizedWordmark(
             maxLines = 1,
             softWrap = false,
             style = TextStyle(
-                fontFamily = InfinityDisplayFont,
+                fontFamily = InfinityBrandWordmarkFont,
                 fontWeight = FontWeight.Bold,
                 fontSize = fontSizeSp,
                 lineHeight = fontSizeSp,

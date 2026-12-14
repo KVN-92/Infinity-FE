@@ -886,7 +886,8 @@ fun ConsoleCard(
                             accent = brandPrimary,
                             secondaryAccent = brandSecondary,
                             focusProgress = p,
-                            compact = compact
+                            compact = compact,
+                            largeStage = !compact
                         )
                     }
 

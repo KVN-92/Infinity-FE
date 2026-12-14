@@ -118,6 +118,7 @@ import com.infinityfe.app.ui.components.InfinityFullLogoLockup
 import com.infinityfe.app.ui.components.topHingeBridgedBackdrop
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
+import com.infinityfe.app.ui.theme.InfinityBrandWordmarkFont
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
@@ -681,9 +682,9 @@ private fun SetupWizardTopBar(
                         Text(
                             text = if (step == 1) "INFINITY" else meta.title,
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = InfinityDisplayFont,
+                                fontFamily = if (step == 1) InfinityBrandWordmarkFont else InfinityDisplayFont,
                                 fontSize = if (compact) 14.5.sp else 17.sp,
-                                letterSpacing = if (step == 1) 1.1.sp else 0.45.sp
+                                letterSpacing = if (step == 1) 1.1.sp else (-0.1).sp
                             ),
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,

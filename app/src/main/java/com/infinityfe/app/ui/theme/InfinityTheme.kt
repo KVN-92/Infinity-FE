@@ -407,18 +407,25 @@ val CYBERPUNK_THEME_SWATCHES: List<Pair<String, String>> = STEAMOS_ACCENT_OPTION
     !it.first.equals("AUTO", ignoreCase = true)
 }
 
-val InfinityDisplayFont = FontFamily(
+val InfinityBrandWordmarkFont = FontFamily(
     Font(R.font.orbitron, FontWeight.Normal),
     Font(R.font.orbitron, FontWeight.Medium),
     Font(R.font.orbitron, FontWeight.SemiBold),
     Font(R.font.orbitron, FontWeight.Bold)
 )
 
+val InfinityDisplayFont = FontFamily(
+    Font(R.font.inter, FontWeight.Normal),
+    Font(R.font.inter, FontWeight.Medium),
+    Font(R.font.inter, FontWeight.SemiBold),
+    Font(R.font.inter, FontWeight.Bold)
+)
+
 val InfinityBodyFont = FontFamily(
-    Font(R.font.dm_sans, FontWeight.Normal),
-    Font(R.font.dm_sans, FontWeight.Medium),
-    Font(R.font.dm_sans, FontWeight.SemiBold),
-    Font(R.font.dm_sans, FontWeight.Bold)
+    Font(R.font.inter, FontWeight.Normal),
+    Font(R.font.inter, FontWeight.Medium),
+    Font(R.font.inter, FontWeight.SemiBold),
+    Font(R.font.inter, FontWeight.Bold)
 )
 
 val InfinityMonoFont = FontFamily(
@@ -440,76 +447,79 @@ private val InfinityTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = InfinityDisplayFont,
         fontSize = 25.sp,
-        lineHeight = 32.sp,
+        lineHeight = 31.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp
+        letterSpacing = (-0.3).sp
     ),
     headlineMedium = TextStyle(
         fontFamily = InfinityDisplayFont,
         fontSize = 20.sp,
-        lineHeight = 26.sp,
+        lineHeight = 25.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.45.sp
+        letterSpacing = (-0.2).sp
     ),
     headlineSmall = TextStyle(
         fontFamily = InfinityDisplayFont,
         fontSize = 17.sp,
-        lineHeight = 23.sp,
+        lineHeight = 22.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.35.sp
+        letterSpacing = (-0.15).sp
     ),
     titleLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
         fontSize = 15.5.sp,
-        lineHeight = 21.sp,
+        lineHeight = 20.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.3.sp
+        letterSpacing = (-0.1).sp
     ),
     titleMedium = TextStyle(
         fontFamily = InfinityDisplayFont,
         fontSize = 14.sp,
-        lineHeight = 19.sp,
+        lineHeight = 18.5.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.25.sp
+        letterSpacing = (-0.05).sp
     ),
     bodyLarge = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 15.sp,
-        lineHeight = 21.sp,
-        fontWeight = FontWeight.Normal
+        fontSize = 14.5.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp
     ),
     bodyMedium = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 13.5.sp,
-        lineHeight = 19.sp,
-        fontWeight = FontWeight.Normal
+        fontSize = 13.sp,
+        lineHeight = 18.5.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp
     ),
     bodySmall = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 12.5.sp,
-        lineHeight = 17.sp,
-        fontWeight = FontWeight.Normal
+        fontSize = 12.sp,
+        lineHeight = 16.5.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp
     ),
     labelLarge = TextStyle(
         fontFamily = InfinityDisplayFont,
         fontSize = 12.sp,
         lineHeight = 16.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.35.sp
+        letterSpacing = 0.1.sp
     ),
     labelMedium = TextStyle(
         fontFamily = InfinityBodyFont,
-        fontSize = 12.sp,
-        lineHeight = 15.5.sp,
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp,
         fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.1.sp
     ),
     labelSmall = TextStyle(
         fontFamily = InfinityBodyFont,
         fontSize = 11.sp,
-        lineHeight = 14.5.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
-        letterSpacing = 0.1.sp
+        letterSpacing = 0.05.sp
     )
 )
 
