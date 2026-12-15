@@ -454,19 +454,19 @@ class DualScreenCoordinatorTest {
     @Test
     fun settingsSubpageSelectionOpensAndSingleBackReturnsToParentPrimaryTab() {
         val coordinator = DualScreenCoordinator()
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.CONTROLS_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        coordinator.selectSettingsCategory(SettingsCategory.SYSTEM)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
         assertTrue(coordinator.state.value.settingsDetailFocused)
 
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_BACKUPS)
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsSubcategory.CHILD_AND_GUEST_MODE, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsSubcategory.SYSTEM_BACKUPS, coordinator.state.value.selectedSettingsSubcategory)
 
         assertTrue(coordinator.navigateSettingsBack())
         assertTrue(coordinator.state.value.settingsDetailFocused)
-        assertEquals(SettingsSubcategory.CONTROLS_TAB, coordinator.state.value.selectedSettingsSubcategory)
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
     }
 
     @Test
@@ -1050,11 +1050,11 @@ class DualScreenCoordinatorTest {
 
         // 4. Settings focused item metadata: TEXT_FIELD and STEPPER
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsCategory(SettingsCategory.CONTROLS)
+        coordinator.selectSettingsCategory(SettingsCategory.SOUND_AND_CONTROLS)
         val categoryPrompts = contextButtonPromptsFor(InfinityUiState(coordinator = coordinator.state.value))
         assertFalse(categoryPrompts.any { it.key == "LB/RB" })
 
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SOUND_AND_CONTROLS_TAB)
         coordinator.setFocusedSettingsItemMeta(
             FocusedSettingsItemMeta(
                 key = "deadzone",

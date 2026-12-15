@@ -117,7 +117,7 @@ enum class AndroidAppFilterTab(val label: String) {
 }
 
 /**
- * Direct 7-tab SteamOS Settings pages + focused drill-down hubs (zero intermediate subpage card grids).
+ * Direct 7-tab SteamOS Settings pages + focused System drill-down hubs.
  */
 enum class SettingsSubcategory(
     val label: String,
@@ -129,56 +129,56 @@ enum class SettingsSubcategory(
     // ── 7 Primary SteamOS Tab Views ──────────────────────────────────────────
     LIBRARY_TAB(
         label = "Library",
-        description = "ROM folders 1 & 2, artwork folder, quick/full scan, region clone filter, Wi-Fi auto-scrape, and hidden games",
-        searchKeywords = "rom folder storage sd card secondary artwork covers scan rescan delta region clones usa europe japan auto scrape wifi hidden games unhide"
+        description = "ROM folders 1 & 2, artwork folder, library scan, region clones, Wi-Fi auto-scrape, hidden games, playtime stats, and ES-DE export",
+        searchKeywords = "rom folder storage sd card secondary artwork covers scan rescan full quick delta region clones usa europe japan auto scrape wifi hidden games unhide playtime stats es-de gamelist xml export"
     ),
     EMULATORS_TAB(
         label = "Emulators",
-        description = "Auto-pick players, unified per-console emulator & custom folder setup, game switch prompt, and BIOS readiness",
-        searchKeywords = "emulator player retroarch core standalone auto detect per console custom folder override switch running game bios readiness firmware",
+        description = "Auto-pick players, owned games filter, search, and per-console emulator, custom folder, and BIOS badges",
+        searchKeywords = "emulator player retroarch core standalone auto detect auto pick per console custom folder override ready needs setup custom bios badges",
         supportsScopeJump = true
     ),
     DISPLAY_TAB(
         label = "Display",
-        description = "Dual/Single screen mode, bottom screen reset, Play Companion, hardware telemetry bar, bottom dock, cover-zoom, and OLED saver",
-        searchKeywords = "dual single screen mode reset bottom companion while playing two-screen handoff step aside hardware telemetry cpu gpu temp battery bottom app dock slots auto-hide cover zoom launch ignition idle amoled blackout saver"
+        description = "Dual/Single screen mode, bottom screen reset, Play Companion, telemetry, clock format, bottom dock, accent theme, blur, zoom, and OLED dim",
+        searchKeywords = "dual single screen mode reset bottom companion while playing hardware telemetry cpu gpu temp battery clock 12 hour 24 hour bottom app dock auto-hide shortcuts accent color theme cover blur zoom launch ignition idle oled amoled dim"
     ),
-    CONTROLS_TAB(
-        label = "Controls",
-        description = "Button icon styles, Confirm/Back swap, thumbstick deadzone, live input tester, vibration slider, controls map, and Child & Guest Mode",
-        searchKeywords = "controller buttons ayn xbox playstation switch swap confirm back a b thumbstick analog deadzone drift live input tester vibration haptics slider controls shortcut map child mode guest lock"
+    SOUND_AND_CONTROLS_TAB(
+        label = "Sound & Controls",
+        description = "Button icon style, A/B swap, thumbstick deadzone, vibration, UI sound profile, menu & music volume, and custom music folder",
+        searchKeywords = "controller buttons ayn xbox playstation switch swap confirm back a b thumbstick analog deadzone drift vibration haptics rumble audio sound profile subtle tick airy sweep switch crisp steamos matte warm marimba menu click ticks volume slider mute background music custom folder mp3 flac ogg"
     ),
-    AUDIO_TAB(
-        label = "Audio",
-        description = "UI sound profile (SteamOS Matte or Warm Marimba), menu sound & background music 0–100% sliders, and music source",
-        searchKeywords = "audio sound profile steamos matte warm marimba menu click ticks volume slider mute background music 2 minute idle fade custom folder mp3 flac ogg"
+    CHILD_AND_GUEST_MODE(
+        label = "Family & Child Mode",
+        description = "3 kid-friendly profiles, Kid OS Worlds, approved games, screen-time limits, Kids Stats, Parent PIN, and Guest Edit Lock",
+        searchKeywords = "family child mode kids kid os world starry space candy arcade sunny toybox dino jungle parental pin lock screen time limit bonus reset safe volume brightness night dim approved games allowlist kids stats playtime chart sessions guest mode edit lock",
+        supportsScopeJump = true
     ),
     ONLINE_TAB(
         label = "Online",
-        description = "RomM server & RetroAchievements status, ScreenScraper & SteamGridDB keys, global search hits, and gameplay download pause",
-        searchKeywords = "online services romm server retroachievements status disconnect screenscraper steamgriddb api key artwork global search pause downloads gameplay"
+        description = "RomM & RetroAchievements account status, ScreenScraper & SteamGridDB scrapers, global search, and gameplay download pause",
+        searchKeywords = "online services romm server retroachievements status sign in sign out screenscraper steamgriddb api key artwork scraper global search pause downloads gameplay auto fetch art"
     ),
     SYSTEM_TAB(
         label = "System",
-        description = "Portable backups, Save Vault & ES-DE gamelist export, Library Health Doctor, permissions, stats, setup guide, and logs",
-        searchKeywords = "system backup restore portable json save vault zip rolling auto backup es-de gamelist xml library health doctor orphan art permissions home launcher stats setup wizard about version logs"
+        description = "Game switch confirmation, Library Health Doctor & BIOS check, Backups & Save Vault, permissions, setup guide, and logs",
+        searchKeywords = "system ask before switching running games library health doctor missing roms duplicates orphan art bios readiness firmware backups save vault permissions home launcher setup wizard guide about version logs"
     ),
 
-    // ── Focused Drill-Down Hubs ──────────────────────────────────────────────
-    CHILD_AND_GUEST_MODE(
-        label = "Child & Guest Mode",
-        description = "Configure 3 kid-friendly profiles, selectable Kid OS Worlds, screen-time limits, Kids Stats, Parent PIN, and Guest Edit Lock",
-        searchKeywords = "child mode kids kid os world starry space candy arcade sunny toybox dino jungle parental pin lock screen time limit bonus reset safe volume brightness night dim approved games allowlist kids stats playtime chart sessions guest mode edit lock",
-        supportsScopeJump = true
+    // ── Focused System Drill-Down Hubs ───────────────────────────────────────
+    SYSTEM_BACKUPS(
+        label = "Backups & Save Vault",
+        description = "Save or restore portable settings backups and pack or unpack Save Vault .ZIP archives",
+        searchKeywords = "backup restore portable json settings save vault zip rolling auto backup save files states custom save folder"
     ),
     SYSTEM_PERMISSIONS(
         label = "Permissions & Default Home",
-        description = "Set Infinity as your Default Home launcher and manage storage, playtime, notification, and battery permissions",
-        searchKeywords = "permissions storage all files usage playtime notifications battery home screen launcher default android chooser"
+        description = "Set Infinity as your Default Home launcher and manage Full Folder Access, playtime, notification, and battery permissions",
+        searchKeywords = "permissions storage full folder all files usage playtime notifications battery home screen launcher default android chooser"
     ),
     ABOUT_OVERVIEW(
         label = "About & Diagnostics Logs",
-        description = "View app version, device health, and browse or export redacted diagnostic activity logs",
+        description = "View app version, device health, and browse or export password-free diagnostic activity logs",
         searchKeywords = "about version build device dual screen health battery charging wifi crash errors bug report export activity logs clear",
         supportsScopeJump = true
     );
@@ -212,44 +212,41 @@ enum class SettingsCategory(
 ) {
     LIBRARY(
         label = "Library",
-        description = "ROM folders 1 & 2, artwork folder, quick/full scan, region clone filter, Wi-Fi auto-scrape, and hidden games",
+        description = "ROM folders 1 & 2, artwork folder, library scan, region clones, Wi-Fi auto-scrape, hidden games, stats, and ES-DE export",
         primarySubcategory = SettingsSubcategory.LIBRARY_TAB
     ),
     EMULATORS(
         label = "Emulators",
-        description = "Auto-pick players, unified per-console emulator & custom folder setup, game switch prompt, and BIOS readiness",
+        description = "Auto-pick players, owned games filter, search, and per-console emulator & custom folder setup",
         primarySubcategory = SettingsSubcategory.EMULATORS_TAB
     ),
     DISPLAY(
         label = "Display",
-        description = "Dual/Single screen mode, bottom screen reset, Play Companion, hardware telemetry bar, dock, cover-zoom, and OLED saver",
+        description = "Dual/Single screen mode, bottom screen reset, Play Companion, telemetry, clock format, dock, accent theme, blur, zoom, and OLED dim",
         primarySubcategory = SettingsSubcategory.DISPLAY_TAB
     ),
-    CONTROLS(
-        label = "Controls",
-        description = "Button styles, Confirm/Back swap, deadzone, live input tester, vibration, controls map, and Child & Guest Mode",
-        primarySubcategory = SettingsSubcategory.CONTROLS_TAB,
-        subcategories = listOf(
-            SettingsSubcategory.CONTROLS_TAB,
-            SettingsSubcategory.CHILD_AND_GUEST_MODE
-        )
+    SOUND_AND_CONTROLS(
+        label = "Sound & Controls",
+        description = "Button styles, Confirm/Back swap, deadzone, vibration, UI sound profile, menu & music volume, and custom music folder",
+        primarySubcategory = SettingsSubcategory.SOUND_AND_CONTROLS_TAB
     ),
-    AUDIO(
-        label = "Audio",
-        description = "UI sound profile, menu sound & background music 0–100% volume sliders, and music source",
-        primarySubcategory = SettingsSubcategory.AUDIO_TAB
+    FAMILY(
+        label = "Family",
+        description = "3 kid profiles, Kid OS Worlds, approved games, screen-time limits, Parent PIN, Guest Edit Lock, and Kids Stats",
+        primarySubcategory = SettingsSubcategory.CHILD_AND_GUEST_MODE
     ),
     ONLINE(
         label = "Online",
-        description = "RomM & RetroAchievements status, ScreenScraper & SteamGridDB keys, global search, and gameplay download pause",
+        description = "RomM & RetroAchievements status, ScreenScraper & SteamGridDB scrapers, global search, and gameplay download pause",
         primarySubcategory = SettingsSubcategory.ONLINE_TAB
     ),
     SYSTEM(
         label = "System",
-        description = "Portable backups, Save Vault & ES-DE export, Library Health Doctor, permissions, stats, setup guide, and logs",
+        description = "Game switch confirmation, Library Health Doctor & BIOS check, Backups & Save Vault, permissions, setup guide, and logs",
         primarySubcategory = SettingsSubcategory.SYSTEM_TAB,
         subcategories = listOf(
             SettingsSubcategory.SYSTEM_TAB,
+            SettingsSubcategory.SYSTEM_BACKUPS,
             SettingsSubcategory.SYSTEM_PERMISSIONS,
             SettingsSubcategory.ABOUT_OVERVIEW
         )

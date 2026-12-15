@@ -127,7 +127,6 @@ internal fun WizardSoundAndControlsStep(
     fun updateMusicVolume(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
         if (fromStep && abs(clamped - musicVolume) < 0.001f) {
-            ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
         viewModel.setHomeMusicEnabled(clamped > 0.005f)
@@ -138,20 +137,15 @@ internal fun WizardSoundAndControlsStep(
     fun updateUiSoundVolume(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
         if (fromStep && abs(clamped - uiSoundVolume) < 0.001f) {
-            ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
         viewModel.setUiSoundVolume(clamped)
         viewModel.markWizardStepEdited(7)
-        if (clamped > 0.005f) {
-            InfinityAudioBridge.playUiSound(UiSoundKind.CONFIRM, previewVolumeOverride = clamped)
-        }
     }
 
     fun updateHapticStrength(target: Float, fromStep: Boolean = false) {
         val clamped = target.coerceIn(0f, 1f)
         if (fromStep && abs(clamped - hapticStrength) < 0.001f) {
-            ControllerFeedback.dispatchBoundaryBump(view)
             return
         }
         viewModel.setHapticFeedbackEnabled(clamped > 0.005f)

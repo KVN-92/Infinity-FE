@@ -84,16 +84,11 @@ import com.infinityfe.app.ui.theme.neonAmbientBackdrop
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
 
-private enum class ManageEmulatorQuickFilter(val label: String) {
+internal enum class ManageEmulatorQuickFilter(val label: String) {
     ALL("All"),
-    READY("Configured"),
-    NEEDS_SETUP("No Emulator"),
-    MANUAL("Manual Player"),
-    CUSTOM_FOLDER("Custom Folder"),
-    HANDHELD("Handheld"),
-    HOME("Home"),
-    ARCADE("Arcade"),
-    COMPUTERS("Computers & Hybrid")
+    READY("Ready"),
+    NEEDS_SETUP("Needs Setup"),
+    CUSTOM("Custom")
 }
 
 private data class ManageConsoleEmulatorModel(
@@ -140,13 +135,6 @@ internal fun ManageAllEmulatorsSubpage(
         }
     }
 
-    val trackedBiosSpecs = BiosReadinessChecker.PLATFORM_BIOS_SPECS
-    val readyBiosCount = remember(uiState.biosReadinessByPlatform) {
-        trackedBiosSpecs.keys.count { uiState.biosReadinessByPlatform[it]?.state == BiosReadinessState.READY }
-    }
-    val missingBiosCount = remember(uiState.biosReadinessByPlatform) {
-        trackedBiosSpecs.keys.count { uiState.biosReadinessByPlatform[it]?.state == BiosReadinessState.MISSING }
-    }
     val manualOverrideCount = remember(uiState.platforms) {
         uiState.platforms.count { it.platform.defaultEmulatorId != null }
     }
@@ -255,13 +243,7 @@ internal fun ManageAllEmulatorsSubpage(
             ManageEmulatorQuickFilter.ALL -> true
             ManageEmulatorQuickFilter.READY -> model.isInstalled
             ManageEmulatorQuickFilter.NEEDS_SETUP -> !model.isInstalled
-            ManageEmulatorQuickFilter.MANUAL -> model.hasExplicitOverride
-            ManageEmulatorQuickFilter.CUSTOM_FOLDER -> model.hasCustomFolder
-            ManageEmulatorQuickFilter.HANDHELD -> model.category == ConsoleCategory.HANDHELD
-            ManageEmulatorQuickFilter.HOME -> model.category == ConsoleCategory.HOME_CONSOLE
-            ManageEmulatorQuickFilter.ARCADE -> model.category == ConsoleCategory.ARCADE
-            ManageEmulatorQuickFilter.COMPUTERS ->
-                model.category == ConsoleCategory.COMPUTERS_PORTS || model.category == ConsoleCategory.HYBRID
+            ManageEmulatorQuickFilter.CUSTOM -> model.hasExplicitOverride || model.hasCustomFolder
         }
     }
 
@@ -342,15 +324,14 @@ internal fun ManageAllEmulatorsSubpage(
         )
     }
 
-    // Focus layout:
-    // Row 0: [0] Auto-Pick Game Players | [1] Ask Before Switching Running Games
-    // Row 1: [2] Recheck BIOS Readiness | [3] Owned Games Only
-    // Row 2: [4] Search Consoles & Players | (optional [5] Reset Manual Picks when manualOverrideCount > 0)
-    // Row 3: Quick Filter pills
-    // Row 4+: 2-Column Per-Console Setup Grid
+    // Streamlined Focus Layout:
+    // Row 0: [0] Auto-Pick Game Players | [1] Owned Games Only
+    // Row 1: [2] Search Consoles & Players | (optional [3] Reset Manual Picks when manualOverrideCount > 0)
+    // Row 2: 4 Quick Filter pills (All, Ready, Needs Setup, Custom)
+    // Row 3+: Per-Console Setup List (with inline BIOS badges)
     val searchFieldId = "settings_manage_emulators_search"
     val hasResetManualSlot = manualOverrideCount > 0
-    val quickFilterStartIdx = if (hasResetManualSlot) 6 else 5
+    val quickFilterStartIdx = if (hasResetManualSlot) 4 else 3
     val consolesStartIdx = quickFilterStartIdx + quickFilters.size
     val totalFocusCount = consolesStartIdx + rowModels.size
     val effectiveModalActive = modalOverlayActive || coord.emulatorPickerTarget != null
@@ -374,9 +355,6 @@ internal fun ManageAllEmulatorsSubpage(
         quickFilter,
         ownedCount,
         uiState.platforms.size,
-        uiState.settings.confirmGameSwitch,
-        readyBiosCount,
-        missingBiosCount,
         manualOverrideCount,
         hasResetManualSlot
     ) {
@@ -392,23 +370,6 @@ internal fun ManageAllEmulatorsSubpage(
                 confirmLabel = "Auto-Pick"
             )
             safeFocusIdx == 1 -> FocusedSettingsItemMeta(
-                key = "emu_confirm_game_switch",
-                title = "Ask Before Switching Running Games",
-                description = "Confirms before launching another game while one is paused in the background.",
-                currentValue = if (uiState.settings.confirmGameSwitch) "On" else "Off",
-                kind = SettingsControlKind.TOGGLE,
-                confirmLabel = "Toggle",
-                secondaryLabel = if (!uiState.settings.confirmGameSwitch) "Reset" else null
-            )
-            safeFocusIdx == 2 -> FocusedSettingsItemMeta(
-                key = "emu_recheck_bios",
-                title = "BIOS & Firmware Readiness",
-                description = "Checks RetroArch system, standalone emulator folders, and your ROM/BIOS directories for required firmware.",
-                currentValue = "$readyBiosCount/${trackedBiosSpecs.size} Ready • $missingBiosCount Missing",
-                kind = SettingsControlKind.ACTION,
-                confirmLabel = "Recheck"
-            )
-            safeFocusIdx == 3 -> FocusedSettingsItemMeta(
                 key = "manage_emulators_toggle_all",
                 title = "Owned Games Only",
                 description = "Switch between consoles with games found ($ownedCount) or all ${uiState.platforms.size} supported consoles.",
@@ -417,7 +378,7 @@ internal fun ManageAllEmulatorsSubpage(
                 confirmLabel = "Toggle",
                 secondaryLabel = if (!ownedGamesOnly) "Reset" else null
             )
-            safeFocusIdx == 4 -> FocusedSettingsItemMeta(
+            safeFocusIdx == 2 -> FocusedSettingsItemMeta(
                 key = "manage_emulators_search",
                 title = "Search Consoles, Players & Folders",
                 description = "Filter consoles by system name, assigned player, or folder path.",
@@ -427,7 +388,7 @@ internal fun ManageAllEmulatorsSubpage(
                 secondaryLabel = if (searchQuery.isNotBlank()) "Clear" else null,
                 fieldId = searchFieldId
             )
-            hasResetManualSlot && safeFocusIdx == 5 -> FocusedSettingsItemMeta(
+            hasResetManualSlot && safeFocusIdx == 3 -> FocusedSettingsItemMeta(
                 key = "emu_reset_overrides",
                 title = "Reset Manual Player Picks",
                 description = "Clears all $manualOverrideCount manual player overrides so Infinity matches players automatically.",
@@ -492,15 +453,13 @@ internal fun ManageAllEmulatorsSubpage(
         positions[0] = Pair(0, 0)
         positions[1] = Pair(0, 1)
         positions[2] = Pair(1, 0)
-        positions[3] = Pair(1, 1)
-        positions[4] = Pair(2, 0)
         if (hasResetManualSlot) {
-            positions[5] = Pair(2, 1)
+            positions[3] = Pair(1, 1)
         }
         quickFilters.forEachIndexed { i, _ ->
-            positions[quickFilterStartIdx + i] = Pair(3, i)
+            positions[quickFilterStartIdx + i] = Pair(2, i)
         }
-        var currentRow = 3
+        var currentRow = 2
         groupedConsoles.forEach { (_, rowsForLetter) ->
             currentRow++
             rowsForLetter.forEachIndexed { i, row ->
@@ -567,11 +526,9 @@ internal fun ManageAllEmulatorsSubpage(
             if (currentIsActive && !currentEffectiveModal) {
                 when {
                     currentSafeFocus == 0 -> actions.onAutoDetectEmulators()
-                    currentSafeFocus == 1 -> actions.onSetConfirmGameSwitch(!uiState.settings.confirmGameSwitch)
-                    currentSafeFocus == 2 -> actions.onRefreshBiosReadiness()
-                    currentSafeFocus == 3 -> ownedGamesOnly = !ownedGamesOnly
-                    currentSafeFocus == 4 -> actions.onBeginTextEdit(searchFieldId)
-                    currentHasResetSlot && currentSafeFocus == 5 -> confirmResetAllManual()
+                    currentSafeFocus == 1 -> ownedGamesOnly = !ownedGamesOnly
+                    currentSafeFocus == 2 -> actions.onBeginTextEdit(searchFieldId)
+                    currentHasResetSlot && currentSafeFocus == 3 -> confirmResetAllManual()
                     currentSafeFocus in quickFilterStartIdx until consolesStartIdx -> {
                         quickFilter = quickFilters[currentSafeFocus - quickFilterStartIdx]
                     }
@@ -591,9 +548,8 @@ internal fun ManageAllEmulatorsSubpage(
             handledSecondaryNonce = coord.settingsSecondaryNonce
             if (currentIsActive && !currentEffectiveModal) {
                 when {
-                    currentSafeFocus == 1 -> actions.onSetConfirmGameSwitch(true)
-                    currentSafeFocus == 3 -> ownedGamesOnly = true
-                    currentSafeFocus == 4 && searchQuery.isNotBlank() -> searchQuery = ""
+                    currentSafeFocus == 1 -> ownedGamesOnly = true
+                    currentSafeFocus == 2 && searchQuery.isNotBlank() -> searchQuery = ""
                     currentSafeFocus >= consolesStartIdx -> {
                         currentRows.getOrNull(currentSafeFocus - consolesStartIdx)?.let { row ->
                             openConsoleSetupSheet(row)
@@ -633,7 +589,7 @@ internal fun ManageAllEmulatorsSubpage(
                 ),
             verticalArrangement = Arrangement.spacedBy(UiTokens.SettingsItemSpacing)
         ) {
-            // Row 0: Auto-Pick Game Players | Ask Before Switching Running Games
+            // Row 0: Auto-Pick Game Players | Owned Games Only
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -695,124 +651,7 @@ internal fun ManageAllEmulatorsSubpage(
                     }
                 }
 
-                val confirmSwitchFocused = detailFocusActive && safeFocusIdx == 1
-                ConsoleFocusRowShell(
-                    isFocused = confirmSwitchFocused,
-                    accent = accent,
-                    bringIntoViewOnFocus = false,
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onSetConfirmGameSwitch(!uiState.settings.confirmGameSwitch)
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UiTokens.SettingsItemMinHeight)
-                        .testTag("settings_confirm_game_switch_toggle")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "Ask Before Switching Games",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (confirmSwitchFocused) FontWeight.Bold else FontWeight.SemiBold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "Warn before closing a paused background game",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        AnimatedNeonToggle(
-                            checked = uiState.settings.confirmGameSwitch,
-                            enabled = true,
-                            accent = InfinityColors.EnabledGreen,
-                            onCheckedChange = {
-                                actions.onTouchInput()
-                                actions.onSetConfirmGameSwitch(it)
-                            }
-                        )
-                    }
-                }
-            }
-
-            // Row 1: BIOS & Firmware Readiness | Owned Games Only
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                val biosFocused = detailFocusActive && safeFocusIdx == 2
-                val biosAccent = if (missingBiosCount == 0 && readyBiosCount > 0) InfinityColors.Success else accent
-                ConsoleFocusRowShell(
-                    isFocused = biosFocused,
-                    accent = biosAccent,
-                    bringIntoViewOnFocus = false,
-                    onClick = {
-                        actions.onTouchInput()
-                        actions.onRefreshBiosReadiness()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = UiTokens.SettingsItemMinHeight)
-                        .testTag("settings_recheck_bios_btn")
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        InfinityIconBadge(
-                            icon = Icons.Rounded.Memory,
-                            accent = biosAccent,
-                            isFocused = biosFocused,
-                            size = 26.dp,
-                            iconSize = 14.dp,
-                            shape = RoundedCornerShape(7.dp)
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                            Text(
-                                text = "BIOS Readiness ($readyBiosCount/${trackedBiosSpecs.size} Ready)",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = if (biosFocused) FontWeight.Bold else FontWeight.SemiBold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = if (missingBiosCount == 0) {
-                                    "All checked firmware directories ready"
-                                } else {
-                                    "$missingBiosCount systems missing BIOS • Tap to rescan"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = InfinityColors.TextSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        InfinityPillBadge(
-                            text = if (biosFocused) "${glyphs.confirm} Check" else "$readyBiosCount/${trackedBiosSpecs.size}",
-                            accent = biosAccent,
-                            filled = biosFocused,
-                            compact = true
-                        )
-                    }
-                }
-
-                val toggleFocused = detailFocusActive && safeFocusIdx == 3
+                val toggleFocused = detailFocusActive && safeFocusIdx == 1
                 ConsoleFocusRowShell(
                     isFocused = toggleFocused,
                     accent = accent,
@@ -874,7 +713,7 @@ internal fun ManageAllEmulatorsSubpage(
                 }
             }
 
-            // Row 2: Search Bar + optional Reset Manual Player Picks
+            // Row 1: Search Bar + optional Reset Manual Player Picks
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -888,7 +727,7 @@ internal fun ManageAllEmulatorsSubpage(
                     activeTextEditId = coord.activeTextEditId,
                     onBeginEdit = actions.onBeginTextEdit,
                     onEndEdit = actions.onEndTextEdit,
-                    isFocused = detailFocusActive && safeFocusIdx == 4,
+                    isFocused = detailFocusActive && safeFocusIdx == 2,
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                     onTouchInput = actions.onTouchInput,
                     modifier = Modifier
@@ -897,7 +736,7 @@ internal fun ManageAllEmulatorsSubpage(
                 )
 
                 if (hasResetManualSlot) {
-                    val resetFocused = detailFocusActive && safeFocusIdx == 5
+                    val resetFocused = detailFocusActive && safeFocusIdx == 3
                     ConsoleFocusRowShell(
                         isFocused = resetFocused,
                         accent = InfinityColors.Danger,

@@ -193,7 +193,7 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
             container.romScanner.scanLibrary(
                 romRootPath = latestSettings.romRootPath,
                 romRootTreeUri = latestSettings.romRootTreeUri,
-                autoImportLocalMedia = latestSettings.autoImportLocalMedia,
+                autoImportLocalMedia = true,
                 mediaRootPath = latestSettings.mediaRootPath,
                 mediaRootTreeUri = latestSettings.mediaRootTreeUri,
                 secondaryRomRootPath = latestSettings.secondaryRomRootPath,

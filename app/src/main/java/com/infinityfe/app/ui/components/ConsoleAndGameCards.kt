@@ -545,9 +545,12 @@ fun GameCoverCard(
     )
 
     val context = LocalContext.current
-    val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
+    val artPath = remember(game.coverArtPath, game.screenshotPath, game.heroArtPath) {
+        resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
+    }
     val model = remember(artPath, context) { artworkImageRequest(context, artPath, 240, 240) }
     var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
+    var loadFailed by remember(artPath) { mutableStateOf(false) }
     val boxAspect = remember(game.platformId, imageNaturalAspect) {
         resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
     }
@@ -659,17 +662,19 @@ fun GameCoverCard(
                         onLongClick = onLongClick
                     )
             ) {
-                if (model != null) {
+                if (model != null && !loadFailed) {
                     AsyncImage(
                         model = model,
                         contentDescription = game.title,
                         contentScale = ContentScale.Crop,
                         onSuccess = { state ->
+                            loadFailed = false
                             val d = state.result.drawable
                             if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
                                 imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                             }
                         },
+                        onError = { loadFailed = true },
                         modifier = Modifier.fillMaxSize()
                     )
                 } else {
@@ -863,14 +868,14 @@ fun ConsoleCard(
         ) {
             if (studioBackdropRes != null) {
                 // Idle dark-studio photo stays subtly muted & moody; after 0.3s hover dwell it
-                // pops vividly into rich saturated color + brighter exposure, then holds cleanly still.
-                val hoverBlend = (p * 0.18f + h * 0.82f).coerceIn(0f, 1f)
+                // pops vividly into rich, punchy saturated color with crisp contrast and brand glow.
+                val hoverBlend = (p * 0.22f + h * 0.78f).coerceIn(0f, 1f)
                 val quantizedStep = (hoverBlend * 48f).roundToInt()
                 val photoColorFilter = remember(quantizedStep) {
                     val t = quantizedStep / 48f
-                    val sat = lerpFloat(0.26f, 1.38f, t)
-                    val gain = lerpFloat(0.92f, 1.24f, t)
-                    val lift = lerpFloat(0f, 12f, t)
+                    val sat = lerpFloat(0.24f, 1.88f, t)
+                    val gain = lerpFloat(0.92f, 1.26f, t)
+                    val lift = lerpFloat(0f, 3.5f, t)
                     val satMatrix = androidx.compose.ui.graphics.ColorMatrix().apply {
                         setToSaturation(sat)
                     }
@@ -893,11 +898,11 @@ fun ConsoleCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val photoScale = 1f + 0.07f * h
+                            val photoScale = 1f + 0.075f * h
                             scaleX = photoScale
                             scaleY = photoScale
                             translationY = -4.dp.toPx() * h
-                            alpha = lerpFloat(0.46f, 0.98f, hoverBlend)
+                            alpha = lerpFloat(0.46f, 1.0f, hoverBlend)
                         }
                 )
                 Box(
@@ -906,12 +911,12 @@ fun ConsoleCard(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.12f + 0.16f * h) * p)
-                                        .copy(alpha = lerpFloat(0.38f, 0.06f, h)),
-                                    0.54f to lerp(Color(0xFF080A0E), brandPrimary, (0.05f + 0.08f * h) * p)
-                                        .copy(alpha = lerpFloat(0.50f, 0.14f, h)),
-                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.16f + 0.12f * h) * p)
-                                        .copy(alpha = lerpFloat(0.88f, 0.72f, h))
+                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.16f + 0.22f * h) * p)
+                                        .copy(alpha = lerpFloat(0.36f, 0.04f, h)),
+                                    0.56f to lerp(Color(0xFF080A0E), brandPrimary, (0.08f + 0.12f * h) * p)
+                                        .copy(alpha = lerpFloat(0.48f, 0.08f, h)),
+                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.20f + 0.14f * h) * p)
+                                        .copy(alpha = lerpFloat(0.88f, 0.68f, h))
                                 )
                             )
                         )

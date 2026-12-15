@@ -152,6 +152,33 @@ class FastScrollAudioGovernor {
     }
 }
 
+const val UI_SOUND_DEDUP_WINDOW_MS = 75L
+
+/**
+ * Prevents stacked double-audio when both a controller/touch handler and a downstream ViewModel or
+ * preview callback fire within [UI_SOUND_DEDUP_WINDOW_MS]. Distinct priority cues (such as game
+ * launch or console entry chimes) may still supersede a non-priority tick, but duplicate cues and
+ * overlapping preview ticks are suppressed cleanly.
+ */
+fun shouldDeduplicateUiSound(
+    nowMs: Long,
+    lastTriggerAtMs: Long,
+    kind: UiSoundKind,
+    lastTriggerKind: UiSoundKind?,
+    hasPreviewOverride: Boolean = false
+): Boolean {
+    val sinceLastAny = nowMs - lastTriggerAtMs
+    if (sinceLastAny !in 0L until UI_SOUND_DEDUP_WINDOW_MS) return false
+    val isPriorityCue = kind == UiSoundKind.GAME_LAUNCH ||
+        kind == UiSoundKind.BOOT_WAKE ||
+        kind == UiSoundKind.CONSOLE_ALERT ||
+        kind == UiSoundKind.CONSOLE_ENTER_RETRO ||
+        kind == UiSoundKind.CONSOLE_ENTER_HANDHELD ||
+        kind == UiSoundKind.CONSOLE_ENTER_MODERN
+    if (isPriorityCue && lastTriggerKind != kind) return false
+    return true
+}
+
 /**
  * Pure-Kotlin studio waveform generator producing both:
  * 1. **SteamOS Matte** (`UiSoundProfile.STEAM_MATTE`, default): crisp, short, damped low-resonance
@@ -1603,17 +1630,15 @@ class PlayfulUiSoundPlayer(
             val pool = soundPool ?: return
             val useBubbly = kidBubblyMode
             val profile = soundProfile
-            val isPriorityCue = kind == UiSoundKind.GAME_LAUNCH ||
-                kind == UiSoundKind.BOOT_WAKE ||
-                kind == UiSoundKind.CONSOLE_ALERT ||
-                kind == UiSoundKind.CONSOLE_ENTER_RETRO ||
-                kind == UiSoundKind.CONSOLE_ENTER_HANDHELD ||
-                kind == UiSoundKind.CONSOLE_ENTER_MODERN
-            val sinceLastAny = nowMs - lastTriggerAtMs
-            if (previewVolumeOverride == null && sinceLastAny in 0L until 34L) {
-                if (!isPriorityCue || lastTriggerKind == kind) {
-                    return
-                }
+            if (shouldDeduplicateUiSound(
+                    nowMs = nowMs,
+                    lastTriggerAtMs = lastTriggerAtMs,
+                    kind = kind,
+                    lastTriggerKind = lastTriggerKind,
+                    hasPreviewOverride = previewVolumeOverride != null
+                )
+            ) {
+                return
             }
 
             if (kind.isDirectionalMove) {

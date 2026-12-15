@@ -334,7 +334,7 @@ internal fun InfinityViewModel.setRomRootAndScanImpl(path: String?, treeUri: Str
         container.romScanner.scanLibrary(
             romRootPath = resolvedPosix,
             romRootTreeUri = treeUri,
-            autoImportLocalMedia = s.autoImportLocalMedia,
+            autoImportLocalMedia = true,
             mediaRootPath = s.mediaRootPath,
             mediaRootTreeUri = s.mediaRootTreeUri,
             secondaryRomRootPath = s.secondaryRomRootPath,
@@ -360,7 +360,7 @@ internal fun InfinityViewModel.setSecondaryRomRootAndScanImpl(path: String?, tre
         container.romScanner.scanLibrary(
             romRootPath = s.romRootPath,
             romRootTreeUri = s.romRootTreeUri,
-            autoImportLocalMedia = s.autoImportLocalMedia,
+            autoImportLocalMedia = true,
             mediaRootPath = s.mediaRootPath,
             mediaRootTreeUri = s.mediaRootTreeUri,
             secondaryRomRootPath = resolvedPosix,
@@ -381,7 +381,7 @@ internal fun InfinityViewModel.clearSecondaryRomRootImpl() {
             container.romScanner.scanLibrary(
                 romRootPath = s.romRootPath,
                 romRootTreeUri = s.romRootTreeUri,
-                autoImportLocalMedia = s.autoImportLocalMedia,
+                autoImportLocalMedia = true,
                 mediaRootPath = s.mediaRootPath,
                 mediaRootTreeUri = s.mediaRootTreeUri,
                 secondaryRomRootPath = null,
@@ -413,7 +413,7 @@ internal fun InfinityViewModel.setMediaRootImpl(path: String?, treeUri: String?)
         settingsRepo.setMediaRoot(resolvedPosix, treeUri)
         val s = uiState.value.settings
         coordinator.postStatus("Scraped Media folder updated")
-        if (s.onboardingComplete && s.autoImportLocalMedia && (s.romRootPath != null || s.romRootTreeUri != null || s.hasSecondaryRomRoot)) {
+        if (s.onboardingComplete && (s.romRootPath != null || s.romRootTreeUri != null || s.hasSecondaryRomRoot)) {
             container.romScanner.scanLibrary(
                 romRootPath = s.romRootPath,
                 romRootTreeUri = s.romRootTreeUri,
@@ -473,7 +473,7 @@ internal fun InfinityViewModel.triggerLibraryScanImpl(forceFullRescan: Boolean) 
         container.romScanner.scanLibrary(
             romRootPath = s.romRootPath,
             romRootTreeUri = s.romRootTreeUri,
-            autoImportLocalMedia = s.autoImportLocalMedia,
+            autoImportLocalMedia = true,
             mediaRootPath = s.mediaRootPath,
             mediaRootTreeUri = s.mediaRootTreeUri,
             forceFullRescan = forceFullRescan,
@@ -486,11 +486,14 @@ internal fun InfinityViewModel.triggerLibraryScanImpl(forceFullRescan: Boolean) 
             settingsRepo.setLastFolderDeltaFingerprint(fp)
         }
         val latest = uiState.value
+        val hasMissingCovers = withContext(Dispatchers.IO) {
+            container.database.gameDao().getAllGames().any { it.coverArtPath.isNullOrBlank() }
+        }
         if (latest.settings.autoScrapeAfterScan &&
             !latest.settings.isChildModeActive &&
             !latest.scrapeProgress.isScraping &&
             isWifiOrUnmeteredConnected(container.appContext) &&
-            latest.allGames.any { it.coverArtPath.isNullOrBlank() }
+            hasMissingCovers
         ) {
             container.metadataScraperManager.enqueueBatchScrape(onlyMissingCover = true)
         }

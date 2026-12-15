@@ -547,6 +547,70 @@ class EmulatorLauncher(
         }
     }
 
+    fun bringLauncherToFrontOnDisplay(
+        context: Context,
+        launcherActivityClass: Class<out Activity>,
+        primaryDisplayId: Int? = null
+    ): Boolean {
+        val intent = Intent(context, launcherActivityClass).apply {
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+        }
+        return try {
+            val options = primaryDisplayId
+                ?.takeIf { it != Display.INVALID_DISPLAY }
+                ?.let { displayId ->
+                    ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+                }
+            context.startActivity(intent, options)
+            true
+        } catch (t: Throwable) {
+            diagnostics?.warn(
+                category = LogCategory.LAUNCH,
+                tag = "LauncherFront",
+                message = "Could not bring launcher forward on Display ${primaryDisplayId ?: 0}: ${t.message}"
+            )
+            false
+        }
+    }
+
+    fun openAppInfoForForceStop(
+        context: Context,
+        packageName: String,
+        targetDisplayId: Int? = null
+    ): Boolean {
+        if (packageName.isBlank()) return false
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.parse("package:$packageName")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
+        }
+        return try {
+            val options = targetDisplayId
+                ?.takeIf { it != Display.INVALID_DISPLAY }
+                ?.let { displayId ->
+                    ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
+                }
+            context.startActivity(intent, options)
+            diagnostics?.info(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorForceStopInfo",
+                message = "Opened App Info for 1-tap Force Stop on $packageName",
+                details = "targetDisplay=${targetDisplayId ?: 0}"
+            )
+            true
+        } catch (t: Throwable) {
+            diagnostics?.warn(
+                category = LogCategory.LAUNCH,
+                tag = "EmulatorForceStopInfo",
+                message = "Could not open App Info for $packageName: ${t.message}"
+            )
+            false
+        }
+    }
+
     fun hasPackageExitedSince(
         context: Context,
         packageName: String,

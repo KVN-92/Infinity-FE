@@ -9,9 +9,28 @@ import java.util.Locale
 
 const val DEFAULT_MAX_ARTWORK_DECODE_PX = 480
 
+fun resolveValidArtworkPath(vararg candidates: String?): String? {
+    for (raw in candidates) {
+        val trimmed = raw?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+        if (trimmed.startsWith("/")) {
+            val file = File(trimmed)
+            if (file.isFile && file.length() > 0L) {
+                return trimmed
+            }
+            continue
+        }
+        return if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
+    }
+    return null
+}
+
 fun artworkModel(pathOrUri: String?): Any? {
-    if (pathOrUri.isNullOrBlank()) return null
-    return if (pathOrUri.startsWith("/")) File(pathOrUri) else pathOrUri
+    val trimmed = pathOrUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    if (trimmed.startsWith("/")) {
+        val file = File(trimmed)
+        return if (file.isFile && file.length() > 0L) file else null
+    }
+    return if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
 }
 
 fun artworkImageRequest(
@@ -21,19 +40,32 @@ fun artworkImageRequest(
     targetHeightPx: Int? = null,
     crossfadeMs: Int = 160
 ): ImageRequest? {
-    if (pathOrUri.isNullOrBlank()) return null
-    val model: Any = if (pathOrUri.startsWith("/")) File(pathOrUri) else pathOrUri
+    val trimmed = pathOrUri?.trim()?.takeIf { it.isNotEmpty() } ?: return null
     val resolvedWidthPx = targetWidthPx?.takeIf { it > 0 } ?: DEFAULT_MAX_ARTWORK_DECODE_PX
     val resolvedHeightPx = targetHeightPx?.takeIf { it > 0 } ?: DEFAULT_MAX_ARTWORK_DECODE_PX
-    return ImageRequest.Builder(context)
-        .data(model)
+    val builder = ImageRequest.Builder(context)
         .size(resolvedWidthPx, resolvedHeightPx)
         .precision(Precision.INEXACT)
         .allowHardware(true)
         .crossfade(crossfadeMs)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .diskCachePolicy(CachePolicy.ENABLED)
-        .build()
+
+    if (trimmed.startsWith("/")) {
+        val file = File(trimmed)
+        if (!file.isFile || file.length() <= 0L) return null
+        val versionedKey = "$trimmed#${file.lastModified()}_${file.length()}_${resolvedWidthPx}x${resolvedHeightPx}"
+        builder
+            .data(file)
+            .memoryCacheKey(versionedKey)
+            .diskCacheKey(versionedKey)
+    } else {
+        val normalized = if (trimmed.startsWith("//")) "https:$trimmed" else trimmed
+        builder
+            .data(normalized)
+            .addHeader("User-Agent", "InfinityFE/1.0 (Android)")
+    }
+    return builder.build()
 }
 
 fun formatPlaytime(seconds: Long): String {

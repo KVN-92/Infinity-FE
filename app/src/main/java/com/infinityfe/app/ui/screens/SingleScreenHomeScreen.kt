@@ -100,6 +100,7 @@ import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_COLUMNS
 import com.infinityfe.app.ui.components.SINGLE_SCREEN_SPLIT_GRID_ROWS
 import com.infinityfe.app.ui.components.artworkModel
 import com.infinityfe.app.ui.components.contextButtonPromptsFor
+import com.infinityfe.app.ui.components.downloadsStudioIllustrationRes
 import com.infinityfe.app.ui.components.drawerBackdropBlur
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.components.formatPlaytime
@@ -110,6 +111,7 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalFocusMoveNonce
 import com.infinityfe.app.ui.theme.LocalFocusTravelDirection
+import com.infinityfe.app.ui.theme.LocalIsDualScreenActive
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -221,7 +223,11 @@ fun SingleScreenHomeScreen(
                 isControllerMode = coordKid.inputMode == InputMode.CONTROLLER,
                 isChildModeActive = true,
                 isDualScreenActive = uiState.isDualSimulatedOrActive,
-                brightnessFraction = coordKid.quickBrightnessOverride ?: 0.65f,
+                brightnessFraction = run {
+                    val top = coordKid.quickTopBrightnessOverride ?: coordKid.quickBrightnessOverride ?: 0.65f
+                    val bot = coordKid.quickBottomBrightnessOverride ?: coordKid.quickBrightnessOverride ?: 0.65f
+                    if (uiState.isDualSimulatedOrActive) ((top + bot) * 0.5f) else top
+                },
                 topBrightnessFraction = coordKid.quickTopBrightnessOverride ?: coordKid.quickBrightnessOverride ?: 0.65f,
                 bottomBrightnessFraction = coordKid.quickBottomBrightnessOverride ?: coordKid.quickBrightnessOverride ?: 0.65f,
                 systemVolumePercent = coordKid.quickSystemVolumePercent,
@@ -1217,7 +1223,11 @@ fun SingleScreenHomeScreen(
             isControllerMode = isControllerMode,
             isChildModeActive = uiState.settings.isChildModeActive,
             isDualScreenActive = uiState.isDualSimulatedOrActive,
-            brightnessFraction = coord.quickBrightnessOverride ?: 0.65f,
+            brightnessFraction = run {
+                val top = coord.quickTopBrightnessOverride ?: coord.quickBrightnessOverride ?: 0.65f
+                val bot = coord.quickBottomBrightnessOverride ?: coord.quickBrightnessOverride ?: 0.65f
+                if (uiState.isDualSimulatedOrActive) ((top + bot) * 0.5f) else top
+            },
             topBrightnessFraction = coord.quickTopBrightnessOverride ?: coord.quickBrightnessOverride ?: 0.65f,
             bottomBrightnessFraction = coord.quickBottomBrightnessOverride ?: coord.quickBrightnessOverride ?: 0.65f,
             systemVolumePercent = coord.quickSystemVolumePercent,
@@ -1569,7 +1579,7 @@ private fun SingleScreenEmptyGamesState(
         contentAlignment = Alignment.Center
     ) {
         FramelessIllustratedEmptyState(
-            drawableRes = R.drawable.img_studio_downloads_data_bay,
+            drawableRes = downloadsStudioIllustrationRes(LocalIsDualScreenActive.current),
             title = if (allGamesCount == 0) EMPTY_GAMES_MESSAGE else "No matching games",
             subtitle = if (allGamesCount == 0) {
                 "Select your ROM folder in Settings or press Select for options."

@@ -125,6 +125,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 const val CURRENTLY_PLAYING_FOLDER_ID = "__currently_playing__"
 
@@ -230,7 +231,15 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val launchedAtElapsedMs: Long
     )
 
+    internal data class PendingLaunchAfterForceStop(
+        val gameId: Long,
+        val explicitProfileOverrideId: String?,
+        val closingPackageName: String,
+        val armedAtElapsedMs: Long
+    )
+
     internal var pendingRetroArchSwitchRetry: PendingRetroArchSwitchRetry? = null
+    internal var pendingLaunchAfterForceStop: PendingLaunchAfterForceStop? = null
     internal var favoriteCompletionClearJob: Job? = null
     internal var favoriteCompletionSeq: Int = 0
     internal val quickSliderHoldAccelerator = QuickSliderHoldAccelerator()
@@ -243,12 +252,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     internal var hasPlayedColdBootSplash: Boolean = false
     internal val hardwareAlertEvaluator = ConsoleHardwareAlertEvaluator()
 
-    private val rawAllGamesFlow: StateFlow<List<GameEntity>> = settingsRepo.settingsFlow
-        .map { it.showHiddenGames && !it.isChildModeActive }
-        .distinctUntilChanged()
-        .flatMapLatest { showHidden ->
-            if (showHidden) libraryRepo.allGamesIncludingHidden else libraryRepo.allVisibleGames
-        }
+    private val rawAllGamesFlow: StateFlow<List<GameEntity>> = libraryRepo.allVisibleGames
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000L),
@@ -2157,8 +2161,82 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun endActiveSession() {
-        val completed = coordinator.endGameSession() ?: return
+    fun endActiveSession(closeRunningGame: Boolean = false) {
+        val stateBeforeEnd = uiState.value
+        val suspendedBeforeEnd = stateBeforeEnd.coordinator.suspendedSession
+        val activeBeforeEnd = stateBeforeEnd.coordinator.activeSession
+        val completed = coordinator.endGameSession()
+
+        if (closeRunningGame) {
+            pendingRetroArchSwitchRetry = null
+            pendingLaunchAfterForceStop = null
+            coordinator.setSuspendedSession(null)
+
+            val targetPkg = suspendedBeforeEnd?.packageName?.takeIf { it.isNotBlank() }
+                ?: activeBeforeEnd?.androidPackageName?.takeIf { it.isNotBlank() }
+            val targetName = suspendedBeforeEnd?.emulatorName?.takeIf { it.isNotBlank() }
+                ?: activeBeforeEnd?.emulatorName?.takeIf { it.isNotBlank() }
+                ?: activeBeforeEnd?.title
+                ?: "running game"
+            val isRetroArch = suspendedBeforeEnd?.isRetroArch == true ||
+                targetPkg in com.infinityfe.app.emulator.EmulatorLauncher.RETROARCH_PACKAGES
+            val sinceWallMs = suspendedBeforeEnd?.launchedAtWallMs
+                ?: activeBeforeEnd?.startedAtMs
+                ?: 0L
+            val primaryDisplayId = stateBeforeEnd.topology.primaryDisplay?.id
+                ?: android.view.Display.DEFAULT_DISPLAY
+
+            // 1. Immediately bring Infinity's Top Screen launcher forward so the game leaves Display 0
+            container.emulatorLauncher.bringLauncherToFrontOnDisplay(
+                context = container.appContext,
+                launcherActivityClass = com.infinityfe.app.MainActivity::class.java,
+                primaryDisplayId = primaryDisplayId
+            )
+
+            // 2. Try closing the emulator process directly; if Android blocks silent termination,
+            //    open Android App Info on Display 0 for 1-tap Force Stop.
+            if (!targetPkg.isNullOrBlank()) {
+                val packagesToKill = buildSet {
+                    add(targetPkg)
+                    if (isRetroArch) {
+                        addAll(com.infinityfe.app.emulator.EmulatorLauncher.RETROARCH_PACKAGES)
+                    }
+                }
+                viewModelScope.launch {
+                    val confirmedExited = withContext(Dispatchers.IO) {
+                        delay(180L)
+                        container.emulatorLauncher.killBackgroundEmulatorPackages(
+                            context = container.appContext,
+                            packageNames = packagesToKill
+                        )
+                        delay(180L)
+                        container.emulatorLauncher.hasPackageExitedSince(
+                            context = container.appContext,
+                            packageName = targetPkg,
+                            sinceWallMs = sinceWallMs,
+                            hasUsageStatsPermission = stateBeforeEnd.systemPermissions.usageStatsAccess
+                        )
+                    }
+                    if (com.infinityfe.app.display.shouldOpenAppInfoForForceStop(
+                            packageName = targetPkg,
+                            hasConfirmedExit = confirmedExited,
+                            userRequestedClose = true
+                        )
+                    ) {
+                        coordinator.postStatus("Tap Force Stop to finish closing $targetName")
+                        container.emulatorLauncher.openAppInfoForForceStop(
+                            context = container.appContext,
+                            packageName = targetPkg,
+                            targetDisplayId = primaryDisplayId
+                        )
+                    } else {
+                        coordinator.postStatus("Closed $targetName")
+                    }
+                }
+            }
+        }
+
+        if (completed == null) return
         viewModelScope.launch(Dispatchers.IO) {
             container.playtimeSessionTracker.clearSession()
             if (PlaytimePolicy.isRecordable(completed.elapsedSeconds)) {
@@ -2223,9 +2301,10 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun onHomeButtonPressed() {
         pendingRetroArchSwitchRetry = null
+        pendingLaunchAfterForceStop = null
         container.displayTopologyManager.refresh()
         val hadActiveSession = coordinator.state.value.activeSession != null
-        endActiveSession()
+        endActiveSession(closeRunningGame = false)
         if (!hadActiveSession && uiState.value.isDualScreenActive) {
             coordinator.onHomeRestoreCompanionOnly()
         } else {

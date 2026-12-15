@@ -133,7 +133,7 @@ class DualScreenCoordinator(
     }
 
     fun setQuickBrightnessOverride(brightness: Float?) {
-        val clamped = brightness?.coerceIn(0.08f, 1.0f)
+        val clamped = brightness?.coerceIn(0.0f, 1.0f)
         _state.update { current ->
             if (current.quickBrightnessOverride == clamped &&
                 current.quickTopBrightnessOverride == clamped &&
@@ -151,26 +151,18 @@ class DualScreenCoordinator(
     }
 
     fun setQuickTopBrightnessOverride(brightness: Float?) {
-        val clamped = brightness?.coerceIn(0.08f, 1.0f)
+        val clamped = brightness?.coerceIn(0.0f, 1.0f)
         _state.update { current ->
-            val bottom = current.quickBottomBrightnessOverride ?: current.quickBrightnessOverride ?: clamped ?: 0.65f
-            val avg = if (clamped != null) ((clamped + bottom) * 0.5f).coerceIn(0.08f, 1.0f) else current.quickBrightnessOverride
-            current.copy(
-                quickTopBrightnessOverride = clamped,
-                quickBrightnessOverride = avg
-            )
+            if (current.quickTopBrightnessOverride == clamped) current
+            else current.copy(quickTopBrightnessOverride = clamped)
         }
     }
 
     fun setQuickBottomBrightnessOverride(brightness: Float?) {
-        val clamped = brightness?.coerceIn(0.08f, 1.0f)
+        val clamped = brightness?.coerceIn(0.0f, 1.0f)
         _state.update { current ->
-            val top = current.quickTopBrightnessOverride ?: current.quickBrightnessOverride ?: clamped ?: 0.65f
-            val avg = if (clamped != null) ((top + clamped) * 0.5f).coerceIn(0.08f, 1.0f) else current.quickBrightnessOverride
-            current.copy(
-                quickBottomBrightnessOverride = clamped,
-                quickBrightnessOverride = avg
-            )
+            if (current.quickBottomBrightnessOverride == clamped) current
+            else current.copy(quickBottomBrightnessOverride = clamped)
         }
     }
 

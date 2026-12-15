@@ -6,16 +6,20 @@ import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.infinityfe.app.data.db.GameDao
 import com.infinityfe.app.data.db.GameEntity
+import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.SettingsRepository
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.UserInteractionThrottle
 import com.infinityfe.app.romm.RommClient
 import com.infinityfe.app.romm.RommRepository
+import com.infinityfe.app.romm.shouldAttachRommAuthHeader
 import com.infinityfe.app.scanner.RomNameParser
 import com.infinityfe.app.scraper.ScrapeBackoffPolicy
 import com.infinityfe.app.workers.BackgroundWorkScheduler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -24,11 +28,73 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
 import java.util.concurrent.TimeUnit
+
+/**
+ * Validates that downloaded bytes begin with a genuine raster image signature
+ * (PNG, JPEG, WebP, GIF, or BMP) so HTML 404/login pages or empty bodies are never written to disk.
+ */
+fun isValidImageBytes(bytes: ByteArray): Boolean {
+    if (bytes.size < 12) return false
+    // PNG: 89 50 4E 47 0D 0A 1A 0A
+    if (bytes[0] == 0x89.toByte() &&
+        bytes[1] == 0x50.toByte() &&
+        bytes[2] == 0x4E.toByte() &&
+        bytes[3] == 0x47.toByte()
+    ) return true
+    // JPEG: FF D8 FF
+    if (bytes[0] == 0xFF.toByte() &&
+        bytes[1] == 0xD8.toByte() &&
+        bytes[2] == 0xFF.toByte()
+    ) return true
+    // WebP: RIFF....WEBP
+    if (bytes[0] == 'R'.code.toByte() &&
+        bytes[1] == 'I'.code.toByte() &&
+        bytes[2] == 'F'.code.toByte() &&
+        bytes[3] == 'F'.code.toByte() &&
+        bytes[8] == 'W'.code.toByte() &&
+        bytes[9] == 'E'.code.toByte() &&
+        bytes[10] == 'B'.code.toByte() &&
+        bytes[11] == 'P'.code.toByte()
+    ) return true
+    // GIF: GIF87a / GIF89a
+    if (bytes[0] == 'G'.code.toByte() &&
+        bytes[1] == 'I'.code.toByte() &&
+        bytes[2] == 'F'.code.toByte() &&
+        bytes[3] == '8'.code.toByte()
+    ) return true
+    // BMP: BM
+    if (bytes[0] == 'B'.code.toByte() && bytes[1] == 'M'.code.toByte()) return true
+    return false
+}
+
+fun detectImageExtension(bytes: ByteArray, contentType: String, url: String): String {
+    if (bytes.size >= 12) {
+        if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte() && bytes[2] == 0x4E.toByte() && bytes[3] == 0x47.toByte()) {
+            return "png"
+        }
+        if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte() && bytes[2] == 0xFF.toByte()) {
+            return "jpg"
+        }
+        if (bytes[0] == 'R'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[8] == 'W'.code.toByte() && bytes[9] == 'E'.code.toByte()) {
+            return "webp"
+        }
+        if (bytes[0] == 'G'.code.toByte() && bytes[1] == 'I'.code.toByte() && bytes[2] == 'F'.code.toByte()) {
+            return "gif"
+        }
+    }
+    return when {
+        contentType.contains("jpeg") || url.endsWith(".jpg", ignoreCase = true) || url.endsWith(".jpeg", ignoreCase = true) -> "jpg"
+        contentType.contains("webp") || url.endsWith(".webp", ignoreCase = true) -> "webp"
+        else -> "png"
+    }
+}
 
 class MetadataScraperManager(
     private val context: Context,
@@ -37,7 +103,10 @@ class MetadataScraperManager(
     private val workScheduler: BackgroundWorkScheduler? = null,
     baseHttpClient: OkHttpClient? = null,
     rommClient: RommClient? = null,
-    rommRepository: RommRepository? = null
+    rommRepository: RommRepository? = null,
+    private val platformDao: PlatformDao? = null,
+    private val settingsRepository: SettingsRepository? = null,
+    private val appScope: CoroutineScope? = null
 ) {
     private val client = (baseHttpClient?.newBuilder() ?: OkHttpClient.Builder())
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -69,6 +138,44 @@ class MetadataScraperManager(
     }
 
     fun enqueueBatchScrape(onlyMissingCover: Boolean) {
+        if (activeBatchJob?.isActive == true) return
+        if (appScope != null && platformDao != null && settingsRepository != null) {
+            workScheduler?.cancelBatchScrape()
+            _progress.value = _progress.value.copy(
+                isScraping = true,
+                lastMessage = "Starting artwork download..."
+            )
+            activeBatchJob = appScope.launch(Dispatchers.IO) {
+                try {
+                    val games = gameDao.getAllGames()
+                    val platforms = platformDao.getAllPlatforms().associateBy { it.id }
+                    val settings = settingsRepository.settingsFlow.first()
+                    scrapeBatch(
+                        games = games,
+                        platformsById = platforms,
+                        settings = settings,
+                        onlyMissingCover = onlyMissingCover
+                    )
+                } catch (ce: kotlinx.coroutines.CancellationException) {
+                    throw ce
+                } catch (e: Exception) {
+                    diagnostics?.error(
+                        category = LogCategory.SCRAPER,
+                        tag = "ScrapeBatch",
+                        message = "Batch artwork scrape failed: ${e.localizedMessage ?: e::class.java.simpleName}"
+                    )
+                    _progress.value = _progress.value.copy(
+                        isScraping = false,
+                        currentTitle = "",
+                        currentPlatform = "",
+                        lastMessage = "Artwork scrape failed: ${e.localizedMessage ?: "Network error"}"
+                    )
+                } finally {
+                    activeBatchJob = null
+                }
+            }
+            return
+        }
         if (_progress.value.isScraping) return
         _progress.value = _progress.value.copy(
             isScraping = true,
@@ -612,21 +719,39 @@ class MetadataScraperManager(
         settings: AppSettings,
         authHeader: String? = null
     ): String? {
-        val reqBuilder = Request.Builder().url(url).get()
-        if (!authHeader.isNullOrBlank()) {
+        val rawUrl = url.trim()
+        if (rawUrl.isEmpty()) return null
+        val normalizedUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
+        val reqBuilder = Request.Builder()
+            .url(normalizedUrl)
+            .header("User-Agent", "InfinityFE/1.0 (Android)")
+            .get()
+        if (!authHeader.isNullOrBlank() &&
+            shouldAttachRommAuthHeader(normalizedUrl, settings.rommServerUrl)
+        ) {
             reqBuilder.header("Authorization", authHeader)
         }
         return runCatching {
             client.newCall(reqBuilder.build()).execute().use { response ->
-                if (!response.isSuccessful) return null
-                val contentType = response.header("Content-Type").orEmpty().lowercase()
-                val ext = when {
-                    contentType.contains("jpeg") || url.endsWith(".jpg", ignoreCase = true) -> "jpg"
-                    contentType.contains("webp") || url.endsWith(".webp", ignoreCase = true) -> "webp"
-                    else -> "png"
+                if (!response.isSuccessful) {
+                    diagnostics?.warn(
+                        category = LogCategory.SCRAPER,
+                        tag = "ArtworkDownload",
+                        message = "HTTP ${response.code} downloading artwork for $romStem"
+                    )
+                    return null
                 }
+                val contentType = response.header("Content-Type").orEmpty().lowercase()
                 val bytes = response.body?.bytes() ?: return null
-                if (bytes.isEmpty()) return null
+                if (!isValidImageBytes(bytes)) {
+                    diagnostics?.warn(
+                        category = LogCategory.SCRAPER,
+                        tag = "ArtworkDownload",
+                        message = "Rejected non-image payload (${bytes.size} B, $contentType) for $romStem"
+                    )
+                    return null
+                }
+                val ext = detectImageExtension(bytes, contentType, normalizedUrl)
                 saveArtworkBytes(
                     platformId = platformId,
                     mediaBucket = mediaBucket,
@@ -651,6 +776,7 @@ class MetadataScraperManager(
         bytes: ByteArray,
         settings: AppSettings
     ): String? {
+        if (!isValidImageBytes(bytes)) return null
         val safeStem = sanitizeMediaStem(romStem).ifBlank { "$gameId" }
         val fileName = "$safeStem.$ext"
 
@@ -664,7 +790,7 @@ class MetadataScraperManager(
                 if (targetDir.isDirectory && targetDir.canWrite()) {
                     val outFile = File(targetDir, fileName)
                     outFile.writeBytes(bytes)
-                    outFile.absolutePath
+                    if (outFile.length() > 0L) outFile.absolutePath else null
                 } else null
             }.getOrNull()
             if (written != null) return written
@@ -683,12 +809,15 @@ class MetadataScraperManager(
                     ?: platDir.createDirectory(mediaBucket)
                     ?: return@runCatching null
                 bucketDir.findFile(fileName)?.delete()
+                bucketDir.findFile("$fileName.$ext")?.delete()
                 val mime = when (ext.lowercase()) {
                     "jpg", "jpeg" -> "image/jpeg"
                     "webp" -> "image/webp"
+                    "gif" -> "image/gif"
                     else -> "image/png"
                 }
-                val created = bucketDir.createFile(mime, fileName) ?: return@runCatching null
+                // Pass display name without extension so Android SAF doesn't create name.png.png
+                val created = bucketDir.createFile(mime, safeStem) ?: return@runCatching null
                 context.contentResolver.openOutputStream(created.uri, "w")?.use { output ->
                     output.write(bytes)
                     output.flush()

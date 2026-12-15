@@ -78,8 +78,8 @@ class ObsidianThemeRedesignTest {
                 SettingsCategory.LIBRARY,
                 SettingsCategory.EMULATORS,
                 SettingsCategory.DISPLAY,
-                SettingsCategory.CONTROLS,
-                SettingsCategory.AUDIO,
+                SettingsCategory.SOUND_AND_CONTROLS,
+                SettingsCategory.FAMILY,
                 SettingsCategory.ONLINE,
                 SettingsCategory.SYSTEM
             ),
@@ -91,10 +91,10 @@ class ObsidianThemeRedesignTest {
             SettingsCategory.LIBRARY to 1,
             SettingsCategory.EMULATORS to 1,
             SettingsCategory.DISPLAY to 1,
-            SettingsCategory.CONTROLS to 2,
-            SettingsCategory.AUDIO to 1,
+            SettingsCategory.SOUND_AND_CONTROLS to 1,
+            SettingsCategory.FAMILY to 1,
             SettingsCategory.ONLINE to 1,
-            SettingsCategory.SYSTEM to 3
+            SettingsCategory.SYSTEM to 4
         )
         SettingsCategory.entries.forEach { category ->
             val expected = expectedCounts.getValue(category)

@@ -95,10 +95,11 @@ class HandheldConsoleOsExperienceTest {
         assertEquals(0.70f, coordinator.state.value.quickTopBrightnessOverride ?: -1f, 0.001f)
         assertEquals(0.70f, coordinator.state.value.quickBottomBrightnessOverride ?: -1f, 0.001f)
         coordinator.setQuickTopBrightnessOverride(0.90f)
-        coordinator.setQuickBottomBrightnessOverride(0.30f)
+        coordinator.setQuickBottomBrightnessOverride(0.0f)
         assertEquals(0.90f, coordinator.state.value.quickTopBrightnessOverride ?: -1f, 0.001f)
-        assertEquals(0.30f, coordinator.state.value.quickBottomBrightnessOverride ?: -1f, 0.001f)
-        assertEquals(0.60f, coordinator.state.value.quickBrightnessOverride ?: -1f, 0.001f)
+        assertEquals(0.0f, coordinator.state.value.quickBottomBrightnessOverride ?: -1f, 0.001f)
+        // Adjusting Top/Bottom independently must not alter the Both override or each other
+        assertEquals(0.70f, coordinator.state.value.quickBrightnessOverride ?: -1f, 0.001f)
 
         coordinator.setQuickSystemVolumePercent(80)
         assertEquals(80, coordinator.state.value.quickTopVolumePercent)
@@ -355,10 +356,10 @@ class HandheldConsoleOsExperienceTest {
         // Switching sliders resets to 1%
         assertEquals(1, ramp.nextStepPercent(QuickControlItemId.VOLUME_BOTTOM, -1, 2_280L))
 
-        // 2. Bottom screen OLED dim veil alpha maps cleanly from 1.0 -> 0f down to 0.05 -> 0.86f
+        // 2. Bottom screen OLED dim veil alpha maps cleanly from 1.0 -> 0f down to 0.0 -> 0.88f
         assertEquals(0f, computeBottomScreenDimVeilAlpha(null), 0.0001f)
         assertEquals(0f, computeBottomScreenDimVeilAlpha(1.0f), 0.0001f)
-        assertEquals(0.86f, computeBottomScreenDimVeilAlpha(0.05f), 0.001f)
+        assertEquals(0.88f, computeBottomScreenDimVeilAlpha(0.0f), 0.001f)
         assertTrue(computeBottomScreenDimVeilAlpha(0.30f) > computeBottomScreenDimVeilAlpha(0.70f))
 
         // 3. 12-hour default vs 24-hour HUD clock formatting

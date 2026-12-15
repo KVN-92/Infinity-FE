@@ -163,10 +163,13 @@ fun HolographicGameCoverflowStage(
                         heroReflectionContent = { render ->
                             val game = render.item
                             val platform = platformsById[game.platformId]
-                            val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
+                            val artPath = remember(game.coverArtPath, game.screenshotPath, game.heroArtPath) {
+                                resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
+                            }
                             val coverModel = remember(artPath, context) {
                                 artworkImageRequest(context, artPath, 256, 256)
                             }
+                            var reflectionFailed by remember(artPath) { mutableStateOf(false) }
                             val boxAspect = remember(game.platformId) {
                                 resolveBoxArtAspectRatio(game.platformId)
                             }
@@ -185,11 +188,12 @@ fun HolographicGameCoverflowStage(
                                 cardShape = cardShape,
                                 reflectionFadeProgress = centerCalm
                             ) {
-                                if (coverModel != null) {
+                                if (coverModel != null && !reflectionFailed) {
                                     AsyncImage(
                                         model = coverModel,
                                         contentDescription = null,
                                         contentScale = ContentScale.Crop,
+                                        onError = { reflectionFailed = true },
                                         modifier = Modifier.fillMaxSize()
                                     )
                                 } else {
@@ -208,11 +212,14 @@ fun HolographicGameCoverflowStage(
                         val projectionProvider = render.projectionProvider
                         val requestCenterOrActivate = render.requestCenterOrActivate
                         val platform = platformsById[game.platformId]
-                        val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
+                        val artPath = remember(game.coverArtPath, game.screenshotPath, game.heroArtPath) {
+                            resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
+                        }
                         val coverModel = remember(artPath, context) {
                             artworkImageRequest(context, artPath, 384, 384)
                         }
                         var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
+                        var loadFailed by remember(artPath) { mutableStateOf(false) }
                         val boxAspect = remember(game.platformId, imageNaturalAspect) {
                             resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
                         }
@@ -291,17 +298,19 @@ fun HolographicGameCoverflowStage(
                                 )
                                 .testTag("game_coverflow_card_${game.id}")
                         ) {
-                            if (coverModel != null) {
+                            if (coverModel != null && !loadFailed) {
                                 AsyncImage(
                                     model = coverModel,
                                     contentDescription = game.title,
                                     contentScale = ContentScale.Crop,
                                     onSuccess = { state ->
+                                        loadFailed = false
                                         val d = state.result.drawable
                                         if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
                                             imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                                         }
                                     },
+                                    onError = { loadFailed = true },
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {

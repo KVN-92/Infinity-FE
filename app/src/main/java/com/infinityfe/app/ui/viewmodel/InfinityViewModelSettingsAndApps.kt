@@ -599,24 +599,24 @@ internal fun InfinityViewModel.setQuickControlsFocusIndexImpl(index: Int) {
 }
 
 internal fun InfinityViewModel.setQuickBrightnessImpl(fraction: Float) {
-    val clamped = fraction.coerceIn(0.05f, 1.0f)
+    val clamped = fraction.coerceIn(0.0f, 1.0f)
     coordinator.setQuickBrightnessOverride(clamped)
     applyBottomScreenHardwareBrightness(clamped)
 }
 
 internal fun InfinityViewModel.setQuickTopBrightnessImpl(fraction: Float) {
-    val clamped = fraction.coerceIn(0.05f, 1.0f)
+    val clamped = fraction.coerceIn(0.0f, 1.0f)
     coordinator.setQuickTopBrightnessOverride(clamped)
 }
 
 internal fun InfinityViewModel.setQuickBottomBrightnessImpl(fraction: Float) {
-    val clamped = fraction.coerceIn(0.05f, 1.0f)
+    val clamped = fraction.coerceIn(0.0f, 1.0f)
     coordinator.setQuickBottomBrightnessOverride(clamped)
     applyBottomScreenHardwareBrightness(clamped)
 }
 
 private fun InfinityViewModel.applyBottomScreenHardwareBrightness(fraction: Float) {
-    val byteVal = (fraction.coerceIn(0.05f, 1.0f) * 255f).roundToInt().coerceIn(13, 255)
+    val byteVal = (fraction.coerceIn(0.0f, 1.0f) * 255f).roundToInt().coerceIn(1, 255)
     runCatching {
         val resolver = container.appContext.contentResolver
         if (Settings.System.canWrite(container.appContext)) {
@@ -635,8 +635,15 @@ private fun InfinityViewModel.applyBottomScreenHardwareBrightness(fraction: Floa
 internal fun InfinityViewModel.stepQuickBrightnessImpl(delta: Int) {
     val sign = if (delta >= 0) 1 else -1
     val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.BRIGHTNESS, sign, quickStepNowMs())
-    val currentPct = ((coordinator.state.value.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()) * 100f).roundToInt()
-    val nextPct = (currentPct + sign * stepPct).coerceIn(5, 100)
+    val coord = coordinator.state.value
+    val fallback = readSystemScreenBrightnessFraction()
+    val current = coord.quickBrightnessOverride ?: run {
+        val top = coord.quickTopBrightnessOverride ?: fallback
+        val bottom = coord.quickBottomBrightnessOverride ?: fallback
+        (top + bottom) * 0.5f
+    }
+    val currentPct = (current * 100f).roundToInt()
+    val nextPct = (currentPct + sign * stepPct).coerceIn(0, 100)
     setQuickBrightnessImpl(nextPct / 100f)
 }
 
@@ -645,7 +652,7 @@ internal fun InfinityViewModel.stepQuickTopBrightnessImpl(delta: Int) {
     val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.BRIGHTNESS_TOP, sign, quickStepNowMs())
     val coord = coordinator.state.value
     val current = coord.quickTopBrightnessOverride ?: coord.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-    val nextPct = ((current * 100f).roundToInt() + sign * stepPct).coerceIn(5, 100)
+    val nextPct = ((current * 100f).roundToInt() + sign * stepPct).coerceIn(0, 100)
     setQuickTopBrightnessImpl(nextPct / 100f)
 }
 
@@ -654,14 +661,14 @@ internal fun InfinityViewModel.stepQuickBottomBrightnessImpl(delta: Int) {
     val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.BRIGHTNESS_BOTTOM, sign, quickStepNowMs())
     val coord = coordinator.state.value
     val current = coord.quickBottomBrightnessOverride ?: coord.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-    val nextPct = ((current * 100f).roundToInt() + sign * stepPct).coerceIn(5, 100)
+    val nextPct = ((current * 100f).roundToInt() + sign * stepPct).coerceIn(0, 100)
     setQuickBottomBrightnessImpl(nextPct / 100f)
 }
 
 private fun InfinityViewModel.readSystemScreenBrightnessFraction(): Float {
     return runCatching {
         val raw = Settings.System.getInt(container.appContext.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 160)
-        (raw / 255f).coerceIn(0.05f, 1.0f)
+        (raw / 255f).coerceIn(0.0f, 1.0f)
     }.getOrDefault(0.65f)
 }
 
@@ -901,20 +908,20 @@ internal fun InfinityViewModel.activateQuickControlItemImpl(item: QuickControlIt
                 toggleQuickBrightnessExpandedImpl()
             } else {
                 val cur = coordinator.state.value.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-                val next = if (cur >= 0.95f) 0.25f else (cur + 0.15f).coerceAtMost(1f)
+                val next = if (cur >= 0.95f) 0.0f else (cur + 0.20f).coerceAtMost(1f)
                 setQuickBrightnessImpl(next)
             }
         }
         QuickControlItemId.BRIGHTNESS_TOP -> {
             val coord = coordinator.state.value
             val cur = coord.quickTopBrightnessOverride ?: coord.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-            val next = if (cur >= 0.95f) 0.25f else (cur + 0.15f).coerceAtMost(1f)
+            val next = if (cur >= 0.95f) 0.0f else (cur + 0.20f).coerceAtMost(1f)
             setQuickTopBrightnessImpl(next)
         }
         QuickControlItemId.BRIGHTNESS_BOTTOM -> {
             val coord = coordinator.state.value
             val cur = coord.quickBottomBrightnessOverride ?: coord.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-            val next = if (cur >= 0.95f) 0.25f else (cur + 0.15f).coerceAtMost(1f)
+            val next = if (cur >= 0.95f) 0.0f else (cur + 0.20f).coerceAtMost(1f)
             setQuickBottomBrightnessImpl(next)
         }
         QuickControlItemId.VOLUME -> {

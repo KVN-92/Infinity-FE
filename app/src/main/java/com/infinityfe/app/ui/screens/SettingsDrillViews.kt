@@ -63,8 +63,8 @@ internal fun settingsCategoryRailWord(category: SettingsCategory): String = when
     SettingsCategory.LIBRARY -> "Library"
     SettingsCategory.EMULATORS -> "Emulators"
     SettingsCategory.DISPLAY -> "Display"
-    SettingsCategory.CONTROLS -> "Controls"
-    SettingsCategory.AUDIO -> "Audio"
+    SettingsCategory.SOUND_AND_CONTROLS -> "Sound & Controls"
+    SettingsCategory.FAMILY -> "Family"
     SettingsCategory.ONLINE -> "Online"
     SettingsCategory.SYSTEM -> "System"
 }

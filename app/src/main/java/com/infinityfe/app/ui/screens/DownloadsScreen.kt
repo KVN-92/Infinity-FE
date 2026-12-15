@@ -61,6 +61,7 @@ import com.infinityfe.app.ui.components.FramelessTabItem
 import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
 import com.infinityfe.app.ui.components.HudPageNameCornerLabel
 import com.infinityfe.app.ui.components.LazyLayoutKeys
+import com.infinityfe.app.ui.components.downloadsStudioIllustrationRes
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.theme.ConsoleMotion
@@ -68,6 +69,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalIsDualScreenActive
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.InfinityUiState
@@ -259,9 +261,10 @@ fun DownloadsNavigatorPane(
 
             if (!anyContent) {
                 val isScrapingTab = tabState == DownloadsFilterTab.MEDIA_SCRAPING
+                val isDualScreen = LocalIsDualScreenActive.current
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     FramelessIllustratedEmptyState(
-                        drawableRes = R.drawable.img_studio_downloads_data_bay,
+                        drawableRes = downloadsStudioIllustrationRes(isDualScreen),
                         title = if (isScrapingTab) "Cover art scraper is ready" else "Transfer queue is clear",
                         subtitle = if (isScrapingTab) {
                             "Select Find Missing Art above to pull retail box art from Local media, RomM, ScreenScraper, SteamGridDB, or Libretro."

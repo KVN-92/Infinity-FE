@@ -72,20 +72,25 @@ fun rommImageRequest(
     url: String?,
     authHeader: String?,
     targetWidthPx: Int? = null,
-    targetHeightPx: Int? = null
+    targetHeightPx: Int? = null,
+    serverBaseUrl: String? = null
 ): ImageRequest? {
-    if (url.isNullOrBlank()) return null
+    val rawUrl = url?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val normalizedUrl = if (rawUrl.startsWith("//")) "https:$rawUrl" else rawUrl
     val resolvedWidthPx = targetWidthPx?.takeIf { it > 0 } ?: DEFAULT_MAX_ARTWORK_DECODE_PX
     val resolvedHeightPx = targetHeightPx?.takeIf { it > 0 } ?: DEFAULT_MAX_ARTWORK_DECODE_PX
     val builder = ImageRequest.Builder(context)
-        .data(url)
+        .data(normalizedUrl)
         .size(resolvedWidthPx, resolvedHeightPx)
         .precision(Precision.INEXACT)
         .allowHardware(true)
         .crossfade(160)
         .memoryCachePolicy(CachePolicy.ENABLED)
         .diskCachePolicy(CachePolicy.ENABLED)
-    if (!authHeader.isNullOrBlank()) {
+        .addHeader("User-Agent", "InfinityFE/1.0 (Android)")
+    if (!authHeader.isNullOrBlank() &&
+        com.infinityfe.app.romm.shouldAttachRommAuthHeader(normalizedUrl, serverBaseUrl)
+    ) {
         builder.addHeader("Authorization", authHeader)
     }
     return builder.build()

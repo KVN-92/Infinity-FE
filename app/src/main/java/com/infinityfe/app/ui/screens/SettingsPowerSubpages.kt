@@ -43,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.infinityfe.app.data.prefs.HomeMusicSource
 import com.infinityfe.app.display.FocusedSettingsItemMeta
+import com.infinityfe.app.emulator.BiosReadinessState
 import com.infinityfe.app.display.SettingsControlKind
 import com.infinityfe.app.emulator.formatReadableStoragePath
 import com.infinityfe.app.storage.SaveVaultManager
@@ -310,67 +311,44 @@ internal fun SettingsMusicSourceSection(
         modifier = Modifier.testTag("settings_home_music_source_stepper")
     )
 
-    val customFolderRaw = uiState.settings.customMusicFolderPath
-    val customFolderDisplay = remember(customFolderRaw) {
-        if (customFolderRaw.isNullOrBlank()) {
-            "Not selected (uses /Infinity Launcher/Music if present)"
-        } else if (customFolderRaw.startsWith("content://")) {
-            formatReadableStoragePath(null, customFolderRaw, "Custom Music Folder")
-        } else {
-            formatReadableStoragePath(customFolderRaw, null, "Custom Music Folder")
+    if (currentSource == HomeMusicSource.CUSTOM_FOLDER) {
+        val customFolderRaw = uiState.settings.customMusicFolderPath
+        val customFolderDisplay = remember(customFolderRaw) {
+            if (customFolderRaw.isNullOrBlank()) {
+                "Not selected (uses /Infinity Launcher/Music if present)"
+            } else if (customFolderRaw.startsWith("content://")) {
+                formatReadableStoragePath(null, customFolderRaw, "Custom Music Folder")
+            } else {
+                formatReadableStoragePath(customFolderRaw, null, "Custom Music Folder")
+            }
         }
-    }
 
-    val fPickMusicFolder = focusScope.item(
-        "ctrl_pick_custom_music_folder", 75,
-        meta = FocusedSettingsItemMeta(
-            key = "ctrl_pick_custom_music_folder",
-            title = "Custom Music Folder",
-            description = "Pick any folder with MP3, OGG, FLAC, M4A, or WAV tracks. Music gently fades out after 2 minutes idle and pauses on game launch.",
-            currentValue = customFolderDisplay,
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = "Browse",
-            secondaryLabel = if (!customFolderRaw.isNullOrBlank()) "Clear" else null
-        ),
-        onSecondary = if (!customFolderRaw.isNullOrBlank()) actions.onClearCustomMusicFolder else null
-    ) { actions.onPickCustomMusicFolder() }
-    ConsoleActionRow(
-        title = "Custom Music Folder",
-        subtitle = customFolderDisplay,
-        valueBadge = if (!customFolderRaw.isNullOrBlank()) "Set" else "Optional",
-        icon = Icons.Rounded.FolderOpen,
-        isFocused = fPickMusicFolder,
-        actionBadgeLabel = "${glyphs.confirm} Browse",
-        secondaryBadgeLabel = if (!customFolderRaw.isNullOrBlank()) "${glyphs.favorite} Clear" else null,
-        onClick = {
-            actions.onTouchInput()
-            actions.onPickCustomMusicFolder()
-        },
-        modifier = Modifier.testTag("settings_pick_custom_music_folder_btn")
-    )
-
-    if (!customFolderRaw.isNullOrBlank()) {
-        val fClearMusic = focusScope.item(
-            "ctrl_clear_custom_music_folder", 80,
+        val fPickMusicFolder = focusScope.item(
+            "ctrl_pick_custom_music_folder", 75,
             meta = FocusedSettingsItemMeta(
-                key = "ctrl_clear_custom_music_folder",
-                title = "Clear Custom Music Folder",
-                description = "Switches Home Menu music back to the built-in procedural lounge synth.",
+                key = "ctrl_pick_custom_music_folder",
+                title = "Custom Music Folder",
+                description = "Pick any folder with MP3, OGG, FLAC, M4A, or WAV tracks. Press ${glyphs.favorite} to clear and return to the built-in synth.",
                 currentValue = customFolderDisplay,
                 kind = SettingsControlKind.ACTION,
-                confirmLabel = "Clear"
-            )
-        ) { actions.onClearCustomMusicFolder() }
+                confirmLabel = "Browse",
+                secondaryLabel = if (!customFolderRaw.isNullOrBlank()) "Clear" else null
+            ),
+            onSecondary = if (!customFolderRaw.isNullOrBlank()) actions.onClearCustomMusicFolder else null
+        ) { actions.onPickCustomMusicFolder() }
         ConsoleActionRow(
-            title = "Clear Custom Music Folder",
-            subtitle = "Return to built-in Lounge Synth soundtrack",
-            icon = Icons.Rounded.Clear,
-            isFocused = fClearMusic,
-            actionBadgeLabel = "${glyphs.confirm} Clear",
+            title = "Custom Music Folder",
+            subtitle = customFolderDisplay,
+            valueBadge = if (!customFolderRaw.isNullOrBlank()) "Set" else "Optional",
+            icon = Icons.Rounded.FolderOpen,
+            isFocused = fPickMusicFolder,
+            actionBadgeLabel = "${glyphs.confirm} Browse",
+            secondaryBadgeLabel = if (!customFolderRaw.isNullOrBlank()) "${glyphs.favorite} Clear" else null,
             onClick = {
                 actions.onTouchInput()
-                actions.onClearCustomMusicFolder()
-            }
+                actions.onPickCustomMusicFolder()
+            },
+            modifier = Modifier.testTag("settings_pick_custom_music_folder_btn")
         )
     }
 }
@@ -529,33 +507,18 @@ internal fun SettingsLibraryHealthDoctorSection(
     val locked = uiState.settings.isDestructiveActionsLocked
 
     ConsoleSettingsSectionHeader(
-        title = "Metadata Export & Library Health Doctor",
-        subtitle = "Export ES-DE gamelist.xml files, audit missing ROMs, and preview orphan cached artwork"
+        title = "Library & BIOS Health Doctor",
+        subtitle = "Audit missing ROMs, duplicate dumps, orphan cached artwork, and BIOS firmware readiness"
     )
 
-    val fEsdeExport = focusScope.item(
-        "lib_export_esde_xml", 75,
-        meta = FocusedSettingsItemMeta(
-            key = "lib_export_esde_xml",
-            title = "Export ES-DE gamelist.xml Metadata",
-            description = "Writes titles, synopses, genres, release years, developers, play counts, and favorites to gamelist.xml per console folder.",
-            currentValue = "ES-DE Compatible",
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = "Export"
-        )
-    ) { actions.onExportEsdeGamelists() }
-    ConsoleActionRow(
-        title = "Export ES-DE gamelist.xml Metadata",
-        subtitle = "Save descriptions, genres, dates, and favorites to console gamelist.xml files",
-        icon = Icons.Rounded.Description,
-        isFocused = fEsdeExport,
-        actionBadgeLabel = "${glyphs.confirm} Export",
-        onClick = {
-            actions.onTouchInput()
-            actions.onExportEsdeGamelists()
-        },
-        modifier = Modifier.testTag("settings_export_esde_xml_btn")
-    )
+    val trackedBios = remember(uiState.biosReadinessByPlatform) {
+        uiState.biosReadinessByPlatform.values.filter { it.state != BiosReadinessState.NOT_REQUIRED }
+    }
+    val readyBiosCount = remember(trackedBios) { trackedBios.count { it.state == BiosReadinessState.READY } }
+    val missingBiosPlatforms = remember(trackedBios, uiState.platforms) {
+        val namesById = uiState.platforms.associate { it.platform.id to it.platform.shortName }
+        trackedBios.filter { it.state == BiosReadinessState.MISSING }.map { namesById[it.platformId] ?: it.platformId.uppercase() }
+    }
 
     if (uiState.isAuditingLibraryHealth) {
         InfinityCard(
@@ -576,7 +539,7 @@ internal fun SettingsLibraryHealthDoctorSection(
             ) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 Text(
-                    text = "Auditing ROM paths, duplicate titles, and cached artwork...",
+                    text = "Auditing ROM paths, BIOS files, duplicate titles, and cached artwork...",
                     style = MaterialTheme.typography.labelMedium,
                     color = accent
                 )
@@ -585,24 +548,24 @@ internal fun SettingsLibraryHealthDoctorSection(
     } else {
         val report = uiState.libraryHealthReport
         val auditBadge = when {
-            report == null -> "Not Checked"
-            report.isHealthy -> "100% Clean"
-            else -> "${report.missingRomGames.size + report.duplicateGroups.size + report.orphanedArtworkFiles.size} Findings"
+            report == null -> if (trackedBios.isNotEmpty()) "BIOS $readyBiosCount/${trackedBios.size}" else "Not Checked"
+            report.isHealthy && missingBiosPlatforms.isEmpty() -> "100% Clean"
+            else -> "${report.missingRomGames.size + report.duplicateGroups.size + report.orphanedArtworkFiles.size + missingBiosPlatforms.size} Findings"
         }
         val fAudit = focusScope.item(
             "lib_health_audit", 80,
             meta = FocusedSettingsItemMeta(
                 key = "lib_health_audit",
-                title = "Run Library Health Audit",
-                description = "Checks every indexed ROM file on disk, groups duplicate dumps on the same console, and previews orphaned cached artwork.",
+                title = "Run Library & BIOS Health Audit",
+                description = "Checks every indexed ROM file on disk, verifies console BIOS / firmware files, groups duplicate dumps, and previews orphaned cached artwork.",
                 currentValue = auditBadge,
                 kind = SettingsControlKind.ACTION,
                 confirmLabel = "Audit"
             )
         ) { actions.onRunLibraryHealthAudit() }
         ConsoleActionRow(
-            title = "Run Library Health Audit",
-            subtitle = "Check missing ROM entries, duplicate dumps, and preview orphan artwork cache",
+            title = "Run Library & BIOS Health Audit",
+            subtitle = "Check missing ROMs, BIOS firmware readiness, duplicate dumps, and orphan artwork",
             valueBadge = auditBadge,
             icon = Icons.Rounded.HealthAndSafety,
             isFocused = fAudit,
@@ -615,8 +578,9 @@ internal fun SettingsLibraryHealthDoctorSection(
         )
 
         if (report != null) {
+            val overallHealthy = report.isHealthy && missingBiosPlatforms.isEmpty()
             InfinityCard(
-                accent = if (report.isHealthy) InfinityColors.Success else InfinityColors.Warning,
+                accent = if (overallHealthy) InfinityColors.Success else InfinityColors.Warning,
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -640,15 +604,23 @@ internal fun SettingsLibraryHealthDoctorSection(
                             color = InfinityColors.TextPrimary
                         )
                         InfinityPillBadge(
-                            text = if (report.isHealthy) "Healthy" else "Needs Review",
-                            accent = if (report.isHealthy) InfinityColors.Success else InfinityColors.Warning,
+                            text = if (overallHealthy) "Healthy" else "Needs Review",
+                            accent = if (overallHealthy) InfinityColors.Success else InfinityColors.Warning,
                             compact = true
                         )
+                    }
+                    val biosLine = if (trackedBios.isEmpty()) {
+                        "• BIOS / Firmware: No required BIOS consoles detected"
+                    } else if (missingBiosPlatforms.isEmpty()) {
+                        "• BIOS / Firmware: $readyBiosCount/${trackedBios.size} consoles ready"
+                    } else {
+                        "• BIOS / Firmware: $readyBiosCount/${trackedBios.size} ready (missing: ${missingBiosPlatforms.take(5).joinToString(", ")})"
                     }
                     Text(
                         text = "• Missing ROM files: ${report.missingRomGames.size}\n" +
                             "• Duplicate dump groups: ${report.duplicateGroups.size} (${report.duplicateExtraRomCount} extra ROMs)\n" +
-                            "• Orphaned cached artwork: ${report.orphanedArtworkFiles.size} (${formatBytes(report.orphanedArtworkBytes)})",
+                            "• Orphaned cached artwork: ${report.orphanedArtworkFiles.size} (${formatBytes(report.orphanedArtworkBytes)})\n" +
+                            biosLine,
                         style = MaterialTheme.typography.bodySmall,
                         color = InfinityColors.TextSecondary
                     )

@@ -476,21 +476,15 @@ fun SettingsHostScreen(
     val selectedSubcategory = coord.selectedSettingsSubcategory
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
 
-    var showCreateFolder by remember { mutableStateOf(false) }
-    var editingFolder by remember { mutableStateOf<AppFolderInfo?>(null) }
-    var pickingAppsForFolderId by remember { mutableStateOf<Long?>(null) }
     var rowOptions by remember { mutableStateOf<RowOptionsState?>(null) }
     var pendingConfirm by remember { mutableStateOf<SettingsConfirmRequest?>(null) }
 
-    val modalOverlayActive = showCreateFolder ||
-        editingFolder != null ||
-        pickingAppsForFolderId != null ||
-        rowOptions != null ||
+    val modalOverlayActive = rowOptions != null ||
         pendingConfirm != null ||
         coord.isSettingsSearchOpen
 
     val activeRailCategory = when {
-        coord.isKidsStatsPageOpen -> SettingsCategory.CONTROLS
+        coord.isKidsStatsPageOpen -> SettingsCategory.FAMILY
         selectedSubcategory != null -> SettingsCategory.parentOf(selectedSubcategory)
         selectedCategory != null -> selectedCategory
         else -> coord.focusedSettingsCategory
@@ -546,7 +540,7 @@ fun SettingsHostScreen(
                                     subcategory = target.subcategory,
                                     isSubHub = isSubHub,
                                     statusBadge = statusText,
-                                    titleOverride = if (isChildModeSubpage) "Child Mode" else null,
+                                    titleOverride = if (isChildModeSubpage) "Family" else null,
                                     backLabelOverride = if (isSubHub) parentCat.label else null,
                                     compactTitle = isChildModeSubpage,
                                     centerContent = if (isChildModeSubpage) {
@@ -572,9 +566,6 @@ fun SettingsHostScreen(
                                     actions = actions,
                                     isActivePane = (drillTarget == target),
                                     modalOverlayActive = modalOverlayActive,
-                                    onShowCreateFolder = { showCreateFolder = true },
-                                    onEditFolder = { editingFolder = it },
-                                    onPickFolderApps = { pickingAppsForFolderId = it },
                                     onShowRowOptions = { rowOptions = it },
                                     onRequestConfirm = { pendingConfirm = it },
                                     modifier = Modifier
@@ -586,7 +577,7 @@ fun SettingsHostScreen(
                         }
 
                         SettingsDrillTarget.KidsStats -> {
-                            val parentCat = SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+                            val parentCat = SettingsCategory.FAMILY
                             Column(modifier = Modifier.fillMaxSize()) {
                                 SettingsDetailTopHeader(
                                     parentCategory = parentCat,
@@ -629,17 +620,9 @@ fun SettingsHostScreen(
             SettingsModalsOverlay(
                 uiState = uiState,
                 actions = actions,
-                showCreateFolder = showCreateFolder,
-                editingFolder = editingFolder,
-                pickingAppsForFolderId = pickingAppsForFolderId,
                 rowOptions = rowOptions,
                 pendingConfirm = pendingConfirm,
                 includeGlobalSearch = true,
-                onDismissFolderEditor = {
-                    showCreateFolder = false
-                    editingFolder = null
-                },
-                onDismissFolderPicker = { pickingAppsForFolderId = null },
                 onDismissRowOptions = { rowOptions = null },
                 onDismissConfirm = { pendingConfirm = null }
             )
@@ -663,9 +646,6 @@ private fun SettingsSubcategoryContent(
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
-    onShowCreateFolder: () -> Unit,
-    onEditFolder: (AppFolderInfo) -> Unit,
-    onPickFolderApps: (Long) -> Unit,
     onShowRowOptions: (RowOptionsState) -> Unit,
     onRequestConfirm: (SettingsConfirmRequest) -> Unit,
     modifier: Modifier = Modifier,
@@ -715,10 +695,6 @@ private fun SettingsSubcategoryContent(
                 actions = actions,
                 isActivePane = isActivePane,
                 modalOverlayActive = modalOverlayActive,
-                onShowCreateFolder = onShowCreateFolder,
-                onEditFolder = onEditFolder,
-                onPickFolderApps = onPickFolderApps,
-                onShowRowOptions = onShowRowOptions,
                 onRequestConfirm = onRequestConfirm,
                 modifier = modifier
             )
@@ -738,9 +714,9 @@ private fun SettingsSubcategoryContent(
 
         SettingsSubcategory.LIBRARY_TAB,
         SettingsSubcategory.DISPLAY_TAB,
-        SettingsSubcategory.CONTROLS_TAB,
-        SettingsSubcategory.AUDIO_TAB,
+        SettingsSubcategory.SOUND_AND_CONTROLS_TAB,
         SettingsSubcategory.SYSTEM_TAB,
+        SettingsSubcategory.SYSTEM_BACKUPS,
         SettingsSubcategory.SYSTEM_PERMISSIONS -> {
             SettingsOptionMenuPane(
                 subcategory = subcategory,
@@ -759,68 +735,14 @@ private fun SettingsSubcategoryContent(
 private fun SettingsModalsOverlay(
     uiState: InfinityUiState,
     actions: SettingsActions,
-    showCreateFolder: Boolean,
-    editingFolder: AppFolderInfo?,
-    pickingAppsForFolderId: Long?,
     rowOptions: RowOptionsState?,
     pendingConfirm: SettingsConfirmRequest?,
     includeGlobalSearch: Boolean,
-    onDismissFolderEditor: () -> Unit,
-    onDismissFolderPicker: () -> Unit,
     onDismissRowOptions: () -> Unit,
     onDismissConfirm: () -> Unit
 ) {
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-
-    if (showCreateFolder || editingFolder != null) {
-        FolderEditorDialog(
-            title = if (editingFolder == null) "Create Console Menu Folder" else "Edit Folder",
-            initialName = editingFolder?.entity?.name.orEmpty(),
-            initialAccentHex = editingFolder?.entity?.accentHex ?: "#94A3B8",
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            activeTextEditId = coord.activeTextEditId,
-            modalActionNonce = coord.overlayModalActionNonce,
-            modalLastAction = coord.overlayModalLastAction,
-            onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
-            onBeginTextEdit = actions.onBeginTextEdit,
-            onEndTextEdit = actions.onEndTextEdit,
-            onTouchInput = actions.onTouchInput,
-            onDismiss = onDismissFolderEditor,
-            onSave = { name, hex ->
-                if (editingFolder == null) {
-                    actions.onCreateAppFolder(name, hex)
-                } else {
-                    actions.onRenameAppFolder(editingFolder.entity.id, name, hex)
-                }
-                onDismissFolderEditor()
-            }
-        )
-    }
-
-    val folderToPick = pickingAppsForFolderId?.let { id ->
-        uiState.appFolders.firstOrNull { it.entity.id == id }
-    }
-    if (folderToPick != null) {
-        FolderAppPickerDialog(
-            folderInfo = folderToPick,
-            allApps = uiState.androidApps,
-            isControllerMode = isControllerMode,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            activeTextEditId = coord.activeTextEditId,
-            modalActionNonce = coord.overlayModalActionNonce,
-            modalLastAction = coord.overlayModalLastAction,
-            onSetActiveOverlayModal = actions.onSetActiveOverlayModal,
-            onBeginTextEdit = actions.onBeginTextEdit,
-            onEndTextEdit = actions.onEndTextEdit,
-            onTouchInput = actions.onTouchInput,
-            onToggleApp = { pkg, member ->
-                actions.onSetAppInFolder(folderToPick.entity.id, pkg, member)
-            },
-            onDismiss = onDismissFolderPicker
-        )
-    }
 
     val activeOptions = rowOptions
     if (activeOptions != null) {

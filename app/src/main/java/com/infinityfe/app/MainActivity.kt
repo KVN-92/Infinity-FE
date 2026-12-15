@@ -736,7 +736,7 @@ class MainActivity : ComponentActivity() {
                             ?: uiState.coordinator.quickBrightnessOverride
                         LaunchedEffect(topWindowBrightness) {
                             val lp = window.attributes
-                            val target = topWindowBrightness?.coerceIn(0.05f, 1.0f)
+                            val target = topWindowBrightness?.coerceIn(0.01f, 1.0f)
                                 ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                             if (lp.screenBrightness != target) {
                                 lp.screenBrightness = target

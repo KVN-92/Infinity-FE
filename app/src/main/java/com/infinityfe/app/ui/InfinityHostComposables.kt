@@ -405,7 +405,7 @@ fun BottomRoleContent(
                 uiState = uiState,
                 resolvedEmulator = resolvedEmu,
                 onSaveNotes = viewModel::updateNotes,
-                onEndSession = viewModel::endActiveSession,
+                onEndSession = { viewModel.endActiveSession(closeRunningGame = true) },
                 onTogglePause = viewModel::toggleActiveSessionPaused,
                 onHeartbeat = viewModel::recordActiveSessionHeartbeat,
                 onOpenAppDrawer = { _, slot ->

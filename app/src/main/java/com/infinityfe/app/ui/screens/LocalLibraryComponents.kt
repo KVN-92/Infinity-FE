@@ -82,6 +82,7 @@ import com.infinityfe.app.ui.components.LockedPagedListStage
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.components.browseLayoutModeIcon
+import com.infinityfe.app.ui.components.downloadsStudioIllustrationRes
 import com.infinityfe.app.ui.components.formatPlaytime
 import com.infinityfe.app.ui.components.resolveBoxArtAspectRatio
 import com.infinityfe.app.ui.components.resolvePlatformSignatureColor
@@ -90,6 +91,7 @@ import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
+import com.infinityfe.app.ui.theme.LocalIsDualScreenActive
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
 import com.infinityfe.app.ui.theme.UiTokens
@@ -288,6 +290,20 @@ fun LocalLibraryHeaderBar(
                             )
                         }
                     }
+                } else if (!subtitle.isNullOrBlank() && !isAtRoot) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontSize = if (compact) 11.sp else 12.sp,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                        color = accentColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.testTag("library_header_count")
+                    )
                 }
 
                 FloatingCornerCircleIconButton(
@@ -431,12 +447,13 @@ fun ConsoleDetailHeaderBar(
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val countLabel = formatConsoleHeaderCount(console)
+    val dynamicCornerTitle = resolveOpenedLibraryCornerTitle(console)
 
     LocalLibraryHeaderBar(
         modifier = modifier,
-        title = console.displayName,
+        title = "",
         subtitle = countLabel,
-        showInlineTitle = showInlineTitle,
+        showInlineTitle = false,
         isAtRoot = false,
         isControllerMode = isControllerMode,
         onBack = onBackToConsoles,
@@ -457,8 +474,17 @@ fun ConsoleDetailHeaderBar(
         browseLayoutMode = browseLayoutMode,
         onCycleBrowseLayoutMode = onCycleBrowseLayoutMode,
         onOpenPageActions = onOpenPageActions,
+        pageCornerName = dynamicCornerTitle,
         filterContent = filterContent
     )
+}
+
+fun resolveOpenedLibraryCornerTitle(console: ConsoleTileInfo): String = when (console.kind) {
+    ConsoleTileKind.ALL_GAMES_FOLDER -> "All Games"
+    ConsoleTileKind.FAVORITES_FOLDER -> "Favorites"
+    ConsoleTileKind.COLLECTIONS_FOLDER -> "Collections"
+    ConsoleTileKind.ANDROID_GAMES -> "Android Games"
+    else -> console.displayName.ifBlank { "Library" }
 }
 
 @Composable
@@ -503,7 +529,7 @@ fun ConsolesCarouselView(
                 contentAlignment = Alignment.Center
             ) {
                 FramelessIllustratedEmptyState(
-                    drawableRes = R.drawable.img_studio_downloads_data_bay,
+                    drawableRes = downloadsStudioIllustrationRes(LocalIsDualScreenActive.current),
                     title = EMPTY_GAMES_MESSAGE,
                     subtitle = "Select your ROM folder in Settings or connect your RomM server to populate your library.",
                     accent = accent,

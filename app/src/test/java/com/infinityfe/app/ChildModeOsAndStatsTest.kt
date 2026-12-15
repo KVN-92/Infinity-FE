@@ -256,13 +256,13 @@ class ChildModeOsAndStatsTest {
     }
 
     @Test
-    fun childAndGuestModeSubcategory_livesUnderControlsAndSupportsScopeJump() {
+    fun childAndGuestModeSubcategory_livesUnderFamilyAndSupportsScopeJump() {
         assertTrue(
-            "CHILD_AND_GUEST_MODE must be under SettingsCategory.CONTROLS",
-            SettingsCategory.CONTROLS.subcategories.contains(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+            "CHILD_AND_GUEST_MODE must be under SettingsCategory.FAMILY",
+            SettingsCategory.FAMILY.subcategories.contains(SettingsSubcategory.CHILD_AND_GUEST_MODE)
         )
         assertEquals(
-            SettingsCategory.CONTROLS,
+            SettingsCategory.FAMILY,
             SettingsCategory.parentOf(SettingsSubcategory.CHILD_AND_GUEST_MODE)
         )
         assertTrue(SettingsSubcategory.CHILD_AND_GUEST_MODE.supportsScopeJump)

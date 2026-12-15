@@ -24,6 +24,54 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
 
+private val EXTERNAL_PUBLIC_ARTWORK_HOSTS = setOf(
+    "images.igdb.com",
+    "cdn2.steamgriddb.com",
+    "cdn.steamgriddb.com",
+    "thumbnails.libretro.com",
+    "media.retroachievements.org",
+    "screenscraper.fr",
+    "www.screenscraper.fr",
+    "cdn.thegamesdb.net"
+)
+
+/**
+ * Returns `true` only when [assetUrl] belongs to the user's configured RomM server host/port
+ * (or, when [rommServerBaseUrl] is omitted, is not a public third-party artwork CDN).
+ * Prevents sending RomM `Authorization` headers to external hosts like IGDB or SteamGridDB
+ * which often reject unexpected `Authorization` headers with HTTP 400/403.
+ */
+fun shouldAttachRommAuthHeader(
+    assetUrl: String,
+    rommServerBaseUrl: String?
+): Boolean {
+    val trimmedUrl = assetUrl.trim()
+    if (trimmedUrl.isEmpty()) return false
+    val normalizedAsset = if (trimmedUrl.startsWith("//")) "https:$trimmedUrl" else trimmedUrl
+    val parsedAsset = normalizedAsset.toHttpUrlOrNull() ?: return false
+    val assetHost = parsedAsset.host.lowercase()
+
+    val rawBase = rommServerBaseUrl?.trim().orEmpty()
+    if (rawBase.isNotEmpty()) {
+        val baseCandidate = if (
+            rawBase.startsWith("http://", ignoreCase = true) ||
+            rawBase.startsWith("https://", ignoreCase = true)
+        ) {
+            rawBase
+        } else {
+            "http://$rawBase"
+        }
+        val parsedBase = baseCandidate.toHttpUrlOrNull() ?: return false
+        return assetHost == parsedBase.host.lowercase() &&
+            parsedAsset.port == parsedBase.port &&
+            parsedAsset.scheme.equals(parsedBase.scheme, ignoreCase = true)
+    }
+
+    return EXTERNAL_PUBLIC_ARTWORK_HOSTS.none { cdn ->
+        assetHost == cdn || assetHost.endsWith(".$cdn")
+    }
+}
+
 class RommClient(
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -85,6 +133,9 @@ class RommClient(
 
     fun resolveAssetUrl(baseUrl: String, rawPathOrUrl: String?): String? {
         val raw = rawPathOrUrl?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (raw.startsWith("//")) {
+            return "https:$raw"
+        }
         if (raw.startsWith("http://", ignoreCase = true) || raw.startsWith("https://", ignoreCase = true)) {
             return raw
         }

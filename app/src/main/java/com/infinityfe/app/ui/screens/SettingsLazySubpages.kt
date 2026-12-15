@@ -116,10 +116,6 @@ internal fun SettingsLazyDetailSubcategory(
     actions: SettingsActions,
     isActivePane: Boolean,
     modalOverlayActive: Boolean,
-    @Suppress("UNUSED_PARAMETER") onShowCreateFolder: () -> Unit,
-    @Suppress("UNUSED_PARAMETER") onEditFolder: (AppFolderInfo) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onPickFolderApps: (Long) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onShowRowOptions: (RowOptionsState) -> Unit,
     modifier: Modifier = Modifier,
     onRequestConfirm: (SettingsConfirmRequest) -> Unit = {}
 ) {
@@ -163,8 +159,8 @@ internal fun SettingsLazyDetailSubcategory(
                     add(
                         LazyDetailEntry.Header(
                             id = "about_actions_header",
-                            title = "Logs & Safe Backup",
-                            subtitle = "Save a password-free help report, export a portable settings backup, or inspect recent activity"
+                            title = "Diagnostic Activity Logs",
+                            subtitle = "Save a password-free help report or inspect recent crash, launch, and sync activity"
                         )
                     )
                     add(
@@ -183,24 +179,6 @@ internal fun SettingsLazyDetailSubcategory(
                                 confirmLabel = "Save"
                             ),
                             onActivate = actions.onExportDiagnosticsLog
-                        )
-                    )
-                    add(
-                        LazyDetailEntry.Action(
-                            id = "about_export_backup",
-                            title = "Save Settings Backup",
-                            subtitle = "Export your settings, game lists, favorites, playtime, and dock shortcuts",
-                            iconKind = "backup",
-                            badgeText = "${glyphs.confirm} Backup",
-                            meta = FocusedSettingsItemMeta(
-                                key = "about_export_backup",
-                                title = "Save Settings Backup",
-                                description = "Saves your settings, game lists, and custom picks into a portable backup file (passwords excluded).",
-                                currentValue = "Portable File",
-                                kind = SettingsControlKind.ACTION,
-                                confirmLabel = "Save"
-                            ),
-                            onActivate = actions.onExportBackup
                         )
                     )
                     if (uiState.diagnosticLogs.isNotEmpty()) {

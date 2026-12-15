@@ -46,13 +46,13 @@ class GamepadNavigationTest {
         assertEquals(SettingsCategory.LIBRARY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(ControllerFeedback.consumeBoundaryBump())
 
-        // DOWN steps cleanly along the 7-tab rail: LIBRARY -> EMULATORS -> DISPLAY -> CONTROLS -> AUDIO -> ONLINE -> SYSTEM
+        // DOWN steps cleanly along the 7-tab rail: LIBRARY -> EMULATORS -> DISPLAY -> SOUND_AND_CONTROLS -> FAMILY -> ONLINE -> SYSTEM
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.DOWN))
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.SOUND_AND_CONTROLS, coordinator.state.value.focusedSettingsCategory)
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.UP))
         assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
 
@@ -144,7 +144,7 @@ class GamepadNavigationTest {
     fun settingsImeGuardFocusMemoryAndSmartWrappingBehaveConsistently() {
         val coordinator = DualScreenCoordinator()
         coordinator.selectSection(FrontendSection.SETTINGS)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_TAB)
 
         // Short menu (<= 5): clamps cleanly at boundaries and records a dead-end boundary bump
         coordinator.setSettingsDetailItemCount(3)
@@ -182,21 +182,21 @@ class GamepadNavigationTest {
         coordinator.navigateSettingsBack()
         assertNull(coordinator.state.value.selectedSettingsSubcategory)
         assertNull(coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.focusedSettingsCategory)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.focusedSettingsCategory)
 
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CONTROLS_TAB)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_TAB)
         coordinator.setSettingsDetailItemCount(8)
         assertEquals(7, coordinator.state.value.focusedSettingsItemIndex)
 
         // Drill-down sub-page also remembers its own index separately
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_BACKUPS)
         coordinator.setSettingsDetailItemCount(6)
         coordinator.moveSettingsDetailFocus(3)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
         coordinator.navigateSettingsBack()
-        assertEquals(SettingsCategory.CONTROLS, coordinator.state.value.selectedSettingsCategory)
-        assertEquals(SettingsSubcategory.CONTROLS_TAB, coordinator.state.value.selectedSettingsSubcategory)
-        coordinator.selectSettingsSubcategory(SettingsSubcategory.CHILD_AND_GUEST_MODE)
+        assertEquals(SettingsCategory.SYSTEM, coordinator.state.value.selectedSettingsCategory)
+        assertEquals(SettingsSubcategory.SYSTEM_TAB, coordinator.state.value.selectedSettingsSubcategory)
+        coordinator.selectSettingsSubcategory(SettingsSubcategory.SYSTEM_BACKUPS)
         coordinator.setSettingsDetailItemCount(6)
         assertEquals(3, coordinator.state.value.focusedSettingsItemIndex)
     }

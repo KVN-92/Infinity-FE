@@ -1212,6 +1212,7 @@ fun ConsoleStepperRow(
     leadingIcon: ImageVector? = null,
     secondaryBadgeLabel: String? = null,
     bringIntoViewOnFocus: Boolean = true,
+    playStepSound: Boolean = true,
     onStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1319,7 +1320,9 @@ fun ConsoleStepperRow(
                     IconButton(
                         onClick = {
                             triggerStep(-1)
-                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_LEFT)
+                            if (playStepSound) {
+                                InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_LEFT)
+                            }
                         },
                         modifier = Modifier
                             .size(24.dp)
@@ -1372,7 +1375,9 @@ fun ConsoleStepperRow(
                     IconButton(
                         onClick = {
                             triggerStep(1)
-                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_RIGHT)
+                            if (playStepSound) {
+                                InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_RIGHT)
+                            }
                         },
                         modifier = Modifier
                             .size(24.dp)
@@ -1404,6 +1409,7 @@ fun ConsoleSliderRow(
     confirmGlyph: String? = null,
     stepFraction: Float = 0.10f,
     bringIntoViewOnFocus: Boolean = true,
+    playStepSound: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isAdjusting = isFocused && LocalSettingsAdjustingControl.current
@@ -1518,7 +1524,9 @@ fun ConsoleSliderRow(
                         onClick = {
                             val next = (((clamped - stepFraction) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
                             currentOnValueChange(next)
-                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_LEFT)
+                            if (playStepSound) {
+                                InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_LEFT)
+                            }
                         },
                         modifier = Modifier
                             .size(24.dp)
@@ -1613,7 +1621,9 @@ fun ConsoleSliderRow(
                         onClick = {
                             val next = (((clamped + stepFraction) * 20f).roundToInt() / 20f).coerceIn(0f, 1f)
                             currentOnValueChange(next)
-                            InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_RIGHT)
+                            if (playStepSound) {
+                                InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_RIGHT)
+                            }
                         },
                         modifier = Modifier
                             .size(26.dp)

@@ -314,8 +314,8 @@ class InfinityAudioTest {
         )
 
         // Settings search & Backup round-trip (slider-only where 0% is Off)
-        assertTrue(SettingsSubcategory.AUDIO_TAB in SettingsSubcategory.search("music volume"))
-        assertEquals(SettingsCategory.AUDIO, SettingsCategory.parentOf(SettingsSubcategory.AUDIO_TAB))
+        assertTrue(SettingsSubcategory.SOUND_AND_CONTROLS_TAB in SettingsSubcategory.search("music volume"))
+        assertEquals(SettingsCategory.SOUND_AND_CONTROLS, SettingsCategory.parentOf(SettingsSubcategory.SOUND_AND_CONTROLS_TAB))
 
         val snap = AppSettings().toBackupSnapshot()
         assertEquals(0.36f, snap.uiSoundVolume, 0.0001f)

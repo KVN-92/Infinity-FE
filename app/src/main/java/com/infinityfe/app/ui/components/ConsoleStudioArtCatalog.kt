@@ -269,9 +269,9 @@ object ConsoleStudioArtCatalog {
     }
 
     /**
-     * Maps core smart folders (All Games, Favorites, Collections, Android Games) to matching
-     * photorealistic dark-studio 3D object renders bundled in `res/drawable/`.
-     * Android Games adapts automatically between AYN Thor (Dual-Screen) and AYN Odin 3 (Single-Screen).
+     * Maps Android Games to a 100% hardware-accurate dark-studio photograph of the AYN Thor
+     * (Dual-Screen) or AYN Odin 3 (Single-Screen). All Games, Favorites, and Collections return
+     * null so they render with sleek rich-gradient 2D icons in [SmartFolderVectorEmblem].
      */
     @DrawableRes
     fun studioBackdropResForSmartFolder(
@@ -282,9 +282,6 @@ object ConsoleStudioArtCatalog {
         val raw = folderId?.trim()?.lowercase().orEmpty()
         val sil = silhouetteId?.trim()?.lowercase().orEmpty()
         return when {
-            raw == ALL_GAMES_FOLDER_ID || sil == ALL_GAMES_FOLDER_ID -> R.drawable.img_folder_all
-            raw == FAVORITES_FOLDER_ID || sil == FAVORITES_FOLDER_ID -> R.drawable.img_folder_favorites
-            raw == COLLECTIONS_FOLDER_ID || sil == COLLECTIONS_FOLDER_ID -> R.drawable.img_folder_collections
             raw == ANDROID_APPS_PLATFORM_ID || sil == ANDROID_APPS_PLATFORM_ID || sil == "android_odin3" -> {
                 if (!isDualScreenMode || sil == "android_odin3") {
                     R.drawable.img_folder_android_odin3

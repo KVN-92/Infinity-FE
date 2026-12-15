@@ -34,11 +34,13 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -48,6 +50,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.lerp as lerpFloat
+import com.infinityfe.app.R
 import com.infinityfe.app.display.ALL_GAMES_FOLDER_ID
 import com.infinityfe.app.display.ANDROID_APPS_PLATFORM_ID
 import com.infinityfe.app.display.COLLECTIONS_FOLDER_ID
@@ -69,8 +72,17 @@ import kotlin.math.sin
 const val FOLDER_HOVER_ANIMATION_DELAY_MS: Long = 300L
 
 /**
- * Frameless dark-studio 3D render illustration that blends seamlessly into the `#080A0E`
- * matte obsidian canvas on all four edges with an accent rim-light wash and zero rectangular seams.
+ * Resolves the hardware-accurate Downloads studio illustration:
+ * - Dual-Screen: games & cover art floating into a Rainbow AYN Thor clamshell.
+ * - Single-Screen: games & cover art floating into a Rainbow AYN Odin 3 handheld.
+ */
+@DrawableRes
+fun downloadsStudioIllustrationRes(isDualScreenMode: Boolean): Int =
+    if (isDualScreenMode) R.drawable.img_studio_downloads_thor else R.drawable.img_studio_downloads_odin3
+
+/**
+ * Frameless dark-studio 3D render illustration that feathers softly to 100% transparent on all
+ * four edges via offscreen DstIn alpha masking so it melts invisibly into any glowing backdrop.
  */
 @Composable
 fun StudioVignetteIllustration(
@@ -78,13 +90,12 @@ fun StudioVignetteIllustration(
     accent: Color,
     modifier: Modifier = Modifier,
     secondaryAccent: Color = accent,
-    imageAlpha: Float = 0.88f,
-    tintStrength: Float = 0.16f,
+    imageAlpha: Float = 0.90f,
+    tintStrength: Float = 0.14f,
     contentDescription: String? = null
 ) {
-    val base = InfinityColors.ObsidianBase
     Box(
-        modifier = modifier.background(base),
+        modifier = modifier,
         contentAlignment = Alignment.Center
     ) {
         Image(
@@ -94,6 +105,9 @@ fun StudioVignetteIllustration(
             alpha = imageAlpha.coerceIn(0f, 1f),
             modifier = Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    compositingStrategy = CompositingStrategy.Offscreen
+                }
                 .drawWithContent {
                     drawContent()
                     val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
@@ -101,36 +115,38 @@ fun StudioVignetteIllustration(
                         drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    accent.copy(alpha = tintStrength.coerceIn(0f, 0.45f)),
-                                    secondaryAccent.copy(alpha = (tintStrength * 0.52f).coerceIn(0f, 0.30f)),
+                                    accent.copy(alpha = tintStrength.coerceIn(0f, 0.42f)),
+                                    secondaryAccent.copy(alpha = (tintStrength * 0.50f).coerceIn(0f, 0.28f)),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.5f, size.height * 0.44f),
-                                radius = (maxDim * 0.68f).coerceAtLeast(1f)
+                                radius = (maxDim * 0.62f).coerceAtLeast(1f)
                             ),
                             blendMode = BlendMode.Plus
                         )
                     }
-                    // Smooth 4-edge studio vignette dissolving seamlessly into ObsidianBase
+                    // Wide soft transparent alpha-mask feathering on all 4 edges + corners
                     drawRect(
                         brush = Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0.0f to base,
-                                0.16f to Color.Transparent,
-                                0.80f to Color.Transparent,
-                                1.0f to base
+                                0.0f to Color.Transparent,
+                                0.22f to Color.Black,
+                                0.76f to Color.Black,
+                                1.0f to Color.Transparent
                             )
-                        )
+                        ),
+                        blendMode = BlendMode.DstIn
                     )
                     drawRect(
                         brush = Brush.horizontalGradient(
                             colorStops = arrayOf(
-                                0.0f to base,
-                                0.16f to Color.Transparent,
-                                0.84f to Color.Transparent,
-                                1.0f to base
+                                0.0f to Color.Transparent,
+                                0.22f to Color.Black,
+                                0.78f to Color.Black,
+                                1.0f to Color.Transparent
                             )
-                        )
+                        ),
+                        blendMode = BlendMode.DstIn
                     )
                 }
         )

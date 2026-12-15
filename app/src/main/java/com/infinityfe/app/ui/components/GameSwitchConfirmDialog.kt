@@ -83,8 +83,8 @@ fun GameSwitchConfirmDialog(
             GameSwitchOptionItem(
                 index = 0,
                 tag = "switch",
-                label = "Switch to ${prompt.nextGameTitle}",
-                subtitle = "Close ${prev.gameTitle} and start ${prompt.nextGameTitle}"
+                label = "Close ${prev.emulatorName} & Launch ${prompt.nextGameTitle}",
+                subtitle = "Closes ${prev.gameTitle} directly, or opens App Info for 1-tap Force Stop if Android blocks it"
             ),
             GameSwitchOptionItem(
                 index = 1,

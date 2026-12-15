@@ -105,8 +105,8 @@ import java.util.concurrent.atomic.AtomicLong
  */
 fun computeBottomScreenDimVeilAlpha(brightnessFraction: Float?): Float {
     if (brightnessFraction == null) return 0f
-    val clamped = brightnessFraction.coerceIn(0.05f, 1.0f)
-    return (((1.0f - clamped) / 0.95f) * 0.86f).coerceIn(0f, 0.86f)
+    val clamped = brightnessFraction.coerceIn(0.0f, 1.0f)
+    return ((1.0f - clamped) * 0.88f).coerceIn(0f, 0.88f)
 }
 
 class SecondaryDisplayActivity : ComponentActivity() {
@@ -568,12 +568,12 @@ class SecondaryDisplayActivity : ComponentActivity() {
 
                         val bottomWindowBrightness = uiState.coordinator.quickBottomBrightnessOverride
                             ?: uiState.coordinator.quickBrightnessOverride
-                        LaunchedEffect(bottomWindowBrightness) {
+                        LaunchedEffect(Unit) {
+                            // Keep Display 1 window screenBrightness unset so Bottom Screen brightness
+                            // never bleeds over into Display 0's shared hardware backlight.
                             val lp = window.attributes
-                            val target = bottomWindowBrightness?.coerceIn(0.05f, 1.0f)
-                                ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                            if (lp.screenBrightness != target) {
-                                lp.screenBrightness = target
+                            if (lp.screenBrightness != WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) {
+                                lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                                 window.attributes = lp
                             }
                         }

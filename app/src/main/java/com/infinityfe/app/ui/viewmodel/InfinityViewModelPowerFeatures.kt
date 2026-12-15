@@ -37,6 +37,7 @@ import com.infinityfe.app.domain.AlphabetQuickJumpIndex
 import com.infinityfe.app.domain.CrossServiceMatcher
 import com.infinityfe.app.domain.ParentalChildSandboxEngine
 import com.infinityfe.app.emulator.BiosReadinessChecker
+import com.infinityfe.app.emulator.BiosReadinessState
 import com.infinityfe.app.emulator.EmulatorCatalog
 import com.infinityfe.app.retroachievements.RaSubTab
 import com.infinityfe.app.scanner.EsdeGamelistXmlCodec
@@ -957,16 +958,26 @@ fun InfinityViewModel.runLibraryHealthAudit() {
     viewModelScope.launch {
         try {
             val rawGames = libraryRepo.getAllRawGames()
-            val platformsById = libraryRepo.getAllPlatforms().associateBy { it.id }
+            val platforms = libraryRepo.getAllPlatforms()
+            val platformsById = platforms.associateBy { it.id }
             val report = LibraryHealthDoctor.auditLibraryHealth(
                 context = container.appContext,
                 allRawGames = rawGames,
                 platformsById = platformsById
             )
+            val biosMap = withContext(Dispatchers.IO) {
+                val biosDirs = BiosReadinessChecker.defaultBiosDirectories(uiState.value.settings)
+                BiosReadinessChecker.scanAllPlatforms(platforms.map { it.id }, biosDirs)
+            }
+            _biosReadinessByPlatform.value = biosMap
+            val missingBiosCount = biosMap.values.count { it.state == BiosReadinessState.MISSING }
             _libraryHealthReport.value = report
             coordinator.postStatus(
-                if (report.isHealthy) "Library Health: 100% clean (${report.totalGamesAudited} ROMs)"
-                else "Health Check: ${report.missingRomGames.size} missing, ${report.duplicateGroups.size} duplicate group(s), ${report.orphanedArtworkFiles.size} orphan art file(s)"
+                if (report.isHealthy && missingBiosCount == 0) {
+                    "Library & BIOS Health: 100% clean (${report.totalGamesAudited} ROMs)"
+                } else {
+                    "Health Check: ${report.missingRomGames.size} missing, ${report.duplicateGroups.size} duplicates, ${report.orphanedArtworkFiles.size} orphan art, $missingBiosCount BIOS missing"
+                }
             )
         } finally {
             _isAuditingLibraryHealth.value = false

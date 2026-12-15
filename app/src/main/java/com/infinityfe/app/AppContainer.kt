@@ -110,7 +110,10 @@ class AppContainer(val appContext: Context) {
         workScheduler = backgroundWorkScheduler,
         baseHttpClient = sharedHttpClient,
         rommClient = rommClient,
-        rommRepository = rommRepository
+        rommRepository = rommRepository,
+        platformDao = database.platformDao(),
+        settingsRepository = settingsRepository,
+        appScope = appScope
     )
     val romDownloadManager = RomDownloadManager(
         context = appContext,
@@ -171,7 +174,10 @@ class AppContainer(val appContext: Context) {
                 is SecondaryDisplayActivity -> resumedSecondaryActivityRef = WeakReference(activity)
             }
         }
-        audioEngine.onForegroundChanged(isMainActivityResumed() || isSecondaryActivityResumed())
+        audioEngine.onHostForegroundStateChanged(
+            primaryResumed = isMainActivityResumed(),
+            secondaryResumed = isSecondaryActivityResumed()
+        )
     }
 
     fun clearResumedActivity(activity: Activity) {
@@ -181,9 +187,13 @@ class AppContainer(val appContext: Context) {
                 is SecondaryDisplayActivity -> if (resumedSecondaryActivityRef?.get() === activity) resumedSecondaryActivityRef = null
             }
         }
-        val anyResumed = isMainActivityResumed() || isSecondaryActivityResumed()
-        audioEngine.onForegroundChanged(anyResumed)
-        if (!anyResumed) {
+        val mainResumed = isMainActivityResumed()
+        val secondaryResumed = isSecondaryActivityResumed()
+        audioEngine.onHostForegroundStateChanged(
+            primaryResumed = mainResumed,
+            secondaryResumed = secondaryResumed
+        )
+        if (!mainResumed && !secondaryResumed) {
             appScope.launch(Dispatchers.IO) {
                 runCatching { sharedHttpClient.connectionPool.evictAll() }
             }

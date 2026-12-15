@@ -535,15 +535,26 @@ fun handleSettingsGamepadAction(
                 effectiveSub == SettingsSubcategory.EMULATORS_TAB
             val focusedKind = coord.focusedSettingsItemMeta?.kind
 
+            val focusedKey = coord.focusedSettingsItemMeta?.key
+            fun suppressRedundantFeedbackForKey(isStepOrToggle: Boolean) {
+                if (!isStepOrToggle) return
+                when (focusedKey) {
+                    "ctrl_haptic_strength" -> ControllerFeedback.suppressNextHaptic()
+                    "ctrl_ui_sound_volume", "audio_sound_profile" -> ControllerFeedback.suppressNextAudio()
+                }
+            }
+
             if (coord.isAdjustingSettingsControl) {
                 when (action) {
                     GamepadAction.LEFT,
                     GamepadAction.PREV_PLATFORM -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.stepFocusedSettingsItem(-1)
                         true
                     }
                     GamepadAction.RIGHT,
                     GamepadAction.NEXT_PLATFORM -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.stepFocusedSettingsItem(1)
                         true
                     }
@@ -565,6 +576,7 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.FAVORITE -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.activateFocusedSettingsItem()
                         true
                     }
@@ -595,11 +607,13 @@ fun handleSettingsGamepadAction(
                         if (isTwoColumnGrid && focusedKind == SettingsControlKind.STEPPER) {
                             coordinator.setAdjustingSettingsControl(true)
                         } else {
+                            suppressRedundantFeedbackForKey(true)
                             coordinator.activateFocusedSettingsItem()
                         }
                         true
                     }
                     GamepadAction.FAVORITE -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.secondaryFocusedSettingsItem()
                         true
                     }
@@ -618,6 +632,7 @@ fun handleSettingsGamepadAction(
                             coordinator.jumpSettingsDetail(-1)
                             true
                         } else if (focusedKind == SettingsControlKind.STEPPER) {
+                            suppressRedundantFeedbackForKey(true)
                             coordinator.stepFocusedSettingsItem(-1)
                             true
                         } else {
@@ -639,6 +654,7 @@ fun handleSettingsGamepadAction(
                             coordinator.jumpSettingsDetail(1)
                             true
                         } else if (focusedKind == SettingsControlKind.STEPPER) {
+                            suppressRedundantFeedbackForKey(true)
                             coordinator.stepFocusedSettingsItem(1)
                             true
                         } else {
@@ -662,18 +678,22 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.LEFT -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.stepFocusedSettingsItem(-1)
                         true
                     }
                     GamepadAction.RIGHT -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.stepFocusedSettingsItem(1)
                         true
                     }
                     GamepadAction.CONFIRM -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.activateFocusedSettingsItem()
                         true
                     }
                     GamepadAction.FAVORITE -> {
+                        suppressRedundantFeedbackForKey(true)
                         coordinator.secondaryFocusedSettingsItem()
                         true
                     }
@@ -692,6 +712,7 @@ fun handleSettingsGamepadAction(
                             coordinator.jumpSettingsDetail(-1)
                             true
                         } else if (focusedKind == SettingsControlKind.STEPPER) {
+                            suppressRedundantFeedbackForKey(true)
                             coordinator.stepFocusedSettingsItem(-1)
                             true
                         } else {
@@ -713,6 +734,7 @@ fun handleSettingsGamepadAction(
                             coordinator.jumpSettingsDetail(1)
                             true
                         } else if (focusedKind == SettingsControlKind.STEPPER) {
+                            suppressRedundantFeedbackForKey(true)
                             coordinator.stepFocusedSettingsItem(1)
                             true
                         } else {
@@ -1371,14 +1393,31 @@ class ControllerFavoriteHoldTracker(
     }
 }
 
+const val HAPTIC_DEDUP_WINDOW_MS = 70L
+
+fun shouldDeduplicateHaptic(
+    nowMs: Long,
+    lastHapticAtMs: Long,
+    minIntervalMs: Long = HAPTIC_DEDUP_WINDOW_MS
+): Boolean {
+    val elapsed = nowMs - lastHapticAtMs
+    return elapsed in 0L until minIntervalMs
+}
+
 object ControllerFeedback {
     private const val STEP_FEEDBACK_MIN_INTERVAL_MS = 46L
     private const val BOUNDARY_BUMP_MIN_INTERVAL_MS = 115L
+    private val hapticLock = Any()
     private var lastStepFeedbackMs = 0L
     private var lastBoundaryBumpMs = 0L
+    private var lastHapticAtMs = -1_000L
 
     @Volatile
     private var pendingBoundaryBump: Boolean = false
+    @Volatile
+    private var suppressNextAudioTick: Boolean = false
+    @Volatile
+    private var suppressNextHapticPulse: Boolean = false
 
     fun markBoundaryBump() {
         pendingBoundaryBump = true
@@ -1388,6 +1427,26 @@ object ControllerFeedback {
         val wasPending = pendingBoundaryBump
         pendingBoundaryBump = false
         return wasPending
+    }
+
+    fun suppressNextAudio() {
+        suppressNextAudioTick = true
+    }
+
+    fun suppressNextHaptic() {
+        suppressNextHapticPulse = true
+    }
+
+    private fun consumeSuppressNextAudio(): Boolean {
+        val wasSuppressed = suppressNextAudioTick
+        suppressNextAudioTick = false
+        return wasSuppressed
+    }
+
+    private fun consumeSuppressNextHaptic(): Boolean {
+        val wasSuppressed = suppressNextHapticPulse
+        suppressNextHapticPulse = false
+        return wasSuppressed
     }
 
     private fun resolveVibrator(context: Context): Vibrator? = runCatching {
@@ -1409,6 +1468,11 @@ object ControllerFeedback {
         if (view == null) return
         val clamped = strength.coerceIn(0f, 1f)
         if (clamped <= 0.01f) return
+        val nowMs = System.nanoTime() / 1_000_000L
+        synchronized(hapticLock) {
+            if (shouldDeduplicateHaptic(nowMs, lastHapticAtMs)) return
+            lastHapticAtMs = nowMs
+        }
         val vibrated = runCatching {
             val vibrator = resolveVibrator(view.context)
             if (vibrator != null && vibrator.hasVibrator()) {
@@ -1476,11 +1540,13 @@ object ControllerFeedback {
         audioTickEnabled: Boolean = true,
         hapticStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH
     ) {
+        val suppressAudio = consumeSuppressNextAudio()
+        val suppressHaptic = consumeSuppressNextHaptic()
         if (consumeBoundaryBump()) {
             dispatchBoundaryBump(
                 view = view,
-                hapticsEnabled = hapticsEnabled,
-                audioTickEnabled = audioTickEnabled,
+                hapticsEnabled = hapticsEnabled && !suppressHaptic,
+                audioTickEnabled = audioTickEnabled && !suppressAudio,
                 hapticStrength = hapticStrength
             )
             return
@@ -1493,7 +1559,7 @@ object ControllerFeedback {
             }
             lastStepFeedbackMs = nowMs
         }
-        if (hapticsEnabled && hapticStrength > 0.01f && view != null) {
+        if (!suppressHaptic && hapticsEnabled && hapticStrength > 0.01f && view != null) {
             val isConfirmLike = action == GamepadAction.CONFIRM ||
                 action == GamepadAction.BACK ||
                 action == GamepadAction.FAVORITE ||
@@ -1510,7 +1576,7 @@ object ControllerFeedback {
                 fallbackConstant = constant
             )
         }
-        if (audioTickEnabled) {
+        if (!suppressAudio && audioTickEnabled) {
             com.infinityfe.app.audio.InfinityAudioBridge.playGamepadAction(action)
         }
     }

@@ -137,432 +137,151 @@ private fun OnlineServicesUnifiedMenu(
 ) {
     val coord = uiState.coordinator
     val serviceAccent = InfinityColors.SteamCoolBlue
-
-    // ── 1. RomM Home Server ──────────────────────────────────────────────────
-    var serverUrl by remember(uiState.settings.rommServerUrl) {
-        mutableStateOf(uiState.settings.rommServerUrl)
-    }
-    var authMode by remember(uiState.settings.rommAuthMode) {
-        mutableStateOf(uiState.settings.rommAuthMode)
-    }
-    var username by remember(uiState.settings.rommUsername) { mutableStateOf(uiState.settings.rommUsername) }
-    var password by remember(uiState.settings.rommPassword) { mutableStateOf(uiState.settings.rommPassword) }
-    var token by remember(uiState.settings.rommApiToken) { mutableStateOf(uiState.settings.rommApiToken) }
     val romm = uiState.rommState
-    val connectRommAction = {
-        actions.onConnectRomm(serverUrl, authMode, username, password, token)
-    }
+    val ra = uiState.raState
 
+    // ── 1. Connected Accounts (Compact Status Cards) ─────────────────────────
     ConsoleSettingsSectionHeader(
+        title = "Connected Accounts",
+        subtitle = "Sign in or manage your RomM server and RetroAchievements on their dedicated pages"
+    )
+
+    val rommHasSaved = romm.isConnected || uiState.settings.rommServerUrl.isNotBlank()
+    val confirmDisconnectRomm = {
+        onRequestConfirm(
+            SettingsConfirmRequest(
+                title = "Sign Out of RomM",
+                message = "Sign out of ${romm.serverUrl.ifBlank { uiState.settings.rommServerUrl.ifBlank { "your RomM library" } }} and clear your active login?",
+                confirmLabel = "Sign Out",
+                isDestructive = true,
+                onConfirm = actions.onDisconnectRomm
+            )
+        )
+    }
+    val fRommStatus = focusScope.item(
+        "romm_account_status", 10,
+        meta = FocusedSettingsItemMeta(
+            key = "romm_account_status",
+            title = "RomM Home Game Server",
+            description = if (romm.isConnected) {
+                "Connected to ${romm.serverUrl} as ${romm.user?.username ?: "User"}. Open the RomM page to browse or press ${glyphs.favorite} to sign out."
+            } else {
+                "Open the RomM page to sign in to your personal home game server."
+            },
+            currentValue = if (romm.isConnected) "${romm.platforms.size} consoles" else "Not Signed In",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = if (romm.isConnected) "Open RomM" else "Sign In",
+            secondaryLabel = if (rommHasSaved) "Sign Out" else null
+        ),
+        onSecondary = if (rommHasSaved) confirmDisconnectRomm else null
+    ) { actions.onOpenRommPage() }
+    ConsoleActionRow(
         title = "RomM Home Game Server",
         subtitle = if (romm.isConnected) {
             "Connected as ${romm.user?.username ?: "User"} • ${romm.platforms.size} consoles synced"
         } else {
-            "Connect your personal RomM home server (or sign in directly on the RomM page)"
-        }
-    )
-
-    val fUrl = focusScope.item(
-        "romm_url_field", 10,
-        meta = FocusedSettingsItemMeta(
-            key = "romm_url_field",
-            title = "RomM Web Address",
-            description = "The web address where your personal RomM game library lives.",
-            currentValue = serverUrl.ifBlank { "Not set" },
-            kind = SettingsControlKind.TEXT_FIELD,
-            confirmLabel = "Keyboard",
-            hint = "Example: ${UiTokens.RommUrlPlaceholder} or https://romm.domain.com",
-            fieldId = "settings_romm_url"
-        )
-    ) { actions.onBeginTextEdit("settings_romm_url") }
-    ControllerTextFieldRow(
-        fieldId = "settings_romm_url",
-        label = "RomM Web Address",
-        value = serverUrl,
-        onValueChange = { serverUrl = it },
-        activeTextEditId = coord.activeTextEditId,
-        onBeginEdit = actions.onBeginTextEdit,
-        onEndEdit = actions.onEndTextEdit,
-        isFocused = fUrl,
-        buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-        placeholder = UiTokens.RommUrlPlaceholder,
-        keyboardType = KeyboardType.Uri,
-        nextFieldId = if (authMode == RommAuthMode.CREDENTIALS) "settings_romm_user" else "settings_romm_token",
-        accent = serviceAccent,
-        onTouchInput = actions.onTouchInput
-    )
-
-    val authModes = RommAuthMode.entries
-    val authLabel = if (authMode == RommAuthMode.CREDENTIALS) "Username & Password" else "Personal Access Code"
-    val fAuth = focusScope.item(
-        "romm_auth_mode", 20,
-        meta = FocusedSettingsItemMeta(
-            key = "romm_auth_mode",
-            title = "Sign-In Method",
-            description = "Choose between your regular username and password or a RomM personal access code.",
-            currentValue = authLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = "Switch"
-        ),
-        onStep = { delta ->
-            authMode = authModes[(authModes.indexOf(authMode) + delta).mod(authModes.size)]
-        }
-    ) {
-        authMode = authModes[(authModes.indexOf(authMode) + 1).mod(authModes.size)]
-    }
-    ConsoleStepperRow(
-        title = "Sign-In Method",
-        currentValue = authLabel,
-        subtitle = "Switch between Username & Password or Personal Access Code",
-        isFocused = fAuth,
-        accent = serviceAccent,
-        onStep = { delta ->
-            actions.onTouchInput()
-            authMode = authModes[(authModes.indexOf(authMode) + delta).mod(authModes.size)]
-        }
-    )
-
-    if (authMode == RommAuthMode.CREDENTIALS) {
-        val fUser = focusScope.item(
-            "romm_user_field", 30,
-            meta = FocusedSettingsItemMeta(
-                key = "romm_user_field",
-                title = "RomM Username",
-                description = "Press Confirm to open the keyboard and type your RomM username.",
-                currentValue = username.ifBlank { "Empty" },
-                kind = SettingsControlKind.TEXT_FIELD,
-                confirmLabel = "Keyboard",
-                fieldId = "settings_romm_user"
-            )
-        ) { actions.onBeginTextEdit("settings_romm_user") }
-
-        val fPass = focusScope.item(
-            "romm_pass_field", 40,
-            meta = FocusedSettingsItemMeta(
-                key = "romm_pass_field",
-                title = "RomM Password",
-                description = "Tap the eye icon or press ${glyphs.favorite} anytime to see your password while typing.",
-                currentValue = if (password.isNotEmpty()) "Entered" else "Empty",
-                kind = SettingsControlKind.TEXT_FIELD,
-                confirmLabel = "Keyboard",
-                fieldId = "settings_romm_pass"
-            )
-        ) { actions.onBeginTextEdit("settings_romm_pass") }
-
-        Row(
-            modifier = Modifier
-                .settingsFullWidthSpan(focusableSlots = 2)
-                .fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            ControllerTextFieldRow(
-                fieldId = "settings_romm_user",
-                label = "Username",
-                value = username,
-                onValueChange = { username = it },
-                activeTextEditId = coord.activeTextEditId,
-                onBeginEdit = actions.onBeginTextEdit,
-                onEndEdit = actions.onEndTextEdit,
-                isFocused = fUser,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                placeholder = "RomM username",
-                nextFieldId = "settings_romm_pass",
-                accent = serviceAccent,
-                onTouchInput = actions.onTouchInput,
-                modifier = Modifier.weight(1f)
-            )
-            ControllerTextFieldRow(
-                fieldId = "settings_romm_pass",
-                label = "Password",
-                value = password,
-                onValueChange = { password = it },
-                activeTextEditId = coord.activeTextEditId,
-                onBeginEdit = actions.onBeginTextEdit,
-                onEndEdit = actions.onEndTextEdit,
-                isFocused = fPass,
-                buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-                isPassword = true,
-                placeholder = "Enter password",
-                accent = serviceAccent,
-                onDone = connectRommAction,
-                onTouchInput = actions.onTouchInput,
-                modifier = Modifier.weight(1f)
-            )
-        }
-    } else {
-        val fTok = focusScope.item(
-            "romm_token_field", 30,
-            meta = FocusedSettingsItemMeta(
-                key = "romm_token_field",
-                title = "Personal Access Code",
-                description = "Paste or type a RomM access code. Tap the eye icon or press ${glyphs.favorite} to reveal.",
-                currentValue = if (token.isNotEmpty()) "Entered" else "Empty",
-                kind = SettingsControlKind.TEXT_FIELD,
-                confirmLabel = "Keyboard",
-                fieldId = "settings_romm_token"
-            )
-        ) { actions.onBeginTextEdit("settings_romm_token") }
-        ControllerTextFieldRow(
-            fieldId = "settings_romm_token",
-            label = "Personal Access Code",
-            value = token,
-            onValueChange = { token = it },
-            activeTextEditId = coord.activeTextEditId,
-            onBeginEdit = actions.onBeginTextEdit,
-            onEndEdit = actions.onEndTextEdit,
-            isFocused = fTok,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            isPassword = true,
-            placeholder = "Paste access code",
-            accent = serviceAccent,
-            onDone = connectRommAction,
-            onTouchInput = actions.onTouchInput
-        )
-    }
-
-    val fConnectRomm = focusScope.item(
-        "romm_connect", 60,
-        meta = FocusedSettingsItemMeta(
-            key = "romm_connect",
-            title = if (romm.isConnected) "Test & Reconnect RomM" else "Connect to RomM",
-            description = "Saves your RomM login immediately and tests the live server connection.",
-            currentValue = if (romm.isConnected) "Connected" else serverUrl.ifBlank { "Not set" },
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = if (romm.isConnected) "Test" else "Connect"
-        )
-    ) { connectRommAction() }
-    InlineServiceConnectBar(
-        buttonLabel = if (romm.isConnected) "Test & Reconnect" else "Connect",
-        status = romm.toConnectionStatus(),
-        accent = serviceAccent,
-        isFocused = fConnectRomm,
-        confirmGlyph = glyphs.confirm,
-        onConnect = {
-            actions.onTouchInput()
-            connectRommAction()
+            "Sign in on the dedicated RomM page to browse and download your home library"
         },
-        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
+        valueBadge = if (romm.isConnected) "Connected" else "Sign In",
+        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+        isFocused = fRommStatus,
+        accent = serviceAccent,
+        actionBadgeLabel = "${glyphs.confirm} ${if (romm.isConnected) "Open" else "Sign In"}",
+        secondaryBadgeLabel = if (rommHasSaved) "${glyphs.favorite} Sign Out" else null,
+        onClick = {
+            actions.onTouchInput()
+            actions.onOpenRommPage()
+        },
+        modifier = Modifier.testTag("settings_online_romm_status_row")
     )
 
-    if (romm.isConnected) {
-        val fOpenRomm = focusScope.item(
-            "romm_open_page", 65,
-            meta = FocusedSettingsItemMeta(
-                key = "romm_open_page",
-                title = "Open RomM Library Page",
-                description = "Jumps directly to your connected RomM server catalog.",
-                currentValue = "${romm.platforms.size} consoles",
-                kind = SettingsControlKind.ACTION,
-                confirmLabel = "Open"
+    val raHasSaved = ra.isLoggedIn || uiState.settings.raUsername.isNotBlank()
+    val confirmLogoutRa = {
+        onRequestConfirm(
+            SettingsConfirmRequest(
+                title = "Sign Out of Achievements",
+                message = "Sign out of \"${ra.username.ifBlank { uiState.settings.raUsername }}\" and remove your saved sign-in key?",
+                confirmLabel = "Sign Out",
+                isDestructive = true,
+                onConfirm = actions.onLogoutRa
             )
-        ) { actions.onOpenRommPage() }
-        ConsoleActionRow(
-            title = "Open RomM Library Page",
-            subtitle = "Browse and download games from ${romm.serverUrl}",
-            valueBadge = "Connected",
-            icon = Icons.AutoMirrored.Rounded.OpenInNew,
-            isFocused = fOpenRomm,
-            actionBadgeLabel = "${glyphs.confirm} Open",
-            onClick = {
-                actions.onTouchInput()
-                actions.onOpenRommPage()
-            }
         )
     }
+    val fRaStatus = focusScope.item(
+        "ra_account_status", 20,
+        meta = FocusedSettingsItemMeta(
+            key = "ra_account_status",
+            title = "RetroAchievements",
+            description = if (ra.isLoggedIn) {
+                "Signed in as ${ra.username} (${ra.profile?.totalPoints ?: 0} pts). Open the Achievements page or press ${glyphs.favorite} to sign out."
+            } else {
+                "Open the Achievements page to sign in with your RetroAchievements username and Web API key."
+            },
+            currentValue = if (ra.isLoggedIn) "${ra.profile?.totalPoints ?: 0} pts" else "Not Signed In",
+            kind = SettingsControlKind.ACTION,
+            confirmLabel = if (ra.isLoggedIn) "Open" else "Sign In",
+            secondaryLabel = if (raHasSaved) "Sign Out" else null
+        ),
+        onSecondary = if (raHasSaved) confirmLogoutRa else null
+    ) { actions.onOpenRaPage() }
+    ConsoleActionRow(
+        title = "RetroAchievements",
+        subtitle = if (ra.isLoggedIn) {
+            "Signed in as ${ra.username} • ${ra.profile?.totalPoints ?: 0} pts"
+        } else {
+            "Sign in on the dedicated Achievements page to track trophies and mastery"
+        },
+        valueBadge = if (ra.isLoggedIn) "Connected" else "Sign In",
+        icon = Icons.AutoMirrored.Rounded.OpenInNew,
+        isFocused = fRaStatus,
+        accent = serviceAccent,
+        actionBadgeLabel = "${glyphs.confirm} ${if (ra.isLoggedIn) "Open" else "Sign In"}",
+        secondaryBadgeLabel = if (raHasSaved) "${glyphs.favorite} Sign Out" else null,
+        onClick = {
+            actions.onTouchInput()
+            actions.onOpenRaPage()
+        },
+        modifier = Modifier.testTag("settings_online_ra_status_row")
+    )
 
-    if (romm.isConnected || uiState.settings.rommServerUrl.isNotBlank()) {
-        val confirmDisconnect = {
-            onRequestConfirm(
-                SettingsConfirmRequest(
-                    title = "Sign Out of RomM",
-                    message = "Sign out of ${romm.serverUrl.ifBlank { serverUrl.ifBlank { "your RomM library" } }} and clear your active login?",
-                    confirmLabel = "Sign Out",
-                    isDestructive = true,
-                    onConfirm = actions.onDisconnectRomm
-                )
-            )
-        }
+    if (rommHasSaved) {
         val fDisconnect = focusScope.item(
-            "romm_disconnect", 70,
+            "romm_disconnect", 25,
             meta = FocusedSettingsItemMeta(
                 key = "romm_disconnect",
                 title = "Sign Out of RomM",
-                description = "Signs you out of your RomM home library.",
+                description = "Disconnects your saved RomM server login.",
                 currentValue = if (romm.isConnected) "Connected" else "Saved",
                 kind = SettingsControlKind.ACTION,
                 confirmLabel = "Sign Out"
             )
-        ) { confirmDisconnect() }
+        ) { confirmDisconnectRomm() }
         ConsoleActionRow(
             title = "Sign Out of RomM",
-            subtitle = "Disconnect from your RomM library",
+            subtitle = "Disconnect from ${romm.serverUrl.ifBlank { uiState.settings.rommServerUrl }}",
             icon = Icons.Rounded.Close,
             isFocused = fDisconnect,
             isDestructive = true,
             actionBadgeLabel = "${glyphs.confirm} Sign Out",
             onClick = {
                 actions.onTouchInput()
-                confirmDisconnect()
+                confirmDisconnectRomm()
             }
         )
     }
 
-    // ── 2. RetroAchievements ─────────────────────────────────────────────────
-    var raUser by remember(uiState.settings.raUsername) { mutableStateOf(uiState.settings.raUsername) }
-    var raKey by remember(uiState.settings.raWebApiKey) { mutableStateOf(uiState.settings.raWebApiKey) }
-    val ra = uiState.raState
-    val loginRaAction = { actions.onLoginRa(raUser, raKey) }
-
-    ConsoleSettingsSectionHeader(
-        title = "RetroAchievements Account",
-        subtitle = if (ra.isLoggedIn) {
-            "Signed in as ${ra.username} (${ra.profile?.totalPoints ?: 0} pts)"
-        } else {
-            "Sign in with your RetroAchievements username and Web API key"
-        }
-    )
-
-    val fRaUser = focusScope.item(
-        "ra_user_field", 110,
-        meta = FocusedSettingsItemMeta(
-            key = "ra_user_field",
-            title = "RetroAchievements Username",
-            description = "Your RetroAchievements.org account name.",
-            currentValue = raUser.ifBlank { "Empty" },
-            kind = SettingsControlKind.TEXT_FIELD,
-            confirmLabel = "Keyboard",
-            fieldId = "settings_ra_user"
-        )
-    ) { actions.onBeginTextEdit("settings_ra_user") }
-
-    val fRaKey = focusScope.item(
-        "ra_key_field", 120,
-        meta = FocusedSettingsItemMeta(
-            key = "ra_key_field",
-            title = "Personal Sign-In Key",
-            description = "Tap the eye icon or press ${glyphs.favorite} anytime to see your Web API key while typing.",
-            currentValue = if (raKey.isNotEmpty()) "Entered" else "Empty",
-            kind = SettingsControlKind.TEXT_FIELD,
-            confirmLabel = "Keyboard",
-            hint = "Found at RetroAchievements.org under Settings -> Keys",
-            fieldId = "settings_ra_key"
-        )
-    ) { actions.onBeginTextEdit("settings_ra_key") }
-
-    Row(
-        modifier = Modifier
-            .settingsFullWidthSpan(focusableSlots = 2)
-            .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        ControllerTextFieldRow(
-            fieldId = "settings_ra_user",
-            label = "Username",
-            value = raUser,
-            onValueChange = { raUser = it },
-            activeTextEditId = coord.activeTextEditId,
-            onBeginEdit = actions.onBeginTextEdit,
-            onEndEdit = actions.onEndTextEdit,
-            isFocused = fRaUser,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            placeholder = "RA username",
-            nextFieldId = "settings_ra_key",
-            accent = serviceAccent,
-            onTouchInput = actions.onTouchInput,
-            modifier = Modifier.weight(1f)
-        )
-        ControllerTextFieldRow(
-            fieldId = "settings_ra_key",
-            label = "Personal Sign-In Key",
-            value = raKey,
-            onValueChange = { raKey = it },
-            activeTextEditId = coord.activeTextEditId,
-            onBeginEdit = actions.onBeginTextEdit,
-            onEndEdit = actions.onEndTextEdit,
-            isFocused = fRaKey,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            isPassword = true,
-            placeholder = "Paste Web API key",
-            accent = serviceAccent,
-            onDone = loginRaAction,
-            onTouchInput = actions.onTouchInput,
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    val fLoginRa = focusScope.item(
-        "ra_login", 130,
-        meta = FocusedSettingsItemMeta(
-            key = "ra_login",
-            title = if (ra.isLoggedIn) "Test & Refresh Account" else "Connect Account",
-            description = "Saves your username and key right away and verifies your RetroAchievements login.",
-            currentValue = if (ra.isLoggedIn) "${ra.profile?.totalPoints ?: 0} pts" else raUser.ifBlank { "Sign In" },
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = if (ra.isLoggedIn) "Test" else "Connect"
-        )
-    ) { loginRaAction() }
-    InlineServiceConnectBar(
-        buttonLabel = if (ra.isLoggedIn) "Test & Refresh" else "Connect",
-        status = ra.toConnectionStatus(),
-        accent = serviceAccent,
-        isFocused = fLoginRa,
-        confirmGlyph = glyphs.confirm,
-        onConnect = {
-            actions.onTouchInput()
-            loginRaAction()
-        },
-        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
-    )
-
-    if (ra.isLoggedIn) {
-        val fOpenRa = focusScope.item(
-            "ra_open_page", 135,
-            meta = FocusedSettingsItemMeta(
-                key = "ra_open_page",
-                title = "Open Achievements Page",
-                description = "Jumps directly to your RetroAchievements trophy progress.",
-                currentValue = "${ra.profile?.totalPoints ?: 0} pts",
-                kind = SettingsControlKind.ACTION,
-                confirmLabel = "Open"
-            )
-        ) { actions.onOpenRaPage() }
-        ConsoleActionRow(
-            title = "Open Achievements Page",
-            subtitle = "View unlocked trophies, mastery progress, and Want to Play games",
-            valueBadge = "${ra.profile?.totalPoints ?: 0} pts",
-            icon = Icons.AutoMirrored.Rounded.OpenInNew,
-            isFocused = fOpenRa,
-            actionBadgeLabel = "${glyphs.confirm} Open",
-            onClick = {
-                actions.onTouchInput()
-                actions.onOpenRaPage()
-            }
-        )
-    }
-
-    if (ra.isLoggedIn || uiState.settings.raUsername.isNotBlank()) {
-        val confirmLogout = {
-            onRequestConfirm(
-                SettingsConfirmRequest(
-                    title = "Sign Out of Achievements",
-                    message = "Sign out of \"${ra.username.ifBlank { raUser }}\" and remove your saved sign-in key?",
-                    confirmLabel = "Sign Out",
-                    isDestructive = true,
-                    onConfirm = actions.onLogoutRa
-                )
-            )
-        }
+    if (raHasSaved) {
         val fLogout = focusScope.item(
-            "ra_logout", 140,
+            "ra_logout", 30,
             meta = FocusedSettingsItemMeta(
                 key = "ra_logout",
                 title = "Sign Out of Achievements",
-                description = "Disconnects your online achievements account.",
-                currentValue = ra.username.ifBlank { raUser },
+                description = "Disconnects your saved RetroAchievements account.",
+                currentValue = ra.username.ifBlank { uiState.settings.raUsername },
                 kind = SettingsControlKind.ACTION,
                 confirmLabel = "Sign Out"
             )
-        ) { confirmLogout() }
+        ) { confirmLogoutRa() }
         ConsoleActionRow(
             title = "Sign Out of Achievements",
             subtitle = "Forget saved RetroAchievements login",
@@ -572,12 +291,12 @@ private fun OnlineServicesUnifiedMenu(
             actionBadgeLabel = "${glyphs.confirm} Sign Out",
             onClick = {
                 actions.onTouchInput()
-                confirmLogout()
+                confirmLogoutRa()
             }
         )
     }
 
-    // ── 3. Artwork Scrapers (ScreenScraper & SteamGridDB) ────────────────────
+    // ── 2. Artwork Scrapers (ScreenScraper & SteamGridDB) ────────────────────
     var sgdbKey by remember(uiState.settings.steamGridDbApiKey) { mutableStateOf(uiState.settings.steamGridDbApiKey) }
     var ssUser by remember(uiState.settings.screenScraperUser) { mutableStateOf(uiState.settings.screenScraperUser) }
     var ssPass by remember(uiState.settings.screenScraperPassword) { mutableStateOf(uiState.settings.screenScraperPassword) }
@@ -595,7 +314,7 @@ private fun OnlineServicesUnifiedMenu(
     )
 
     val fSsUser = focusScope.item(
-        "scraper_ss_user_field", 210,
+        "scraper_ss_user_field", 110,
         meta = FocusedSettingsItemMeta(
             key = "scraper_ss_user_field",
             title = "ScreenScraper Username",
@@ -608,7 +327,7 @@ private fun OnlineServicesUnifiedMenu(
     ) { actions.onBeginTextEdit("settings_ss_user") }
 
     val fSsPass = focusScope.item(
-        "scraper_ss_pass_field", 220,
+        "scraper_ss_pass_field", 120,
         meta = FocusedSettingsItemMeta(
             key = "scraper_ss_pass_field",
             title = "ScreenScraper Password",
@@ -662,7 +381,7 @@ private fun OnlineServicesUnifiedMenu(
     }
 
     val fTestSs = focusScope.item(
-        "scraper_test_ss", 230,
+        "scraper_test_ss", 130,
         meta = FocusedSettingsItemMeta(
             key = "scraper_test_ss",
             title = "Connect ScreenScraper",
@@ -686,7 +405,7 @@ private fun OnlineServicesUnifiedMenu(
     )
 
     val fSgdb = focusScope.item(
-        "scraper_sgdb_field", 240,
+        "scraper_sgdb_field", 140,
         meta = FocusedSettingsItemMeta(
             key = "scraper_sgdb_field",
             title = "SteamGridDB Key",
@@ -716,7 +435,7 @@ private fun OnlineServicesUnifiedMenu(
     )
 
     val fTestSgdb = focusScope.item(
-        "scraper_test_sgdb", 250,
+        "scraper_test_sgdb", 150,
         meta = FocusedSettingsItemMeta(
             key = "scraper_test_sgdb",
             title = "Connect SteamGridDB",
@@ -739,7 +458,7 @@ private fun OnlineServicesUnifiedMenu(
         modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
     )
 
-    // ── 4. Search, Download Sync & Gameplay Throttling ───────────────────────
+    // ── 3. Search, Download Sync & Gameplay Throttling ───────────────────────
     ConsoleSettingsSectionHeader(
         title = "Global Search & Transfer Sync",
         subtitle = "Include connected RomM hits in global search and manage background downloads"
@@ -747,7 +466,7 @@ private fun OnlineServicesUnifiedMenu(
 
     val includeRommSearch = uiState.settings.globalSearchIncludeRomm
     val fGlobalRomm = focusScope.item(
-        "online_global_search_romm", 310,
+        "online_global_search_romm", 210,
         meta = FocusedSettingsItemMeta(
             key = "online_global_search_romm",
             title = "Include RomM in Global Search",
@@ -774,7 +493,7 @@ private fun OnlineServicesUnifiedMenu(
 
     val pauseDuringPlay = uiState.settings.pauseDownloadsDuringGameplay
     val fPauseDownloads = focusScope.item(
-        "online_pause_downloads_gameplay", 320,
+        "online_pause_downloads_gameplay", 220,
         meta = FocusedSettingsItemMeta(
             key = "online_pause_downloads_gameplay",
             title = "Pause Downloads During Gameplay",
@@ -801,7 +520,7 @@ private fun OnlineServicesUnifiedMenu(
 
     val autoScrapeDl = uiState.settings.rommAutoScrapeAfterDownload
     val fAutoScrape = focusScope.item(
-        "romm_auto_scrape", 330,
+        "romm_auto_scrape", 230,
         meta = FocusedSettingsItemMeta(
             key = "romm_auto_scrape",
             title = "Auto-Fetch Art After Downloading",
@@ -824,48 +543,4 @@ private fun OnlineServicesUnifiedMenu(
         isFocused = fAutoScrape,
         confirmGlyph = glyphs.confirm
     )
-
-    val finishedDownloads = remember(uiState.downloads) {
-        uiState.downloads.count {
-            it.statusEnum == DownloadStatus.COMPLETED ||
-                it.statusEnum == DownloadStatus.FAILED ||
-                it.statusEnum == DownloadStatus.CANCELLED
-        }
-    }
-    if (finishedDownloads > 0) {
-        val confirmClearDownloads = {
-            onRequestConfirm(
-                SettingsConfirmRequest(
-                    title = "Clear Finished Downloads",
-                    message = "Remove $finishedDownloads completed or stopped items from your download history? Downloaded game files stay safe.",
-                    confirmLabel = "Clear History",
-                    isDestructive = false,
-                    onConfirm = actions.onClearFinishedDownloads
-                )
-            )
-        }
-        val fClearFinished = focusScope.item(
-            "acc_clear_finished_downloads", 340,
-            meta = FocusedSettingsItemMeta(
-                key = "acc_clear_finished_downloads",
-                title = "Clear Finished Downloads",
-                description = "Clears completed, cancelled, and failed items from your download list without deleting any downloaded games.",
-                currentValue = "$finishedDownloads finished",
-                kind = SettingsControlKind.ACTION,
-                confirmLabel = "Clear"
-            )
-        ) { confirmClearDownloads() }
-        ConsoleActionRow(
-            title = "Clear Finished Downloads",
-            subtitle = "Clean up $finishedDownloads completed or stopped items from the Downloads list",
-            valueBadge = "$finishedDownloads Done",
-            icon = Icons.Rounded.Delete,
-            isFocused = fClearFinished,
-            actionBadgeLabel = "${glyphs.confirm} Clear",
-            onClick = {
-                actions.onTouchInput()
-                confirmClearDownloads()
-            }
-        )
-    }
 }

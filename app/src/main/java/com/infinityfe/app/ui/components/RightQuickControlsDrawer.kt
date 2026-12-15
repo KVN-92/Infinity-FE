@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -81,6 +82,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -436,11 +438,12 @@ fun RightQuickControlsDrawerOverlay(
                                 val isRowFocused = isControllerMode && focusedIndex == idx
                                 when (item) {
                                     QuickControlItemId.BRIGHTNESS -> {
-                                        val pct = (brightnessFraction.coerceIn(0.05f, 1f) * 100f).roundToInt()
+                                        val clamped = brightnessFraction.coerceIn(0f, 1f)
+                                        val pct = (clamped * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
                                             label = if (isDualScreenActive) "Brightness · Both" else "Brightness",
-                                            valueFraction = brightnessFraction.coerceIn(0.05f, 1f),
+                                            valueFraction = clamped,
                                             valueText = "$pct%",
                                             rowAccent = accent,
                                             rowSecondary = secondaryAccent,
@@ -451,13 +454,13 @@ fun RightQuickControlsDrawerOverlay(
                                                 if (isDualScreenActive) {
                                                     onToggleBrightnessExpanded()
                                                 } else {
-                                                    val next = if (brightnessFraction >= 0.95f) 0.25f else (brightnessFraction + 0.15f).coerceAtMost(1f)
+                                                    val next = if (clamped >= 0.95f) 0f else (clamped + 0.20f).coerceAtMost(1f)
                                                     onSetBrightness(next)
                                                 }
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
-                                                onSetBrightness(frac.coerceIn(0.05f, 1f))
+                                                onSetBrightness(frac.coerceIn(0f, 1f))
                                             },
                                             testTag = "quick_control_brightness",
                                             expandable = isDualScreenActive,
@@ -471,11 +474,12 @@ fun RightQuickControlsDrawerOverlay(
                                     }
 
                                     QuickControlItemId.BRIGHTNESS_TOP -> {
-                                        val pct = (topBrightnessFraction.coerceIn(0.05f, 1f) * 100f).roundToInt()
+                                        val clamped = topBrightnessFraction.coerceIn(0f, 1f)
+                                        val pct = (clamped * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
                                             label = "Top Screen",
-                                            valueFraction = topBrightnessFraction.coerceIn(0.05f, 1f),
+                                            valueFraction = clamped,
                                             valueText = "$pct%",
                                             rowAccent = accent,
                                             rowSecondary = secondaryAccent,
@@ -484,23 +488,24 @@ fun RightQuickControlsDrawerOverlay(
                                             indented = true,
                                             onClick = {
                                                 onFocusIndex(idx)
-                                                val next = if (topBrightnessFraction >= 0.95f) 0.25f else (topBrightnessFraction + 0.15f).coerceAtMost(1f)
+                                                val next = if (clamped >= 0.95f) 0f else (clamped + 0.20f).coerceAtMost(1f)
                                                 onSetTopBrightness(next)
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
-                                                onSetTopBrightness(frac.coerceIn(0.05f, 1f))
+                                                onSetTopBrightness(frac.coerceIn(0f, 1f))
                                             },
                                             testTag = "quick_control_brightness_top"
                                         )
                                     }
 
                                     QuickControlItemId.BRIGHTNESS_BOTTOM -> {
-                                        val pct = (bottomBrightnessFraction.coerceIn(0.05f, 1f) * 100f).roundToInt()
+                                        val clamped = bottomBrightnessFraction.coerceIn(0f, 1f)
+                                        val pct = (clamped * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
                                             label = "Bottom Screen",
-                                            valueFraction = bottomBrightnessFraction.coerceIn(0.05f, 1f),
+                                            valueFraction = clamped,
                                             valueText = "$pct%",
                                             rowAccent = secondaryAccent,
                                             rowSecondary = accent,
@@ -509,12 +514,12 @@ fun RightQuickControlsDrawerOverlay(
                                             indented = true,
                                             onClick = {
                                                 onFocusIndex(idx)
-                                                val next = if (bottomBrightnessFraction >= 0.95f) 0.25f else (bottomBrightnessFraction + 0.15f).coerceAtMost(1f)
+                                                val next = if (clamped >= 0.95f) 0f else (clamped + 0.20f).coerceAtMost(1f)
                                                 onSetBottomBrightness(next)
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
-                                                onSetBottomBrightness(frac.coerceIn(0.05f, 1f))
+                                                onSetBottomBrightness(frac.coerceIn(0f, 1f))
                                             },
                                             testTag = "quick_control_brightness_bottom"
                                         )
@@ -816,7 +821,7 @@ private fun QuickControlSliderRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
@@ -847,7 +852,11 @@ private fun QuickControlSliderRow(
                     fontFamily = InfinityMonoFont,
                     fontWeight = FontWeight.SemiBold,
                     color = if (isFocused) rowAccent else InfinityColors.TextMuted,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Visible,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.widthIn(min = 38.dp)
                 )
                 if (expandable) {
                     Box(
@@ -898,15 +907,18 @@ private fun QuickControlSliderRow(
                         .clip(RoundedCornerShape(999.dp))
                         .background(Color.White.copy(alpha = 0.14f))
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(valueFraction.coerceIn(0.02f, 1f))
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            Brush.horizontalGradient(listOf(rowAccent, rowSecondary))
-                        )
-                )
+                val fillFrac = if (valueFraction <= 0.005f) 0f else valueFraction.coerceIn(0.02f, 1f)
+                if (fillFrac > 0f) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(fillFrac)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(
+                                Brush.horizontalGradient(listOf(rowAccent, rowSecondary))
+                            )
+                    )
+                }
             }
         }
     }

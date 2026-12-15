@@ -168,3 +168,13 @@ fun resolveSuspendedLaunchDecision(
         SuspendedLaunchDecision.IMMEDIATE_SWITCH
     }
 }
+
+fun shouldOpenAppInfoForForceStop(
+    packageName: String?,
+    hasConfirmedExit: Boolean,
+    userRequestedClose: Boolean
+): Boolean {
+    if (!userRequestedClose) return false
+    if (packageName.isNullOrBlank()) return false
+    return !hasConfirmedExit
+}
