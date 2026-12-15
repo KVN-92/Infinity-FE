@@ -18,7 +18,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -588,15 +590,15 @@ fun SetupWizardScreen(
 }
 
 private fun wizardStepTransition(forward: Boolean, glidePx: Int): ContentTransform {
-    val fadeSpec = tween<Float>(durationMillis = 240, easing = FastOutSlowInEasing)
-    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 240, easing = FastOutSlowInEasing)
+    val fadeSpec = tween<Float>(durationMillis = 250, easing = ConsoleMotion.GentleEase)
+    val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(durationMillis = 270, easing = ConsoleMotion.EmphasizedEase)
     val enterOffset: (Int) -> Int = { if (forward) glidePx else -glidePx }
     val exitOffset: (Int) -> Int = { if (forward) -glidePx / 2 else glidePx / 2 }
     return ContentTransform(
         targetContentEnter = slideInHorizontally(animationSpec = slideSpec, initialOffsetX = enterOffset) +
             fadeIn(animationSpec = fadeSpec),
         initialContentExit = slideOutHorizontally(animationSpec = slideSpec, targetOffsetX = exitOffset) +
-            fadeOut(animationSpec = tween(170, easing = FastOutSlowInEasing)),
+            fadeOut(animationSpec = tween(170, easing = ConsoleMotion.GentleEase)),
         sizeTransform = SizeTransform(clip = false)
     )
 }
@@ -1571,6 +1573,8 @@ private fun DisplayModeHairlinePanel(
     modifier: Modifier = Modifier
 ) {
     val focusRequester = remember(focusKey) { FocusRequester() }
+    val hoverInteractionSource = remember(focusKey) { MutableInteractionSource() }
+    val isHovered by hoverInteractionSource.collectIsHoveredAsState()
     LaunchedEffect(isFocused, isControllerMode) {
         if (isControllerMode && isFocused) {
             withFrameNanos { }
@@ -1578,15 +1582,20 @@ private fun DisplayModeHairlinePanel(
         }
     }
     val activeFocus = isControllerMode && isFocused
-    val isLit = active || activeFocus
+    val isLit = active || activeFocus || isHovered
+    val handheldScale by animateFloatAsState(
+        targetValue = if (isLit) 1.00f else 0.78f,
+        animationSpec = spring(dampingRatio = 0.76f, stiffness = 420f),
+        label = "handheldPanelIconScale"
+    )
     val contentDimAlpha by animateFloatAsState(
-        targetValue = if (isLit) 1f else 0.62f,
+        targetValue = if (isLit) 1f else 0.68f,
         animationSpec = tween(180, easing = FastOutSlowInEasing),
         label = "handheldPanelDimAlpha"
     )
     val bgColor by animateColorAsState(
         targetValue = when {
-            activeFocus -> lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.16f).copy(alpha = 0.68f)
+            activeFocus || isHovered -> lerp(InfinityColors.GlassSurfaceFocusedTop, accent, 0.16f).copy(alpha = 0.68f)
             active -> accent.copy(alpha = 0.08f)
             else -> Color.Transparent
         },
@@ -1599,6 +1608,7 @@ private fun DisplayModeHairlinePanel(
             .focusRequester(focusRequester)
             .onFocusChanged { if (it.isFocused && !isFocused && isControllerMode) onFocused() }
             .focusable()
+            .hoverable(interactionSource = hoverInteractionSource)
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             .clickable {
@@ -1631,18 +1641,9 @@ private fun DisplayModeHairlinePanel(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isDual) "AYN THOR · 6.0\" + 3.92\"" else "AYN ODIN 3 · SINGLE DISPLAY",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = InfinityMonoFont,
-                        fontSize = 10.sp,
-                        letterSpacing = 0.8.sp
-                    ),
-                    color = InfinityColors.TextMuted
-                )
                 Text(
                     text = if (active) "● SELECTED" else "SELECT",
                     style = MaterialTheme.typography.labelSmall.copy(
@@ -1651,7 +1652,7 @@ private fun DisplayModeHairlinePanel(
                         letterSpacing = 0.8.sp
                     ),
                     fontWeight = FontWeight.Bold,
-                    color = if (active) accent else InfinityColors.TextMuted
+                    color = if (active) accent else if (isLit) InfinityColors.TextPrimary else InfinityColors.TextMuted
                 )
             }
 
@@ -1664,11 +1665,16 @@ private fun DisplayModeHairlinePanel(
             ) {
                 AynHandheldModeIllustration(
                     isDualThor = isDual,
-                    isActiveOrFocused = active,
+                    isActiveOrFocused = isLit,
                     accentColor = accent,
                     showDockPreview = false,
                     autoHideDockPreview = false,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = handheldScale
+                            scaleY = handheldScale
+                        }
                 )
             }
 

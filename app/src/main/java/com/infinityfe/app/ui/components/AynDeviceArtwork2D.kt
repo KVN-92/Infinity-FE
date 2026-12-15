@@ -22,15 +22,20 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Clean 2D flat-vector hardware artwork for:
- * - **AYN Thor** (Dual-Screen clamshell: 6.0" 16:9 top AMOLED + hinge + lower deck with
- *   centered 3.92" bottom AMOLED flanked by left Hall stick above D-pad & right colored ABXY above Hall stick)
- * - **AYN Odin 3** (Single-Screen ergonomic landscape handheld: 6.0" 16:9 centered AMOLED
- *   flanked by offset left Hall stick above D-pad & right colored ABXY above Hall stick)
+ * 100% real-world-accurate 2D flat-vector hardware artwork for:
+ * - **AYN Thor** (`150 × 94 × 25.6 mm` Dual-AMOLED clamshell: edge-to-edge black glass inner lid
+ *   housing a true 16:9 6.0" top AMOLED, recessed central cylindrical barrel hinge with flush outer
+ *   knuckles, and single-sheet full-glass lower deck housing a centered 3.92" `31:27` `1240×1080`
+ *   bottom AMOLED flanked by RGB LED Hall sticks, cross D-pad, SNES Rainbow ABXY, Select/Start pills,
+ *   and Home/AYN/Back utility buttons).
+ * - **AYN Odin 3** (`224.8 × 87.5 × 16.6 mm` `~2.57:1` Single-Screen widescreen candybar: pill-rounded
+ *   2.5D all-glass front faceplate without drooping grip horns, low-profile sculpted L1/R1 bumpers,
+ *   centered true 16:9 6.0" AMOLED, RGB LED Hall sticks, asymmetrical D-pad & SNES Rainbow ABXY,
+ *   dedicated Select/Start/Home/Back/AYN buttons, and symmetrical lower front-firing oval stereo speakers).
  *
- * When [isActiveOrFocused] is true (selected), renders in **Rainbow retro gray** with crisp
- * highlights and SNES-colored ABXY buttons (X=Blue, A=Red, B=Yellow, Y=Green).
- * When false (unselected), renders in **dimmed monochrome** so selection is unmistakable.
+ * When [isActiveOrFocused] is true (selected or hovered/focused), renders in full **Rainbow retro
+ * color** with glowing cyan Hall-stick LED rings, lit AMOLED preview wireframes, and SNES-colored
+ * ABXY caps. When false, renders in calm dimmed monochrome.
  */
 @Composable
 fun AynHandheldModeIllustration(
@@ -87,7 +92,11 @@ internal data class AynDevicePalette(
     val shellBottom: Color,
     val shellBorder: Color,
     val shellHighlight: Color,
-    val hingeFill: Color,
+    val glassDeckTop: Color,
+    val glassDeckBottom: Color,
+    val glassDeckBorder: Color,
+    val hingeFillTop: Color,
+    val hingeFillBottom: Color,
     val hingeRidge: Color,
     val shoulderFill: Color,
     val bezelFill: Color,
@@ -99,12 +108,13 @@ internal data class AynDevicePalette(
     val stickOuter: Color,
     val stickCap: Color,
     val stickRim: Color,
+    val stickLedRing: Color,
     val btnXBlue: Color,
     val btnARed: Color,
     val btnBYellow: Color,
     val btnYGreen: Color,
     val miniBtnFill: Color,
-    val speakerDot: Color,
+    val speakerCutout: Color,
     val screenAccent: Color,
     val androidGreen: Color,
     val androidGlow: Color,
@@ -114,30 +124,37 @@ internal data class AynDevicePalette(
 internal fun aynRainbowPalette(colorBlend: Float, accentColor: Color): AynDevicePalette {
     val t = colorBlend.coerceIn(0f, 1f)
     return AynDevicePalette(
-        // Rainbow retro gray shell when selected vs dimmed dark monochrome when unselected
-        shellTop = lerp(Color(0xFF2B303B), Color(0xFFE2DFD7), t),
-        shellBottom = lerp(Color(0xFF1F232C), Color(0xFFC5C0B6), t),
-        shellBorder = lerp(Color(0xFF565E6E), Color(0xFF8B867C), t),
-        shellHighlight = lerp(Color(0xFF6B7384).copy(alpha = 0.25f), Color.White.copy(alpha = 0.72f), t),
-        hingeFill = lerp(Color(0xFF1B1F28), Color(0xFFB4AFA5), t),
-        hingeRidge = lerp(Color(0xFF474E5D), Color(0xFF7B766D), t),
-        shoulderFill = lerp(Color(0xFF232731), Color(0xFFAFA99E), t),
-        bezelFill = lerp(Color(0xFF12161F), Color(0xFF0A0D13), t),
-        bezelBorder = lerp(Color(0xFF3E4554), Color(0xFF2B313F), t),
-        screenTop = lerp(Color(0xFF171C26), Color(0xFF132238), t),
-        screenBottom = lerp(Color(0xFF11151E), Color(0xFF0A1220), t),
-        dpadFill = lerp(Color(0xFF3F4654), Color(0xFF737882), t),
-        dpadRim = lerp(Color(0xFF272C36), Color(0xFF4B505A), t),
-        stickOuter = lerp(Color(0xFF353B47), Color(0xFF6A6F79), t),
-        stickCap = lerp(Color(0xFF484F5E), Color(0xFF9398A2), t),
-        stickRim = lerp(Color(0xFF242933), Color(0xFF494E58), t),
-        // SNES Rainbow ABXY buttons when colored, muted monochrome gray when unselected
-        btnXBlue = lerp(Color(0xFF4C5362), Color(0xFF3B82F6), t),
-        btnARed = lerp(Color(0xFF4C5362), Color(0xFFEF4444), t),
-        btnBYellow = lerp(Color(0xFF4C5362), Color(0xFFFACC15), t),
-        btnYGreen = lerp(Color(0xFF4C5362), Color(0xFF22C55E), t),
-        miniBtnFill = lerp(Color(0xFF434A58), Color(0xFF8C8983), t),
-        speakerDot = lerp(Color(0xFF363C49), Color(0xFF7E7970), t),
+        // Rainbow retro warm-gray outer shell rim when active/hovered vs dimmed monochrome at rest
+        shellTop = lerp(Color(0xFF2B303B), Color(0xFFE3E0D8), t),
+        shellBottom = lerp(Color(0xFF1F232C), Color(0xFFC4BFB5), t),
+        shellBorder = lerp(Color(0xFF535B6B), Color(0xFF8C877D), t),
+        shellHighlight = lerp(Color(0xFF6B7384).copy(alpha = 0.22f), Color.White.copy(alpha = 0.76f), t),
+        // Signature AYN Thor & Odin 3 edge-to-edge 2.5D smoked/obsidian glass front deck
+        glassDeckTop = lerp(Color(0xFF1A1E28), Color(0xFF181C25), t),
+        glassDeckBottom = lerp(Color(0xFF131720), Color(0xFF0E1118), t),
+        glassDeckBorder = lerp(Color(0xFF394050), Color(0xFF333B4B), t),
+        hingeFillTop = lerp(Color(0xFF232833), Color(0xFFCAC5BB), t),
+        hingeFillBottom = lerp(Color(0xFF181C24), Color(0xFF9E998F), t),
+        hingeRidge = lerp(Color(0xFF454C5B), Color(0xFF757067), t),
+        shoulderFill = lerp(Color(0xFF232731), Color(0xFFB5B0A5), t),
+        bezelFill = lerp(Color(0xFF10141D), Color(0xFF07090E), t),
+        bezelBorder = lerp(Color(0xFF383F4E), Color(0xFF262D3B), t),
+        screenTop = lerp(Color(0xFF161B25), Color(0xFF12233A), t),
+        screenBottom = lerp(Color(0xFF10141D), Color(0xFF091220), t),
+        dpadFill = lerp(Color(0xFF3D4452), Color(0xFF2E3440), t),
+        dpadRim = lerp(Color(0xFF252A34), Color(0xFF171B23), t),
+        stickOuter = lerp(Color(0xFF323844), Color(0xFF262B36), t),
+        stickCap = lerp(Color(0xFF454C5B), Color(0xFF39404E), t),
+        stickRim = lerp(Color(0xFF20252F), Color(0xFF141820), t),
+        // Glowing RGB Hall-effect stick ring (lit cyan/accent when active or hovered, off when monochrome)
+        stickLedRing = lerp(Color(0xFF2D3340), Color(0xFF22D3EE), t),
+        // SNES Rainbow ABXY caps when active/hovered, muted monochrome gray at rest
+        btnXBlue = lerp(Color(0xFF4A5160), Color(0xFF3B82F6), t),
+        btnARed = lerp(Color(0xFF4A5160), Color(0xFFEF4444), t),
+        btnBYellow = lerp(Color(0xFF4A5160), Color(0xFFFACC15), t),
+        btnYGreen = lerp(Color(0xFF4A5160), Color(0xFF22C55E), t),
+        miniBtnFill = lerp(Color(0xFF414856), Color(0xFF4B5363), t),
+        speakerCutout = lerp(Color(0xFF2A303C), Color(0xFF080A0F), t),
         screenAccent = lerp(Color(0xFF64748B), accentColor, t),
         androidGreen = lerp(Color(0xFF5D6A66), Color(0xFF3DDC84), t),
         androidGlow = lerp(Color(0xFF334155), Color(0xFF3DDC84), t),
@@ -146,8 +163,13 @@ internal fun aynRainbowPalette(colorBlend: Float, accentColor: Color): AynDevice
 }
 
 /**
- * Clean 2D flat-vector **AYN Thor** dual-screen clamshell illustration.
- * Reused in Setup Wizard Step 2, Display Settings, and the Dual-Screen Android Games folder.
+ * 100% real-world-accurate 2D flat-vector **AYN Thor** (`150 × 94 mm` dual-AMOLED clamshell).
+ * - Upper lid (`150:94` footprint): Slim outer shell rim + full black-glass inner lid framing a
+ *   true `16:9` `6.0"` AMOLED display.
+ * - Central cylindrical barrel hinge with flush outer hinge knuckles (no inaccurate hinge LED dot).
+ * - Lower deck (`150:94` footprint): Slim outer shell rim + single-sheet full-glass control deck
+ *   housing a centered `3.92"` (`31:27`, `1240×1080`) bottom AMOLED, glowing RGB Hall-effect stick
+ *   rings, cross D-pad, SNES Rainbow ABXY, upper Select/Start pills, and lower Home/AYN & Back buttons.
  */
 internal fun DrawScope.drawAynThor2D(
     cx: Float,
@@ -161,22 +183,25 @@ internal fun DrawScope.drawAynThor2D(
     hoverAnimProgress: Float = 0f
 ) {
     val a = palette.alphaScale
-    val bodyW = (u * 0.88f).coerceAtMost(size.width * 0.90f)
-    val lidH = bodyW * 0.51f
-    val hingeH = bodyW * 0.068f
-    val deckH = bodyW * 0.50f
-    val totalH = lidH + hingeH + deckH
-    val fitScale = if (totalH > size.height * 0.90f) (size.height * 0.90f) / totalH else 1f
-    val w = bodyW * fitScale
-    val topH = lidH * fitScale
-    val hH = hingeH * fitScale
-    val botH = deckH * fitScale
+    // Real AYN Thor closed footprint: 150 mm wide × 94 mm deep (height/width = 0.6267 per half, ~0.585 foreshortened open)
+    val rawW = (u * 0.88f).coerceAtMost(size.width * 0.90f)
+    val rawLidH = rawW * 0.565f
+    val rawHingeH = rawW * 0.056f
+    val rawDeckH = rawW * 0.575f
+    val rawTotalH = rawLidH + rawHingeH + rawDeckH
+    val fitScale = if (rawTotalH > size.height * 0.92f) (size.height * 0.92f) / rawTotalH else 1f
+
+    val w = rawW * fitScale
+    val topH = rawLidH * fitScale
+    val hH = rawHingeH * fitScale
+    val botH = rawDeckH * fitScale
     val leftX = cx - w * 0.5f
     val topY = cy - (topH + hH + botH) * 0.5f
-    val cornerR = w * 0.072f
-    val strokeW = (w * 0.011f).coerceAtLeast(1.1f)
+    val outerCornerR = w * 0.074f
+    val strokeW = (w * 0.0105f).coerceAtLeast(1.05f)
+    val rimInset = w * 0.020f
 
-    // Soft grounding halo behind selected device
+    // Soft grounding halo behind active/hovered device
     if (colorBlend > 0.08f) {
         drawCircle(
             brush = Brush.radialGradient(
@@ -186,14 +211,14 @@ internal fun DrawScope.drawAynThor2D(
                     Color.Transparent
                 ),
                 center = Offset(cx, cy),
-                radius = w * 0.68f
+                radius = w * 0.70f
             ),
-            radius = w * 0.68f,
+            radius = w * 0.70f,
             center = Offset(cx, cy)
         )
     }
 
-    // 1. UPPER CLAMSHELL LID (6.0" 16:9 AMOLED)
+    // ── 1. UPPER CLAMSHELL LID (Full Black-Glass Inner Lid + True 16:9 6.0" AMOLED) ──
     drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(palette.shellTop.copy(alpha = a), palette.shellBottom.copy(alpha = a)),
@@ -202,49 +227,64 @@ internal fun DrawScope.drawAynThor2D(
         ),
         topLeft = Offset(leftX, topY),
         size = Size(w, topH),
-        cornerRadius = CornerRadius(cornerR, cornerR)
+        cornerRadius = CornerRadius(outerCornerR, outerCornerR)
     )
-    // Crisp top-edge highlight on upper lid
     drawLine(
         color = palette.shellHighlight.copy(alpha = palette.shellHighlight.alpha * a),
-        start = Offset(leftX + cornerR, topY + strokeW * 1.1f),
-        end = Offset(leftX + w - cornerR, topY + strokeW * 1.1f),
-        strokeWidth = strokeW * 1.1f,
+        start = Offset(leftX + outerCornerR, topY + strokeW),
+        end = Offset(leftX + w - outerCornerR, topY + strokeW),
+        strokeWidth = strokeW,
         cap = StrokeCap.Round
     )
     drawRoundRect(
         color = palette.shellBorder.copy(alpha = a),
         topLeft = Offset(leftX, topY),
         size = Size(w, topH),
-        cornerRadius = CornerRadius(cornerR, cornerR),
+        cornerRadius = CornerRadius(outerCornerR, outerCornerR),
         style = Stroke(width = strokeW)
     )
 
-    // Glossy black glass bezel + 6.0" top AMOLED screen
-    val bezelPadX = w * 0.052f
-    val bezelPadY = topH * 0.085f
-    val bezelRect = Rect(
-        left = leftX + bezelPadX,
-        top = topY + bezelPadY,
-        right = leftX + w - bezelPadX,
-        bottom = topY + topH - bezelPadY
+    // Edge-to-edge inner black glass lid sheet
+    val upperGlass = Rect(
+        left = leftX + rimInset,
+        top = topY + rimInset,
+        right = leftX + w - rimInset,
+        bottom = topY + topH - rimInset * 0.85f
     )
-    val bezelCorner = CornerRadius(w * 0.036f, w * 0.036f)
+    val upperGlassCorner = CornerRadius(outerCornerR * 0.80f, outerCornerR * 0.80f)
     drawRoundRect(
         color = palette.bezelFill.copy(alpha = a),
-        topLeft = bezelRect.topLeft,
-        size = bezelRect.size,
-        cornerRadius = bezelCorner
+        topLeft = upperGlass.topLeft,
+        size = upperGlass.size,
+        cornerRadius = upperGlassCorner
     )
-    val scrPadX = bezelRect.width * 0.042f
-    val scrPadY = bezelRect.height * 0.065f
+    drawRoundRect(
+        color = palette.bezelBorder.copy(alpha = 0.75f * a),
+        topLeft = upperGlass.topLeft,
+        size = upperGlass.size,
+        cornerRadius = upperGlassCorner,
+        style = Stroke(width = strokeW * 0.75f)
+    )
+
+    // True 16:9 6.0" active AMOLED area centered inside the black glass lid
+    val maxScrW = upperGlass.width * 0.90f
+    val maxScrH = upperGlass.height * 0.86f
+    val topScrW: Float
+    val topScrH: Float
+    if (maxScrW * (9f / 16f) <= maxScrH) {
+        topScrW = maxScrW
+        topScrH = maxScrW * (9f / 16f)
+    } else {
+        topScrH = maxScrH
+        topScrW = maxScrH * (16f / 9f)
+    }
     val topScreen = Rect(
-        left = bezelRect.left + scrPadX,
-        top = bezelRect.top + scrPadY,
-        right = bezelRect.right - scrPadX,
-        bottom = bezelRect.bottom - scrPadY
+        left = cx - topScrW * 0.5f,
+        top = upperGlass.center.y - topScrH * 0.5f,
+        right = cx + topScrW * 0.5f,
+        bottom = upperGlass.center.y + topScrH * 0.5f
     )
-    val screenCorner = CornerRadius(w * 0.022f, w * 0.022f)
+    val screenCorner = CornerRadius(w * 0.018f, w * 0.018f)
     drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(palette.screenTop.copy(alpha = a), palette.screenBottom.copy(alpha = a)),
@@ -264,57 +304,68 @@ internal fun DrawScope.drawAynThor2D(
             hoverAnimProgress = hoverAnimProgress,
             alpha = a
         )
-    } else if (colorBlend > 0.15f) {
+    } else if (colorBlend > 0.12f) {
         drawThorTopShowcaseWireframe(
             screen = topScreen,
             accent = palette.screenAccent,
             alpha = colorBlend * a
         )
     }
-
-    // Subtle glass sheen diagonal across top bezel
     drawScreenGlassSheen(topScreen, alpha = (0.06f + 0.06f * colorBlend) * a)
 
-    // 2. CLAMSHELL HINGE BARREL + SHOULDER ACCENTS
-    val hingeY = topY + topH - strokeW * 0.3f
-    val hingeInset = w * 0.06f
+    // ── 2. RECESSED CENTRAL CYLINDRICAL BARREL HINGE (Clean — No Fake Hinge LED Dot) ──
+    val hingeY = topY + topH - strokeW * 0.25f
+    val hingeTotalH = hH + strokeW * 0.5f
+    val hingeOuterInset = w * 0.075f
+    val hingeBarRect = Rect(
+        left = leftX + hingeOuterInset,
+        top = hingeY,
+        right = leftX + w - hingeOuterInset,
+        bottom = hingeY + hingeTotalH
+    )
     drawRoundRect(
-        color = palette.hingeFill.copy(alpha = a),
-        topLeft = Offset(leftX + hingeInset, hingeY),
-        size = Size(w - hingeInset * 2f, hH + strokeW * 0.6f),
-        cornerRadius = CornerRadius(hH * 0.45f, hH * 0.45f)
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                palette.hingeFillTop.copy(alpha = a),
+                palette.hingeFillBottom.copy(alpha = a)
+            ),
+            startY = hingeBarRect.top,
+            endY = hingeBarRect.bottom
+        ),
+        topLeft = hingeBarRect.topLeft,
+        size = hingeBarRect.size,
+        cornerRadius = CornerRadius(hingeTotalH * 0.46f, hingeTotalH * 0.46f)
+    )
+    // Specular cylinder highlight along center of barrel hinge
+    drawLine(
+        color = palette.shellHighlight.copy(alpha = palette.shellHighlight.alpha * 0.65f * a),
+        start = Offset(hingeBarRect.left + w * 0.13f, hingeBarRect.top + hingeTotalH * 0.34f),
+        end = Offset(hingeBarRect.right - w * 0.13f, hingeBarRect.top + hingeTotalH * 0.34f),
+        strokeWidth = (strokeW * 0.85f).coerceAtLeast(0.8f),
+        cap = StrokeCap.Round
     )
     drawRoundRect(
         color = palette.hingeRidge.copy(alpha = a),
-        topLeft = Offset(leftX + hingeInset, hingeY),
-        size = Size(w - hingeInset * 2f, hH + strokeW * 0.6f),
-        cornerRadius = CornerRadius(hH * 0.45f, hH * 0.45f),
+        topLeft = hingeBarRect.topLeft,
+        size = hingeBarRect.size,
+        cornerRadius = CornerRadius(hingeTotalH * 0.46f, hingeTotalH * 0.46f),
         style = Stroke(width = strokeW * 0.85f)
     )
-    // Twin hinge knuckle seam lines (signature AYN Thor barrel hinge)
-    val knuckleLeftX = leftX + w * 0.24f
-    val knuckleRightX = leftX + w * 0.76f
-    drawLine(
-        color = palette.hingeRidge.copy(alpha = 0.85f * a),
-        start = Offset(knuckleLeftX, hingeY + strokeW * 0.5f),
-        end = Offset(knuckleLeftX, hingeY + hH),
-        strokeWidth = strokeW * 0.9f
-    )
-    drawLine(
-        color = palette.hingeRidge.copy(alpha = 0.85f * a),
-        start = Offset(knuckleRightX, hingeY + strokeW * 0.5f),
-        end = Offset(knuckleRightX, hingeY + hH),
-        strokeWidth = strokeW * 0.9f
-    )
-    // Status LED dot on right hinge shoulder
-    drawCircle(
-        color = lerp(Color(0xFF475569), Color(0xFF34D399), colorBlend).copy(alpha = a),
-        radius = (hH * 0.20f).coerceAtLeast(1.1f),
-        center = Offset(leftX + w * 0.83f, hingeY + hH * 0.52f)
-    )
+    // Authentic symmetrical left & right barrel knuckle seams
+    val knuckleLeftX = leftX + w * 0.21f
+    val knuckleRightX = leftX + w * 0.79f
+    for (kx in listOf(knuckleLeftX, knuckleRightX)) {
+        drawLine(
+            color = palette.hingeRidge.copy(alpha = 0.90f * a),
+            start = Offset(kx, hingeBarRect.top + strokeW * 0.4f),
+            end = Offset(kx, hingeBarRect.bottom - strokeW * 0.4f),
+            strokeWidth = strokeW * 0.9f
+        )
+    }
 
-    // 3. LOWER CONTROL DECK (centered 3.92" bottom AMOLED + controls flanking left & right)
+    // ── 3. LOWER FULL-GLASS CONTROL DECK + 3.92" (31:27) BOTTOM AMOLED ──
     val deckY = topY + topH + hH
+    // Slim Rainbow outer shell rim around lower deck
     drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(palette.shellTop.copy(alpha = a), palette.shellBottom.copy(alpha = a)),
@@ -323,44 +374,61 @@ internal fun DrawScope.drawAynThor2D(
         ),
         topLeft = Offset(leftX, deckY),
         size = Size(w, botH),
-        cornerRadius = CornerRadius(cornerR, cornerR)
-    )
-    drawLine(
-        color = palette.shellHighlight.copy(alpha = palette.shellHighlight.alpha * 0.85f * a),
-        start = Offset(leftX + cornerR, deckY + strokeW * 1.1f),
-        end = Offset(leftX + w - cornerR, deckY + strokeW * 1.1f),
-        strokeWidth = strokeW,
-        cap = StrokeCap.Round
+        cornerRadius = CornerRadius(outerCornerR, outerCornerR)
     )
     drawRoundRect(
         color = palette.shellBorder.copy(alpha = a),
         topLeft = Offset(leftX, deckY),
         size = Size(w, botH),
-        cornerRadius = CornerRadius(cornerR, cornerR),
+        cornerRadius = CornerRadius(outerCornerR, outerCornerR),
         style = Stroke(width = strokeW)
     )
 
-    // Centered 3.92" bottom glass bezel + screen
-    val btmBezelW = w * 0.42f
-    val btmBezelH = botH * 0.78f
-    val btmBezel = Rect(
-        left = cx - btmBezelW * 0.5f,
-        top = deckY + (botH - btmBezelH) * 0.5f,
-        right = cx + btmBezelW * 0.5f,
-        bottom = deckY + (botH + btmBezelH) * 0.5f
+    // Signature AYN Thor single-sheet edge-to-edge glass face covering the entire lower deck
+    val lowerGlass = Rect(
+        left = leftX + rimInset,
+        top = deckY + rimInset * 0.9f,
+        right = leftX + w - rimInset,
+        bottom = deckY + botH - rimInset
+    )
+    val lowerGlassCorner = CornerRadius(outerCornerR * 0.80f, outerCornerR * 0.80f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                palette.glassDeckTop.copy(alpha = a),
+                palette.glassDeckBottom.copy(alpha = a)
+            ),
+            startY = lowerGlass.top,
+            endY = lowerGlass.bottom
+        ),
+        topLeft = lowerGlass.topLeft,
+        size = lowerGlass.size,
+        cornerRadius = lowerGlassCorner
     )
     drawRoundRect(
-        color = palette.bezelFill.copy(alpha = a),
-        topLeft = btmBezel.topLeft,
-        size = btmBezel.size,
-        cornerRadius = CornerRadius(w * 0.028f, w * 0.028f)
+        color = palette.glassDeckBorder.copy(alpha = 0.80f * a),
+        topLeft = lowerGlass.topLeft,
+        size = lowerGlass.size,
+        cornerRadius = lowerGlassCorner,
+        style = Stroke(width = strokeW * 0.75f)
     )
-    val btmScrPad = btmBezel.width * 0.065f
+
+    // Centered 3.92" 1240×1080 (31:27 = 1.148:1) bottom AMOLED screen
+    val btmScrH = lowerGlass.height * 0.74f
+    val btmScrW = (btmScrH * (31f / 27f)).coerceAtMost(lowerGlass.width * 0.48f)
+    val btmRealH = btmScrW * (27f / 31f)
     val btmScreen = Rect(
-        left = btmBezel.left + btmScrPad,
-        top = btmBezel.top + btmScrPad,
-        right = btmBezel.right - btmScrPad,
-        bottom = btmBezel.bottom - btmScrPad
+        left = cx - btmScrW * 0.5f,
+        top = lowerGlass.center.y - btmRealH * 0.5f,
+        right = cx + btmScrW * 0.5f,
+        bottom = lowerGlass.center.y + btmRealH * 0.5f
+    )
+    // Subtle recessed screen bezel border under the continuous glass sheet
+    drawRoundRect(
+        color = palette.bezelFill.copy(alpha = a),
+        topLeft = Offset(btmScreen.left - strokeW * 1.4f, btmScreen.top - strokeW * 1.4f),
+        size = Size(btmScreen.width + strokeW * 2.8f, btmScreen.height + strokeW * 2.8f),
+        cornerRadius = CornerRadius(w * 0.020f, w * 0.020f)
     )
     drawRoundRect(
         brush = Brush.verticalGradient(
@@ -370,14 +438,20 @@ internal fun DrawScope.drawAynThor2D(
         ),
         topLeft = btmScreen.topLeft,
         size = btmScreen.size,
-        cornerRadius = CornerRadius(w * 0.018f, w * 0.018f)
+        cornerRadius = CornerRadius(w * 0.016f, w * 0.016f)
+    )
+    drawRoundRect(
+        color = palette.bezelBorder.copy(alpha = 0.65f * a),
+        topLeft = btmScreen.topLeft,
+        size = btmScreen.size,
+        cornerRadius = CornerRadius(w * 0.016f, w * 0.016f),
+        style = Stroke(width = strokeW * 0.65f)
     )
 
     if (showAndroidMascot) {
-        // Subtle green companion app tiles on bottom Thor screen
         val tileGlow = palette.androidGreen.copy(alpha = (0.28f + 0.34f * colorBlend) * a)
         val cols = 3
-        val pad = btmScreen.width * 0.14f
+        val pad = btmScreen.width * 0.13f
         val gap = btmScreen.width * 0.08f
         val tileS = (btmScreen.width - pad * 2f - gap * (cols - 1)) / cols
         val rowY = btmScreen.center.y - tileS * 0.5f
@@ -390,7 +464,7 @@ internal fun DrawScope.drawAynThor2D(
                 cornerRadius = CornerRadius(tileS * 0.28f, tileS * 0.28f)
             )
         }
-    } else if (colorBlend > 0.15f) {
+    } else if (colorBlend > 0.12f) {
         drawThorBottomCompanionWireframe(
             screen = btmScreen,
             accent = palette.screenAccent,
@@ -401,58 +475,83 @@ internal fun DrawScope.drawAynThor2D(
     }
     drawScreenGlassSheen(btmScreen, alpha = (0.05f + 0.05f * colorBlend) * a)
 
-    // Left deck controls: Hall thumbstick ABOVE D-pad + mini select/menu pills
-    val leftWingCenterX = leftX + (btmBezel.left - leftX) * 0.50f
-    val rightWingCenterX = btmBezel.right + ((leftX + w) - btmBezel.right) * 0.50f
-    val stickR = w * 0.056f
+    // Control Wings on the continuous glass lower deck
+    val leftWingCenterX = lowerGlass.left + (btmScreen.left - lowerGlass.left) * 0.48f
+    val rightWingCenterX = btmScreen.right + (lowerGlass.right - btmScreen.right) * 0.52f
+    val stickR = w * 0.052f
+
+    // Upper-left Select & upper-right Start horizontal pill buttons (real AYN Thor top-inward placement)
+    val pillW = w * 0.034f
+    val pillH = w * 0.013f
+    val upperPillY = lowerGlass.top + lowerGlass.height * 0.12f
+    drawRoundRect(
+        color = palette.miniBtnFill.copy(alpha = a),
+        topLeft = Offset(btmScreen.left - pillW * 1.35f, upperPillY),
+        size = Size(pillW, pillH),
+        cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+    )
+    drawRoundRect(
+        color = palette.miniBtnFill.copy(alpha = a),
+        topLeft = Offset(btmScreen.right + pillW * 0.35f, upperPillY),
+        size = Size(pillW, pillH),
+        cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+    )
+
+    // Left Wing: RGB LED Hall-effect stick (top) + sculpted Cross D-pad (bottom)
     drawHallThumbstick(
-        center = Offset(leftWingCenterX, deckY + botH * 0.31f),
+        center = Offset(leftWingCenterX, lowerGlass.top + lowerGlass.height * 0.34f),
         radius = stickR,
         palette = palette,
+        colorBlend = colorBlend,
         alpha = a
     )
     drawRetroDpad(
-        center = Offset(leftWingCenterX, deckY + botH * 0.67f),
-        armHalfLen = w * 0.058f,
-        armThickness = w * 0.036f,
-        palette = palette,
-        alpha = a
-    )
-    // Right deck controls: Colored Rainbow ABXY diamond ABOVE right Hall thumbstick
-    drawRainbowAbxyDiamond(
-        center = Offset(rightWingCenterX, deckY + botH * 0.31f),
-        spread = w * 0.044f,
-        buttonRadius = w * 0.020f,
-        palette = palette,
-        alpha = a
-    )
-    drawHallThumbstick(
-        center = Offset(rightWingCenterX, deckY + botH * 0.67f),
-        radius = stickR,
+        center = Offset(leftWingCenterX, lowerGlass.top + lowerGlass.height * 0.69f),
+        armHalfLen = w * 0.054f,
+        armThickness = w * 0.033f,
         palette = palette,
         alpha = a
     )
 
-    // Tiny Start / Select pills flanking bottom screen lower edge
-    val pillW = w * 0.036f
-    val pillH = w * 0.015f
-    drawRoundRect(
-        color = palette.miniBtnFill.copy(alpha = a),
-        topLeft = Offset(btmBezel.left - pillW * 1.45f, btmBezel.bottom - pillH * 1.5f),
-        size = Size(pillW, pillH),
-        cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+    // Right Wing: SNES Rainbow ABXY diamond (top) + RGB LED Hall-effect stick (bottom)
+    drawRainbowAbxyDiamond(
+        center = Offset(rightWingCenterX, lowerGlass.top + lowerGlass.height * 0.34f),
+        spread = w * 0.043f,
+        buttonRadius = w * 0.0195f,
+        palette = palette,
+        alpha = a
     )
-    drawRoundRect(
+    drawHallThumbstick(
+        center = Offset(rightWingCenterX, lowerGlass.top + lowerGlass.height * 0.69f),
+        radius = stickR,
+        palette = palette,
+        colorBlend = colorBlend,
+        alpha = a
+    )
+
+    // Lower-inward round Home/AYN (left) & Back (right) utility buttons flanking bottom screen lower corners
+    val utilBtnR = (w * 0.012f).coerceAtLeast(1.1f)
+    val utilBtnY = lowerGlass.top + lowerGlass.height * 0.87f
+    drawCircle(
         color = palette.miniBtnFill.copy(alpha = a),
-        topLeft = Offset(btmBezel.right + pillW * 0.45f, btmBezel.bottom - pillH * 1.5f),
-        size = Size(pillW, pillH),
-        cornerRadius = CornerRadius(pillH * 0.5f, pillH * 0.5f)
+        radius = utilBtnR,
+        center = Offset(btmScreen.left - utilBtnR * 2.2f, utilBtnY)
+    )
+    drawCircle(
+        color = palette.miniBtnFill.copy(alpha = a),
+        radius = utilBtnR,
+        center = Offset(btmScreen.right + utilBtnR * 2.2f, utilBtnY)
     )
 }
 
 /**
- * Clean 2D flat-vector **AYN Odin 3** ergonomic horizontal handheld illustration.
- * Reused in Setup Wizard Step 2, Display Settings, and the Single-Screen Android Games folder.
+ * 100% real-world-accurate 2D flat-vector **AYN Odin 3** (`224.8 × 87.5 × 16.6 mm` widescreen handheld).
+ * - Exact `224.8 : 87.5` (`~2.57:1`) pill-rounded candybar front profile (no drooping grip horns).
+ * - Low-profile sculpted L1 / R1 shoulder buttons hugging the top outer curves.
+ * - Edge-to-edge 2.5D all-glass front faceplate spanning the entire device front.
+ * - Centered true `16:9` `6.0"` AMOLED display (`1920×1080`).
+ * - Asymmetrical RGB LED Hall-effect sticks, cross D-pad, SNES Rainbow ABXY, dedicated round
+ *   Select/Start/Home/Back/AYN buttons, and symmetrical front-firing oval stereo speaker cutouts.
  */
 internal fun DrawScope.drawAynOdin32D(
     cx: Float,
@@ -464,14 +563,27 @@ internal fun DrawScope.drawAynOdin32D(
     hoverAnimProgress: Float = 0f
 ) {
     val a = palette.alphaScale
-    val targetW = (size.width * 0.92f).coerceAtMost(u * 1.58f)
-    val bodyH = (targetW * 0.43f).coerceAtMost(size.height * 0.72f)
-    val bodyW = bodyH / 0.43f
+    // Real AYN Odin 3 front aspect ratio: 224.8 mm / 87.5 mm = 2.569
+    val odinAspect = 224.8f / 87.5f
+    val maxW = (size.width * 0.93f).coerceAtMost(u * 1.66f)
+    val maxH = size.height * 0.72f
+    val bodyW: Float
+    val bodyH: Float
+    if (maxW / odinAspect <= maxH) {
+        bodyW = maxW
+        bodyH = maxW / odinAspect
+    } else {
+        bodyH = maxH
+        bodyW = maxH * odinAspect
+    }
+
     val leftX = cx - bodyW * 0.5f
     val topY = cy - bodyH * 0.5f
-    val strokeW = (bodyW * 0.0095f).coerceAtLeast(1.1f)
+    val strokeW = (bodyW * 0.0085f).coerceAtLeast(1.05f)
+    val pillRadius = bodyH * 0.46f
+    val rimInset = bodyW * 0.014f
 
-    // Soft grounding halo behind selected device
+    // Soft grounding halo behind active/hovered device
     if (colorBlend > 0.08f) {
         drawCircle(
             brush = Brush.radialGradient(
@@ -488,112 +600,97 @@ internal fun DrawScope.drawAynOdin32D(
         )
     }
 
-    // L1 / R1 curved shoulder bumpers peeking from top-left and top-right corners
-    val bumperW = bodyW * 0.17f
-    val bumperH = bodyH * 0.14f
-    val bumperCorner = CornerRadius(bumperH * 0.65f, bumperH * 0.65f)
-    drawRoundRect(
-        color = palette.shoulderFill.copy(alpha = a),
-        topLeft = Offset(leftX + bodyW * 0.07f, topY - bumperH * 0.42f),
-        size = Size(bumperW, bumperH),
-        cornerRadius = bumperCorner
-    )
-    drawRoundRect(
-        color = palette.shellBorder.copy(alpha = a),
-        topLeft = Offset(leftX + bodyW * 0.07f, topY - bumperH * 0.42f),
-        size = Size(bumperW, bumperH),
-        cornerRadius = bumperCorner,
-        style = Stroke(width = strokeW * 0.9f)
-    )
-    drawRoundRect(
-        color = palette.shoulderFill.copy(alpha = a),
-        topLeft = Offset(leftX + bodyW - bodyW * 0.07f - bumperW, topY - bumperH * 0.42f),
-        size = Size(bumperW, bumperH),
-        cornerRadius = bumperCorner
-    )
-    drawRoundRect(
-        color = palette.shellBorder.copy(alpha = a),
-        topLeft = Offset(leftX + bodyW - bodyW * 0.07f - bumperW, topY - bumperH * 0.42f),
-        size = Size(bumperW, bumperH),
-        cornerRadius = bumperCorner,
-        style = Stroke(width = strokeW * 0.9f)
-    )
-
-    // Sculpted Odin 3 ergonomic chassis silhouette (rounded grips curving gently outward at bottom)
-    val gripDrop = bodyH * 0.06f
-    val gripR = bodyH * 0.46f
-    val bodyPath = Path().apply {
-        moveTo(leftX + gripR, topY)
-        lineTo(leftX + bodyW - gripR, topY)
-        // Right top-to-bottom ergonomic grip curve
-        cubicTo(
-            leftX + bodyW - gripR * 0.20f, topY,
-            leftX + bodyW, topY + bodyH * 0.22f,
-            leftX + bodyW, topY + bodyH * 0.56f
+    // Low-profile sculpted L1 / R1 shoulder buttons hugging top outer curves
+    val bumperW = bodyW * 0.155f
+    val bumperH = bodyH * 0.095f
+    val bumperProtrusion = bodyH * 0.036f
+    val bumperInsetX = bodyW * 0.095f
+    val bumperCorner = CornerRadius(bumperH * 0.60f, bumperH * 0.60f)
+    for (bx in listOf(leftX + bumperInsetX, leftX + bodyW - bumperInsetX - bumperW)) {
+        drawRoundRect(
+            color = palette.shoulderFill.copy(alpha = a),
+            topLeft = Offset(bx, topY - bumperProtrusion),
+            size = Size(bumperW, bumperH),
+            cornerRadius = bumperCorner
         )
-        cubicTo(
-            leftX + bodyW, topY + bodyH * 0.92f + gripDrop,
-            leftX + bodyW - gripR * 0.55f, topY + bodyH + gripDrop,
-            leftX + bodyW - gripR * 1.08f, topY + bodyH
+        drawRoundRect(
+            color = palette.shellBorder.copy(alpha = a),
+            topLeft = Offset(bx, topY - bumperProtrusion),
+            size = Size(bumperW, bumperH),
+            cornerRadius = bumperCorner,
+            style = Stroke(width = strokeW * 0.85f)
         )
-        lineTo(leftX + gripR * 1.08f, topY + bodyH)
-        // Left bottom-to-top ergonomic grip curve
-        cubicTo(
-            leftX + gripR * 0.55f, topY + bodyH + gripDrop,
-            leftX, topY + bodyH * 0.92f + gripDrop,
-            leftX, topY + bodyH * 0.56f
-        )
-        cubicTo(
-            leftX, topY + bodyH * 0.22f,
-            leftX + gripR * 0.20f, topY,
-            leftX + gripR, topY
-        )
-        close()
     }
-    drawPath(
-        path = bodyPath,
+
+    // True pill-rounded Odin 3 outer chassis silhouette (224.8 × 87.5 mm stadium candybar)
+    drawRoundRect(
         brush = Brush.verticalGradient(
             colors = listOf(palette.shellTop.copy(alpha = a), palette.shellBottom.copy(alpha = a)),
             startY = topY,
-            endY = topY + bodyH + gripDrop
-        )
+            endY = topY + bodyH
+        ),
+        topLeft = Offset(leftX, topY),
+        size = Size(bodyW, bodyH),
+        cornerRadius = CornerRadius(pillRadius, pillRadius)
     )
-    // Crisp top-edge highlight on Odin 3 shell
     drawLine(
         color = palette.shellHighlight.copy(alpha = palette.shellHighlight.alpha * a),
-        start = Offset(leftX + gripR * 0.92f, topY + strokeW * 1.2f),
-        end = Offset(leftX + bodyW - gripR * 0.92f, topY + strokeW * 1.2f),
-        strokeWidth = strokeW * 1.1f,
+        start = Offset(leftX + pillRadius * 0.85f, topY + strokeW * 1.1f),
+        end = Offset(leftX + bodyW - pillRadius * 0.85f, topY + strokeW * 1.1f),
+        strokeWidth = strokeW,
         cap = StrokeCap.Round
     )
-    drawPath(
-        path = bodyPath,
+    drawRoundRect(
         color = palette.shellBorder.copy(alpha = a),
+        topLeft = Offset(leftX, topY),
+        size = Size(bodyW, bodyH),
+        cornerRadius = CornerRadius(pillRadius, pillRadius),
         style = Stroke(width = strokeW)
     )
 
-    // Centered edge-to-edge glossy black glass panel + 6.0" 16:9 AMOLED
-    val bezelW = bodyW * 0.59f
-    val bezelH = bodyH * 0.84f
-    val bezel = Rect(
-        left = cx - bezelW * 0.5f,
-        top = cy - bezelH * 0.5f,
-        right = cx + bezelW * 0.5f,
-        bottom = cy + bezelH * 0.5f
+    // Edge-to-edge 2.5D all-glass front faceplate covering the entire Odin 3 front
+    val frontGlass = Rect(
+        left = leftX + rimInset,
+        top = topY + rimInset,
+        right = leftX + bodyW - rimInset,
+        bottom = topY + bodyH - rimInset
+    )
+    val glassRadius = (pillRadius - rimInset).coerceAtLeast(bodyH * 0.36f)
+    drawRoundRect(
+        brush = Brush.verticalGradient(
+            colors = listOf(
+                palette.glassDeckTop.copy(alpha = a),
+                palette.glassDeckBottom.copy(alpha = a)
+            ),
+            startY = frontGlass.top,
+            endY = frontGlass.bottom
+        ),
+        topLeft = frontGlass.topLeft,
+        size = frontGlass.size,
+        cornerRadius = CornerRadius(glassRadius, glassRadius)
+    )
+    drawRoundRect(
+        color = palette.glassDeckBorder.copy(alpha = 0.82f * a),
+        topLeft = frontGlass.topLeft,
+        size = frontGlass.size,
+        cornerRadius = CornerRadius(glassRadius, glassRadius),
+        style = Stroke(width = strokeW * 0.75f)
+    )
+
+    // Centered true 16:9 6.0" AMOLED display
+    val scrH = bodyH * 0.80f
+    val scrW = scrH * (16f / 9f)
+    val screen = Rect(
+        left = cx - scrW * 0.5f,
+        top = cy - scrH * 0.5f,
+        right = cx + scrW * 0.5f,
+        bottom = cy + scrH * 0.5f
     )
     drawRoundRect(
         color = palette.bezelFill.copy(alpha = a),
-        topLeft = bezel.topLeft,
-        size = bezel.size,
-        cornerRadius = CornerRadius(bodyH * 0.11f, bodyH * 0.11f)
-    )
-    val scrPadX = bezel.width * 0.042f
-    val scrPadY = bezel.height * 0.068f
-    val screen = Rect(
-        left = bezel.left + scrPadX,
-        top = bezel.top + scrPadY,
-        right = bezel.right - scrPadX,
-        bottom = bezel.bottom - scrPadY
+        topLeft = Offset(screen.left - strokeW * 1.6f, screen.top - strokeW * 1.6f),
+        size = Size(screen.width + strokeW * 3.2f, screen.height + strokeW * 3.2f),
+        cornerRadius = CornerRadius(bodyH * 0.068f, bodyH * 0.068f)
     )
     drawRoundRect(
         brush = Brush.verticalGradient(
@@ -603,7 +700,14 @@ internal fun DrawScope.drawAynOdin32D(
         ),
         topLeft = screen.topLeft,
         size = screen.size,
-        cornerRadius = CornerRadius(bodyH * 0.065f, bodyH * 0.065f)
+        cornerRadius = CornerRadius(bodyH * 0.055f, bodyH * 0.055f)
+    )
+    drawRoundRect(
+        color = palette.bezelBorder.copy(alpha = 0.65f * a),
+        topLeft = screen.topLeft,
+        size = screen.size,
+        cornerRadius = CornerRadius(bodyH * 0.055f, bodyH * 0.055f),
+        style = Stroke(width = strokeW * 0.65f)
     )
 
     if (showAndroidMascot) {
@@ -614,7 +718,7 @@ internal fun DrawScope.drawAynOdin32D(
             hoverAnimProgress = hoverAnimProgress,
             alpha = a
         )
-    } else if (colorBlend > 0.15f) {
+    } else if (colorBlend > 0.12f) {
         drawOdinSingleScreenWireframe(
             screen = screen,
             accent = palette.screenAccent,
@@ -623,97 +727,140 @@ internal fun DrawScope.drawAynOdin32D(
     }
     drawScreenGlassSheen(screen, alpha = (0.06f + 0.06f * colorBlend) * a)
 
-    // Left ergonomic grip controls: Hall stick ABOVE D-pad + Select/Home buttons
-    val leftGripX = leftX + (bezel.left - leftX) * 0.52f
-    val rightGripX = bezel.right + ((leftX + bodyW) - bezel.right) * 0.48f
-    val stickR = bodyH * 0.125f
+    // Left & Right control zones on the full-glass faceplate
+    val leftZoneW = screen.left - frontGlass.left
+    val rightZoneW = frontGlass.right - screen.right
+    val leftCenterX = frontGlass.left + leftZoneW * 0.54f
+    val rightCenterX = screen.right + rightZoneW * 0.46f
+    val stickR = bodyH * 0.118f
+    val miniBtnR = (bodyH * 0.024f).coerceAtLeast(1.25f)
 
+    // Upper-inward round Select (left) & Start (right) buttons
+    drawCircle(
+        color = palette.miniBtnFill.copy(alpha = a),
+        radius = miniBtnR,
+        center = Offset(screen.left - leftZoneW * 0.18f, topY + bodyH * 0.18f)
+    )
+    drawCircle(
+        color = palette.miniBtnFill.copy(alpha = a),
+        radius = miniBtnR,
+        center = Offset(screen.right + rightZoneW * 0.18f, topY + bodyH * 0.18f)
+    )
+
+    // Left controls: RGB LED Hall-effect stick (upper) + sculpted Cross D-pad (lower, slightly inward)
     drawHallThumbstick(
-        center = Offset(leftGripX - bodyW * 0.012f, topY + bodyH * 0.32f),
+        center = Offset(leftCenterX - bodyW * 0.008f, topY + bodyH * 0.35f),
         radius = stickR,
         palette = palette,
+        colorBlend = colorBlend,
         alpha = a
     )
     drawRetroDpad(
-        center = Offset(leftGripX + bodyW * 0.014f, topY + bodyH * 0.67f),
-        armHalfLen = bodyH * 0.125f,
-        armThickness = bodyH * 0.075f,
+        center = Offset(leftCenterX + bodyW * 0.010f, topY + bodyH * 0.67f),
+        armHalfLen = bodyH * 0.118f,
+        armThickness = bodyH * 0.072f,
         palette = palette,
         alpha = a
     )
 
-    // Right ergonomic grip controls: Colored Rainbow ABXY ABOVE right Hall stick
+    // Right controls: SNES Rainbow ABXY diamond (upper) + RGB LED Hall-effect stick (lower, slightly inward)
     drawRainbowAbxyDiamond(
-        center = Offset(rightGripX + bodyW * 0.012f, topY + bodyH * 0.32f),
-        spread = bodyH * 0.095f,
-        buttonRadius = bodyH * 0.044f,
+        center = Offset(rightCenterX + bodyW * 0.008f, topY + bodyH * 0.35f),
+        spread = bodyH * 0.096f,
+        buttonRadius = bodyH * 0.043f,
         palette = palette,
         alpha = a
     )
     drawHallThumbstick(
-        center = Offset(rightGripX - bodyW * 0.014f, topY + bodyH * 0.67f),
+        center = Offset(rightCenterX - bodyW * 0.010f, topY + bodyH * 0.67f),
         radius = stickR,
         palette = palette,
+        colorBlend = colorBlend,
         alpha = a
     )
 
-    // Small Start / Select & Home / Back buttons flanking screen
-    val miniR = (bodyH * 0.025f).coerceAtLeast(1.4f)
+    // Lower-inward dedicated round Home + AYN buttons (left) & Back button (right)
     drawCircle(
         color = palette.miniBtnFill.copy(alpha = a),
-        radius = miniR,
-        center = Offset(bezel.left - bodyW * 0.032f, topY + bodyH * 0.84f)
+        radius = miniBtnR,
+        center = Offset(screen.left - leftZoneW * 0.18f, topY + bodyH * 0.78f)
+    )
+    drawCircle(
+        color = palette.miniBtnFill.copy(alpha = a * 0.88f),
+        radius = miniBtnR * 0.88f,
+        center = Offset(screen.left - leftZoneW * 0.18f, topY + bodyH * 0.87f)
     )
     drawCircle(
         color = palette.miniBtnFill.copy(alpha = a),
-        radius = miniR,
-        center = Offset(bezel.right + bodyW * 0.032f, topY + bodyH * 0.84f)
+        radius = miniBtnR,
+        center = Offset(screen.right + rightZoneW * 0.18f, topY + bodyH * 0.82f)
     )
 
-    // Front-firing micro speaker slits on lower corners of bezel edge
-    val slitW = bodyW * 0.028f
-    val slitH = bodyH * 0.018f
-    drawRoundRect(
-        color = palette.speakerDot.copy(alpha = 0.85f * a),
-        topLeft = Offset(leftX + bodyW * 0.14f, topY + bodyH * 0.89f),
-        size = Size(slitW, slitH),
-        cornerRadius = CornerRadius(slitH * 0.5f, slitH * 0.5f)
-    )
-    drawRoundRect(
-        color = palette.speakerDot.copy(alpha = 0.85f * a),
-        topLeft = Offset(leftX + bodyW - bodyW * 0.14f - slitW, topY + bodyH * 0.89f),
-        size = Size(slitW, slitH),
-        cornerRadius = CornerRadius(slitH * 0.5f, slitH * 0.5f)
-    )
+    // Symmetrical front-firing oval stereo speaker cutouts on lower-left and lower-right glass face
+    val spkW = bodyW * 0.032f
+    val spkH = bodyH * 0.022f
+    val spkY = topY + bodyH * 0.87f
+    val spkInsetX = bodyW * 0.096f
+    for (sx in listOf(leftX + spkInsetX, leftX + bodyW - spkInsetX - spkW)) {
+        drawRoundRect(
+            color = palette.speakerCutout.copy(alpha = 0.92f * a),
+            topLeft = Offset(sx, spkY),
+            size = Size(spkW, spkH),
+            cornerRadius = CornerRadius(spkH * 0.5f, spkH * 0.5f)
+        )
+        drawRoundRect(
+            color = palette.glassDeckBorder.copy(alpha = 0.65f * a),
+            topLeft = Offset(sx, spkY),
+            size = Size(spkW, spkH),
+            cornerRadius = CornerRadius(spkH * 0.5f, spkH * 0.5f),
+            style = Stroke(width = (strokeW * 0.55f).coerceAtLeast(0.6f))
+        )
+    }
 }
 
 private fun DrawScope.drawHallThumbstick(
     center: Offset,
     radius: Float,
     palette: AynDevicePalette,
+    colorBlend: Float,
     alpha: Float
 ) {
+    // Soft outer LED halo when colored/focused
+    if (colorBlend > 0.10f) {
+        drawCircle(
+            color = palette.stickLedRing.copy(alpha = 0.24f * colorBlend * alpha),
+            radius = radius * 1.36f,
+            center = center
+        )
+    }
+    // Recessed stick well + glowing RGB LED accent ring
     drawCircle(
         color = palette.stickRim.copy(alpha = alpha),
-        radius = radius * 1.14f,
+        radius = radius * 1.16f,
         center = center
     )
     drawCircle(
+        color = palette.stickLedRing.copy(alpha = (0.45f + 0.55f * colorBlend) * alpha),
+        radius = radius * 1.07f,
+        center = center,
+        style = Stroke(width = (radius * 0.16f).coerceAtLeast(0.9f))
+    )
+    // Concave Hall-effect thumbstick dome & inner grip ring
+    drawCircle(
         color = palette.stickOuter.copy(alpha = alpha),
-        radius = radius,
+        radius = radius * 0.94f,
         center = center
     )
     drawCircle(
         color = palette.stickCap.copy(alpha = alpha),
-        radius = radius * 0.68f,
+        radius = radius * 0.66f,
         center = center
     )
-    // Subtle top crescent highlight
     drawCircle(
-        color = palette.shellHighlight.copy(alpha = palette.shellHighlight.alpha * 0.55f * alpha),
-        radius = radius * 0.68f,
+        color = palette.shellHighlight.copy(alpha = palette.shellHighlight.alpha * 0.45f * alpha),
+        radius = radius * 0.66f,
         center = center,
-        style = Stroke(width = (radius * 0.14f).coerceAtLeast(0.8f))
+        style = Stroke(width = (radius * 0.13f).coerceAtLeast(0.75f))
     )
 }
 
@@ -724,7 +871,21 @@ private fun DrawScope.drawRetroDpad(
     palette: AynDevicePalette,
     alpha: Float
 ) {
-    val cr = CornerRadius(armThickness * 0.28f, armThickness * 0.28f)
+    val cr = CornerRadius(armThickness * 0.26f, armThickness * 0.26f)
+    val rimPad = (armThickness * 0.10f).coerceAtLeast(0.7f)
+    // Subtle dark recessed cross well
+    drawRoundRect(
+        color = palette.dpadRim.copy(alpha = 0.85f * alpha),
+        topLeft = Offset(center.x - armHalfLen - rimPad, center.y - armThickness * 0.5f - rimPad),
+        size = Size((armHalfLen + rimPad) * 2f, armThickness + rimPad * 2f),
+        cornerRadius = cr
+    )
+    drawRoundRect(
+        color = palette.dpadRim.copy(alpha = 0.85f * alpha),
+        topLeft = Offset(center.x - armThickness * 0.5f - rimPad, center.y - armHalfLen - rimPad),
+        size = Size(armThickness + rimPad * 2f, (armHalfLen + rimPad) * 2f),
+        cornerRadius = cr
+    )
     // Horizontal bar
     drawRoundRect(
         color = palette.dpadFill.copy(alpha = alpha),
@@ -739,9 +900,9 @@ private fun DrawScope.drawRetroDpad(
         size = Size(armThickness, armHalfLen * 2f),
         cornerRadius = cr
     )
-    // Center concave pivot dot
+    // Center concave pivot dish
     drawCircle(
-        color = palette.dpadRim.copy(alpha = 0.65f * alpha),
+        color = palette.dpadRim.copy(alpha = 0.72f * alpha),
         radius = armThickness * 0.26f,
         center = center
     )
@@ -763,7 +924,7 @@ private fun DrawScope.drawRainbowAbxyDiamond(
     val rimW = (buttonRadius * 0.22f).coerceAtLeast(0.75f)
     buttons.forEach { (pos, color) ->
         drawCircle(
-            color = palette.dpadRim.copy(alpha = 0.72f * alpha),
+            color = palette.dpadRim.copy(alpha = 0.78f * alpha),
             radius = buttonRadius + rimW,
             center = pos
         )
@@ -772,11 +933,10 @@ private fun DrawScope.drawRainbowAbxyDiamond(
             radius = buttonRadius,
             center = pos
         )
-        // Tiny crisp top specular highlight dot
         drawCircle(
-            color = Color.White.copy(alpha = 0.42f * alpha),
-            radius = buttonRadius * 0.30f,
-            center = Offset(pos.x - buttonRadius * 0.25f, pos.y - buttonRadius * 0.25f)
+            color = Color.White.copy(alpha = 0.40f * alpha),
+            radius = buttonRadius * 0.28f,
+            center = Offset(pos.x - buttonRadius * 0.24f, pos.y - buttonRadius * 0.24f)
         )
     }
 }
@@ -794,11 +954,9 @@ private fun DrawScope.drawGlowingAndroidMascotInScreen(
 ) {
     val cx = screen.center.x
     val cy = screen.center.y + screen.height * 0.06f
-    // Crisp pop scale on 0.2s hover animation
     val scaleBoost = 1f + 0.14f * sin(hoverAnimProgress * Math.PI).toFloat() + 0.05f * hoverAnimProgress
     val headR = minOf(screen.width * 0.22f, screen.height * 0.38f) * scaleBoost
 
-    // Vibrant emerald screen wake glow behind mascot
     val glowRadius = headR * (2.2f + 0.45f * hoverAnimProgress)
     drawCircle(
         brush = Brush.radialGradient(
@@ -820,7 +978,6 @@ private fun DrawScope.drawGlowingAndroidMascotInScreen(
         (hoverAnimProgress * 0.35f).coerceIn(0f, 1f)
     ).copy(alpha = alpha)
 
-    // Antennae at +/- 30 degrees from vertical
     val antennaStroke = (headR * 0.15f).coerceAtLeast(1.6f)
     val antStartR = headR * 0.86f
     val antEndR = headR * 1.38f
@@ -839,7 +996,6 @@ private fun DrawScope.drawGlowingAndroidMascotInScreen(
         )
     }
 
-    // Semicircular Android dome head
     val domeRect = Rect(
         left = cx - headR,
         top = cy - headR,
@@ -855,7 +1011,6 @@ private fun DrawScope.drawGlowingAndroidMascotInScreen(
         size = domeRect.size
     )
 
-    // Crisp white/dark eyes centered symmetrically on the dome
     val eyeR = (headR * 0.13f).coerceAtLeast(1.3f)
     val eyeOffsetX = headR * 0.40f
     val eyeOffsetY = -headR * 0.38f
@@ -981,8 +1136,8 @@ private fun DrawScope.drawOdinSingleScreenWireframe(
 private fun DrawScope.drawScreenGlassSheen(screen: Rect, alpha: Float) {
     val sheenPath = Path().apply {
         moveTo(screen.left, screen.top)
-        lineTo(screen.left + screen.width * 0.48f, screen.top)
-        lineTo(screen.left + screen.width * 0.18f, screen.bottom)
+        lineTo(screen.left + screen.width * 0.46f, screen.top)
+        lineTo(screen.left + screen.width * 0.16f, screen.bottom)
         lineTo(screen.left, screen.bottom)
         close()
     }

@@ -654,7 +654,10 @@ fun RommTopShowcasePane(
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val romm = uiState.rommState
     val context = LocalContext.current
     val isControllerMode = uiState.coordinator.inputMode == InputMode.CONTROLLER

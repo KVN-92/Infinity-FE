@@ -218,8 +218,10 @@ fun FastScrollLetterPillOverlay(
 
     AnimatedVisibility(
         visible = visibleLetter != null,
-        enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.92f, animationSpec = tween(130)),
-        exit = fadeOut(tween(150)) + scaleOut(targetScale = 0.94f, animationSpec = tween(150)),
+        enter = fadeIn(tween(150, easing = ConsoleMotion.GentleEase)) +
+            scaleIn(initialScale = 0.92f, animationSpec = ConsoleMotion.FocusSpring),
+        exit = fadeOut(tween(180, easing = ConsoleMotion.GentleEase)) +
+            scaleOut(targetScale = 0.94f, animationSpec = tween(180, easing = ConsoleMotion.EmphasizedEase)),
         modifier = modifier
     ) {
         val pillAccent = LocalAccentColor.current
@@ -333,10 +335,7 @@ fun <T> LockedVerticalPagedStage(
                 }
                 pagerState.animateScrollToPage(
                     page = targetPage,
-                    animationSpec = spring(
-                        dampingRatio = 0.90f,
-                        stiffness = Spring.StiffnessMedium
-                    )
+                    animationSpec = ConsoleMotion.PagerSnapSpring
                 )
             }
         }

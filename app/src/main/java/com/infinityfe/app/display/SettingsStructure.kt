@@ -156,8 +156,8 @@ enum class SettingsSubcategory(
     ),
     ONLINE_TAB(
         label = "Online",
-        description = "RomM & RetroAchievements account status, ScreenScraper & SteamGridDB scrapers, global search, and gameplay download pause",
-        searchKeywords = "online services romm server retroachievements status sign in sign out screenscraper steamgriddb api key artwork scraper global search pause downloads gameplay auto fetch art"
+        description = "RomM & RetroAchievements account status, Libretro default & SteamGridDB scrapers, global search, and gameplay download pause",
+        searchKeywords = "online services romm server retroachievements status sign in sign out libretro steamgriddb api key artwork scraper global search pause downloads gameplay auto fetch art"
     ),
     SYSTEM_TAB(
         label = "System",
@@ -237,7 +237,7 @@ enum class SettingsCategory(
     ),
     ONLINE(
         label = "Online",
-        description = "RomM & RetroAchievements status, ScreenScraper & SteamGridDB scrapers, global search, and gameplay download pause",
+        description = "RomM & RetroAchievements status, Libretro default & SteamGridDB scrapers, global search, and gameplay download pause",
         primarySubcategory = SettingsSubcategory.ONLINE_TAB
     ),
     SYSTEM(

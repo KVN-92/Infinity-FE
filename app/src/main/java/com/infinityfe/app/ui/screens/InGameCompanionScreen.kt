@@ -200,7 +200,7 @@ fun InGameCompanionScreen(
                         text = "${session.platformName} · ${session.emulatorName}".uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 9.sp,
+                            fontSize = 10.5.sp,
                             letterSpacing = 0.6.sp
                         ),
                         fontWeight = FontWeight.SemiBold,
@@ -218,7 +218,7 @@ fun InGameCompanionScreen(
                                 text = "PAUSED",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 8.5.sp
+                                    fontSize = 10.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.Warning,
@@ -231,7 +231,7 @@ fun InGameCompanionScreen(
                     text = session.title,
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = if (isCompact) 15.5.sp else 17.sp
+                        fontSize = if (isCompact) 17.sp else 18.5.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
@@ -246,14 +246,14 @@ fun InGameCompanionScreen(
                     imageVector = Icons.Rounded.Timer,
                     contentDescription = null,
                     tint = accent,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(14.dp)
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
                     text = formatDurationTimer(elapsedSec),
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 13.sp,
+                        fontSize = 14.5.sp,
                         fontFeatureSettings = "tnum"
                     ),
                     fontWeight = FontWeight.Bold,

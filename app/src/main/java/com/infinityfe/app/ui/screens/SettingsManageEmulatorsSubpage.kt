@@ -118,7 +118,10 @@ internal fun ManageAllEmulatorsSubpage(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val scan = uiState.emulatorScanResult
     val quickFilters = ManageEmulatorQuickFilter.entries
 

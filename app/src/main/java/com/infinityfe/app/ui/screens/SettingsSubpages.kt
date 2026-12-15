@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.InputMode
@@ -58,7 +59,10 @@ internal fun SettingsStandardDetailSubcategory(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val registry = remember(subcategory) { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -296,112 +300,51 @@ private fun OnlineServicesUnifiedMenu(
         )
     }
 
-    // ── 2. Artwork Scrapers (ScreenScraper & SteamGridDB) ────────────────────
+    // ── 2. Artwork Scrapers (Libretro Default, RomM & SteamGridDB) ───────────
     var sgdbKey by remember(uiState.settings.steamGridDbApiKey) { mutableStateOf(uiState.settings.steamGridDbApiKey) }
-    var ssUser by remember(uiState.settings.screenScraperUser) { mutableStateOf(uiState.settings.screenScraperUser) }
-    var ssPass by remember(uiState.settings.screenScraperPassword) { mutableStateOf(uiState.settings.screenScraperPassword) }
-
-    val testSsAction = {
-        actions.onTestAndSaveScreenScraper(sgdbKey, ssUser, ssPass)
-    }
     val testSgdbAction = {
-        actions.onTestAndSaveSteamGridDb(sgdbKey, ssUser, ssPass)
+        actions.onTestAndSaveSteamGridDb(sgdbKey)
+    }
+
+    val scrapers = PrimaryArtworkScraper.entries
+    val currentScraper = uiState.settings.primaryArtworkScraper
+    val stepScraper: (Int) -> Unit = { delta ->
+        val next = scrapers[(scrapers.indexOf(currentScraper) + delta).mod(scrapers.size)]
+        actions.onSetPrimaryArtworkScraper(next)
     }
 
     ConsoleSettingsSectionHeader(
-        title = "Artwork Scrapers (ScreenScraper & SteamGridDB)",
-        subtitle = "Priority order: Local Files → RomM → ScreenScraper → SteamGridDB → Libretro"
+        title = "Artwork Scrapers (Libretro Default • RomM • SteamGridDB)",
+        subtitle = "Libretro downloads box art & screenshots out of the box with no account required"
     )
 
-    val fSsUser = focusScope.item(
-        "scraper_ss_user_field", 110,
+    val fPrimaryScraper = focusScope.item(
+        "scraper_primary_source", 110,
         meta = FocusedSettingsItemMeta(
-            key = "scraper_ss_user_field",
-            title = "ScreenScraper Username",
-            description = "Your ScreenScraper.fr account username.",
-            currentValue = ssUser.ifBlank { "Not set" },
-            kind = SettingsControlKind.TEXT_FIELD,
-            confirmLabel = "Keyboard",
-            fieldId = "settings_ss_user"
-        )
-    ) { actions.onBeginTextEdit("settings_ss_user") }
-
-    val fSsPass = focusScope.item(
-        "scraper_ss_pass_field", 120,
-        meta = FocusedSettingsItemMeta(
-            key = "scraper_ss_pass_field",
-            title = "ScreenScraper Password",
-            description = "Tap the eye icon or press ${glyphs.favorite} anytime to see your password while typing.",
-            currentValue = if (ssPass.isNotEmpty()) "Entered" else "Not set",
-            kind = SettingsControlKind.TEXT_FIELD,
-            confirmLabel = "Keyboard",
-            fieldId = "settings_ss_pass"
-        )
-    ) { actions.onBeginTextEdit("settings_ss_pass") }
-
-    Row(
-        modifier = Modifier
-            .settingsFullWidthSpan(focusableSlots = 2)
-            .fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        ControllerTextFieldRow(
-            fieldId = "settings_ss_user",
-            label = "ScreenScraper Username",
-            value = ssUser,
-            onValueChange = { ssUser = it },
-            activeTextEditId = coord.activeTextEditId,
-            onBeginEdit = actions.onBeginTextEdit,
-            onEndEdit = actions.onEndTextEdit,
-            isFocused = fSsUser,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            placeholder = "Username",
-            nextFieldId = "settings_ss_pass",
-            accent = serviceAccent,
-            onTouchInput = actions.onTouchInput,
-            modifier = Modifier.weight(1f)
-        )
-        ControllerTextFieldRow(
-            fieldId = "settings_ss_pass",
-            label = "ScreenScraper Password",
-            value = ssPass,
-            onValueChange = { ssPass = it },
-            activeTextEditId = coord.activeTextEditId,
-            onBeginEdit = actions.onBeginTextEdit,
-            onEndEdit = actions.onEndTextEdit,
-            isFocused = fSsPass,
-            buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
-            isPassword = true,
-            placeholder = "Password",
-            accent = serviceAccent,
-            onDone = testSsAction,
-            onTouchInput = actions.onTouchInput,
-            modifier = Modifier.weight(1f)
-        )
-    }
-
-    val fTestSs = focusScope.item(
-        "scraper_test_ss", 130,
-        meta = FocusedSettingsItemMeta(
-            key = "scraper_test_ss",
-            title = "Connect ScreenScraper",
-            description = "Saves your ScreenScraper login immediately and checks that your username and password work.",
-            currentValue = uiState.screenScraperTestStatus.message.ifBlank { "Ready to test" },
-            kind = SettingsControlKind.ACTION,
-            confirmLabel = "Connect"
-        )
-    ) { testSsAction() }
-    InlineServiceConnectBar(
-        buttonLabel = "Verify ScreenScraper",
-        status = uiState.screenScraperTestStatus,
-        accent = serviceAccent,
-        isFocused = fTestSs,
-        confirmGlyph = glyphs.confirm,
-        onConnect = {
+            key = "scraper_primary_source",
+            title = "Primary Box Art Source",
+            description = "Libretro Thumbnails works immediately out of the box with zero login. You can also prioritize your connected RomM Server or SteamGridDB while keeping Libretro as automatic fallback.",
+            currentValue = currentScraper.displayLabel,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = "Switch",
+            secondaryLabel = if (currentScraper != PrimaryArtworkScraper.LIBRETRO) "Reset Default" else null
+        ),
+        onStep = stepScraper,
+        onSecondary = if (currentScraper != PrimaryArtworkScraper.LIBRETRO) {
+            { actions.onSetPrimaryArtworkScraper(PrimaryArtworkScraper.LIBRETRO) }
+        } else null
+    ) { stepScraper(1) }
+    ConsoleStepperRow(
+        title = "Primary Box Art Source",
+        currentValue = currentScraper.displayLabel,
+        subtitle = "Local artwork imports first • Libretro works free out of the box",
+        isFocused = fPrimaryScraper,
+        secondaryBadgeLabel = if (currentScraper != PrimaryArtworkScraper.LIBRETRO) "${glyphs.favorite} Libretro" else null,
+        onStep = { delta ->
             actions.onTouchInput()
-            testSsAction()
+            stepScraper(delta)
         },
-        modifier = Modifier.settingsFullWidthSpan(focusableSlots = 1)
+        modifier = Modifier.testTag("settings_primary_artwork_scraper_stepper")
     )
 
     val fSgdb = focusScope.item(

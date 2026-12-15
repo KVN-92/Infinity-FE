@@ -39,10 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
@@ -71,7 +68,6 @@ import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.theme.smartCenterScrollToItem
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
-import kotlin.math.abs
 
 private fun smartFolderOrderRank(tile: ConsoleTileInfo): Int = when (tile.kind) {
     ConsoleTileKind.ALL_GAMES_FOLDER -> 0
@@ -272,7 +268,7 @@ fun TieredConsolesCarouselView(
                 ) {
                     val stageMaxWidth = maxWidth
                     val compactHeight = maxHeight < 250.dp
-                    val shadowReserve = if (compactHeight) 24.dp else 44.dp
+                    val shadowReserve = if (compactHeight) 22.dp else 36.dp
                     val shadowGap = if (compactHeight) 3.dp else 5.dp
                     val targetHeroHeight = ((maxHeight - shadowReserve - shadowGap) * 0.90f)
                         .coerceIn(108.dp, 376.dp)
@@ -317,44 +313,13 @@ fun TieredConsolesCarouselView(
                                     onHighlightTile(target.id)
                                 }
                             },
-                            modifier = Modifier.fillMaxSize(),
-                            heroReflectionContent = { render ->
-                                val console = render.item
-                                val centerCalm = (1f - abs(render.projection.signedOffset) * 1.9f).coerceIn(0f, 1f)
-                                val cardClipShape = RoundedCornerShape(if (compactHeight) 14.dp else 16.dp)
-                                OledHeroFloorReflection(
-                                    cardWidth = heroCardSize,
-                                    fullCardHeight = heroCardSize,
-                                    reflectionHeight = minOf(shadowReserve, heroCardSize * 0.28f),
-                                    cardShape = cardClipShape,
-                                    reflectionFadeProgress = centerCalm
-                                ) {
-                                    ConsoleCard(
-                                        console = console,
-                                        isSelected = true,
-                                        onClick = {},
-                                        compact = compactHeight || heroCardSize < 132.dp,
-                                        accentOverride = unifiedAccent,
-                                        cornerSecondaryColor = secondaryAccent,
-                                        modifier = Modifier
-                                            .width(heroCardSize)
-                                            .height(heroCardSize)
-                                    )
-                                }
-                            }
+                            modifier = Modifier.fillMaxSize()
                         ) { render ->
                             val console = render.item
                             val isCentered = render.isCentered
                             val projectionProvider = render.projectionProvider
                             val requestCenterOrActivate = render.requestCenterOrActivate
-                            val cardFocusRequester = remember(console.id) { FocusRequester() }
                             val cardClipShape = remember { RoundedCornerShape(16.dp) }
-
-                            LaunchedEffect(isCentered, isControllerMode) {
-                                if (isControllerMode && isCentered) {
-                                    runCatching { cardFocusRequester.requestFocus() }
-                                }
-                            }
 
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -375,12 +340,6 @@ fun TieredConsolesCarouselView(
                                         val d = projectionProvider().dimAlpha
                                         if (d > 0.005f) {
                                             drawRect(Color(0xFF080A0E).copy(alpha = d))
-                                        }
-                                    }
-                                    .focusRequester(cardFocusRequester)
-                                    .onFocusChanged { state ->
-                                        if (state.isFocused && isControllerMode && isCentered && console.id != latestHighlightedId) {
-                                            onHighlightTile(console.id)
                                         }
                                     }
                             ) {

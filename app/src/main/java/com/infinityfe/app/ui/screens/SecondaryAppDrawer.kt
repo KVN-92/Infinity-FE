@@ -1042,8 +1042,10 @@ fun AppDrawerSheetContent(
             // Expandable Borderless Underline Search Bar
             AnimatedVisibility(
                 visible = searchVisible,
-                enter = expandVertically(animationSpec = tween(160)) + fadeIn(animationSpec = tween(140)),
-                exit = shrinkVertically(animationSpec = tween(140)) + fadeOut(animationSpec = tween(120))
+                enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) +
+                    fadeIn(animationSpec = tween(170, easing = ConsoleMotion.GentleEase)),
+                exit = shrinkVertically(animationSpec = tween(170, easing = ConsoleMotion.EmphasizedEase)) +
+                    fadeOut(animationSpec = tween(140, easing = ConsoleMotion.GentleEase))
             ) {
                 ControllerSearchBar(
                     fieldId = "app_drawer_search",

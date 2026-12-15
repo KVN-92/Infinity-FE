@@ -152,7 +152,9 @@ data class FocusedSettingsItemMeta(
     val fieldId: String? = null,
     val accentHex: String? = null,
     val deadzoneFraction: Float? = null,
-    val opensSubpage: Boolean = false
+    val opensSubpage: Boolean = false,
+    val hasHorizontalLeftNeighbor: Boolean = false,
+    val hasHorizontalRightNeighbor: Boolean = false
 )
 
 enum class PageOptionsMenuKind {

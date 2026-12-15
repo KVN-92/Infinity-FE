@@ -4,6 +4,7 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.prefs.AppSettings
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.UiSoundProfile
@@ -38,8 +39,7 @@ class BackupBundleTest {
             pauseDownloadsDuringGameplay = true,
             globalSearchIncludeRomm = false,
             steamGridDbApiKey = "SECRET_SGDB_KEY_DO_NOT_EXPORT",
-            screenScraperUser = "my_ss_user",
-            screenScraperPassword = "SECRET_SS_PASS_DO_NOT_EXPORT",
+            primaryArtworkScraper = PrimaryArtworkScraper.LIBRETRO,
             homeLauncherEnabled = true,
             showHiddenGames = true,
             companionTelemetryBarEnabled = false,
@@ -165,7 +165,7 @@ class BackupBundleTest {
         assertFalse(decoded.settings.globalSearchIncludeRomm)
         assertEquals(settingsWithSecrets.buttonGlyphStyle.name, decoded.settings.buttonGlyphStyle)
         assertEquals(ButtonGlyphGeneration.NINTENDO_SWITCH.name, decoded.settings.buttonGlyphGeneration)
-        assertEquals("my_ss_user", decoded.settings.screenScraperUser)
+        assertEquals(PrimaryArtworkScraper.LIBRETRO.name, decoded.settings.primaryArtworkScraper)
         assertEquals("http://192.168.1.50:3000", decoded.settings.rommServerUrl)
         assertEquals("kvn92_ra", decoded.settings.raUsername)
         assertEquals(settingsWithSecrets.bottomDockPackages, decoded.settings.bottomDockPackages)

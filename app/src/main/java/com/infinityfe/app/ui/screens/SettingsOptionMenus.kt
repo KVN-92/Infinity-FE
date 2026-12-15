@@ -1,9 +1,14 @@
 package com.infinityfe.app.ui.screens
 
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -142,7 +147,10 @@ internal fun SettingsOptionMenuPane(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val registry = remember(subcategory) { SettingsDetailFocusRegistry() }
     val focusScope = remember(
         registry,
@@ -747,7 +755,8 @@ private fun DisplayTabMenu(
             description = "Showcase games on the 6.0\" top screen while browsing details, trophies, and shortcuts on the 3.92\" bottom screen.",
             currentValue = if (isDualScreenMode) "Active" else "Available",
             kind = SettingsControlKind.ACTION,
-            confirmLabel = if (isDualScreenMode) "Selected" else "Use Dual-Screen"
+            confirmLabel = if (isDualScreenMode) "Selected" else "Use Dual-Screen",
+            hasHorizontalRightNeighbor = true
         ),
         onStep = { delta ->
             if (delta > 0) actions.onFocusSettingsDetailItem(1)
@@ -763,7 +772,8 @@ private fun DisplayTabMenu(
             description = "Shows your full game library, artwork, and details together on one widescreen display.",
             currentValue = if (isSingleScreenMode) "Active" else "Available",
             kind = SettingsControlKind.ACTION,
-            confirmLabel = if (isSingleScreenMode) "Selected" else "Use Single-Screen"
+            confirmLabel = if (isSingleScreenMode) "Selected" else "Use Single-Screen",
+            hasHorizontalLeftNeighbor = true
         ),
         onStep = { delta ->
             if (delta < 0) actions.onFocusSettingsDetailItem(0)
@@ -851,83 +861,54 @@ private fun DisplayTabMenu(
         subtitle = "Bottom-screen guides, two-screen emulator handoff, and color-coded hardware telemetry"
     )
 
-    val compEnabled = uiState.settings.companionEnabled
-    val fCompEnabled = focusScope.item(
-        "disp_companion_enabled", 30,
-        meta = FocusedSettingsItemMeta(
-            key = "disp_companion_enabled",
-            title = "Show Companion While Playing",
-            description = "Shows trophies, zoomable maps, searchable text walkthroughs, and game notes on the bottom screen while playing (includes a 1-tap #000000 OLED blackout corner button).",
-            currentValue = if (compEnabled) "Enabled" else "Disabled",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle",
-            secondaryLabel = if (!compEnabled) "Reset" else null
-        ),
-        onSecondary = if (!compEnabled) ({ actions.onSetCompanionEnabled(true) }) else null
-    ) { actions.onSetCompanionEnabled(!compEnabled) }
-    ConsoleToggleRow(
+    SettingsToggleItem(
+        key = "disp_companion_enabled",
+        order = 30,
         title = "Show Companion While Playing",
         subtitle = "Trophies, maps, searchable .txt/.md guides, notes & 1-tap OLED blackout (DS/3DS/Wii U step aside automatically)",
-        checked = compEnabled,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onSetCompanionEnabled(it)
-        },
-        isFocused = fCompEnabled,
-        confirmGlyph = glyphs.confirm
+        description = "Shows trophies, zoomable maps, searchable text walkthroughs, and game notes on the bottom screen while playing (includes a 1-tap #000000 OLED blackout corner button).",
+        checked = uiState.settings.companionEnabled,
+        defaultValue = true,
+        currentValue = if (uiState.settings.companionEnabled) "Enabled" else "Disabled",
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onCheckedChange = actions.onSetCompanionEnabled
     )
 
     val telemetryMasterOn = uiState.settings.companionTelemetryBarEnabled
-    val fTeleMaster = focusScope.item(
-        "disp_companion_telemetry_master", 40,
-        meta = FocusedSettingsItemMeta(
-            key = "disp_companion_telemetry_master",
-            title = "Show Hardware Telemetry Bar",
-            description = "Displays color-coded Cool-Tech Temp, Fan, CPU, GPU, Wattage, and RAM micro-gauges on Display 1 (alerts red >= 70°C). Turning off shuts down sensor polling completely.",
-            currentValue = if (telemetryMasterOn) "Enabled" else "Off (Zero Polling)",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle",
-            secondaryLabel = if (!telemetryMasterOn) "Reset" else null
-        ),
-        onSecondary = if (!telemetryMasterOn) ({ actions.onSetCompanionTelemetryBarEnabled(true) }) else null
-    ) { actions.onSetCompanionTelemetryBarEnabled(!telemetryMasterOn) }
-    ConsoleToggleRow(
+    SettingsToggleItem(
+        key = "disp_companion_telemetry_master",
+        order = 40,
         title = "Show Hardware Telemetry Bar",
         subtitle = if (telemetryMasterOn) "Color-coded sensor icons, monospace stats & glowing micro-bars on Display 1" else "Sensor polling fully stopped for zero background wakeups",
+        description = "Displays color-coded Cool-Tech Temp, Fan, CPU, GPU, Wattage, and RAM micro-gauges on Display 1 (alerts red >= 70°C). Turning off shuts down sensor polling completely.",
         checked = telemetryMasterOn,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onSetCompanionTelemetryBarEnabled(it)
-        },
-        isFocused = fTeleMaster,
-        confirmGlyph = glyphs.confirm,
+        defaultValue = true,
+        currentValue = if (telemetryMasterOn) "Enabled" else "Off (Zero Polling)",
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onCheckedChange = actions.onSetCompanionTelemetryBarEnabled,
         modifier = Modifier.testTag("companion_telemetry_master_toggle")
     )
 
     val use24HourClock = uiState.settings.use24HourClock
-    val fClockFormat = focusScope.item(
-        "disp_clock_format_24h", 44,
-        meta = FocusedSettingsItemMeta(
-            key = "disp_clock_format_24h",
-            title = "Clock Format",
-            description = "Choose between 12-hour clock with AM/PM (default) and 24-hour military time in the top-right status bar.",
-            currentValue = if (use24HourClock) "24-Hour" else "12-Hour",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Switch",
-            secondaryLabel = if (use24HourClock) "Reset" else null
-        ),
-        onSecondary = if (use24HourClock) ({ actions.onSetUse24HourClock(false) }) else null
-    ) { actions.onSetUse24HourClock(!use24HourClock) }
-    ConsoleToggleRow(
+    SettingsToggleItem(
+        key = "disp_clock_format_24h",
+        order = 44,
         title = "Use 24-Hour Clock",
+        metaTitle = "Clock Format",
         subtitle = if (use24HourClock) "Showing 24-hour time (e.g. 14:30) in the status HUD" else "Showing 12-hour time (e.g. 2:30 PM) — default",
+        description = "Choose between 12-hour clock with AM/PM (default) and 24-hour military time in the top-right status bar.",
         checked = use24HourClock,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onSetUse24HourClock(it)
-        },
-        isFocused = fClockFormat,
-        confirmGlyph = glyphs.confirm,
+        defaultValue = false,
+        currentValue = if (use24HourClock) "24-Hour" else "12-Hour",
+        confirmLabel = "Switch",
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onCheckedChange = actions.onSetUse24HourClock,
         modifier = Modifier.testTag("settings_clock_format_toggle")
     )
 
@@ -945,56 +926,36 @@ private fun DisplayTabMenu(
             subtitle = "Long-press or tap any slot on the bottom dock to pin or clear apps"
         )
 
-        val fDockEnabled = focusScope.item(
-            "dock_enabled", 50,
-            meta = FocusedSettingsItemMeta(
-                key = "dock_enabled",
-                title = "Bottom Dock",
-                description = "Show or hide the Bottom screen shortcut dock. When off, a discreet corner Apps button still opens your App Drawer.",
-                currentValue = if (dockEnabled) "On" else "Off",
-                kind = SettingsControlKind.TOGGLE,
-                confirmLabel = "Toggle",
-                secondaryLabel = if (!dockEnabled) "Reset" else null
-            ),
-            onSecondary = if (!dockEnabled) ({ actions.onSetBottomDockEnabled(true) }) else null
-        ) { actions.onSetBottomDockEnabled(!dockEnabled) }
-        ConsoleToggleRow(
+        SettingsToggleItem(
+            key = "dock_enabled",
+            order = 50,
             title = "Bottom Dock",
             subtitle = if (dockEnabled) "Quick-launch app shortcuts on Display 1" else "Hidden — corner Apps button remains available",
+            description = "Show or hide the Bottom screen shortcut dock. When off, a discreet corner Apps button still opens your App Drawer.",
             checked = dockEnabled,
-            onCheckedChange = { enabled ->
-                actions.onTouchInput()
-                actions.onSetBottomDockEnabled(enabled)
-            },
-            isFocused = fDockEnabled,
-            confirmGlyph = glyphs.confirm,
+            defaultValue = true,
+            currentValue = if (dockEnabled) "On" else "Off",
+            focusScope = focusScope,
+            glyphs = glyphs,
+            onTouchInput = actions.onTouchInput,
+            onCheckedChange = actions.onSetBottomDockEnabled,
             modifier = Modifier.testTag("settings_dock_enabled_toggle")
         )
 
         if (dockEnabled) {
-            val fAutoHide = focusScope.item(
-                "dock_auto_hide", 55,
-                meta = FocusedSettingsItemMeta(
-                    key = "dock_auto_hide",
-                    title = "Auto-Hide App Bar",
-                    description = "Fades out the bottom shortcut bar after 4s idle; swipe up or tap to reveal.",
-                    currentValue = if (autoHide) "Auto-Hide" else "Always Visible",
-                    kind = SettingsControlKind.TOGGLE,
-                    confirmLabel = "Toggle",
-                    secondaryLabel = if (!autoHide) "Reset" else null
-                ),
-                onSecondary = if (!autoHide) ({ actions.onSetAutoHideBottomDock(true) }) else null
-            ) { actions.onSetAutoHideBottomDock(!autoHide) }
-            ConsoleToggleRow(
+            SettingsToggleItem(
+                key = "dock_auto_hide",
+                order = 55,
                 title = "Auto-Hide App Bar",
                 subtitle = if (autoHide) "Fades out after 4s idle" else "Always visible below companion cards",
+                description = "Fades out the bottom shortcut bar after 4s idle; swipe up or tap to reveal.",
                 checked = autoHide,
-                onCheckedChange = { enabled ->
-                    actions.onTouchInput()
-                    actions.onSetAutoHideBottomDock(enabled)
-                },
-                isFocused = fAutoHide,
-                confirmGlyph = glyphs.confirm,
+                defaultValue = true,
+                currentValue = if (autoHide) "Auto-Hide" else "Always Visible",
+                focusScope = focusScope,
+                glyphs = glyphs,
+                onTouchInput = actions.onTouchInput,
+                onCheckedChange = actions.onSetAutoHideBottomDock,
                 modifier = Modifier.testTag("settings_dock_auto_hide_toggle")
             )
 
@@ -1218,6 +1179,123 @@ private fun DisplayTabMenu(
 }
 
 @Composable
+private fun SettingsToggleItem(
+    key: String,
+    order: Int,
+    title: String,
+    subtitle: String,
+    description: String,
+    checked: Boolean,
+    defaultValue: Boolean,
+    currentValue: String,
+    focusScope: DetailFocusScope,
+    glyphs: ButtonGlyphLabels,
+    onTouchInput: () -> Unit,
+    onCheckedChange: (Boolean) -> Unit,
+    metaTitle: String = title,
+    confirmLabel: String = "Toggle",
+    modifier: Modifier = Modifier
+) {
+    val isModified = checked != defaultValue
+    val isFocused = focusScope.item(
+        key, order,
+        meta = FocusedSettingsItemMeta(
+            key = key,
+            title = metaTitle,
+            description = description,
+            currentValue = currentValue,
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = confirmLabel,
+            secondaryLabel = if (isModified) "Reset" else null
+        ),
+        onSecondary = if (isModified) ({ onCheckedChange(defaultValue) }) else null
+    ) { onCheckedChange(!checked) }
+    ConsoleToggleRow(
+        title = title,
+        subtitle = subtitle,
+        checked = checked,
+        onCheckedChange = { next ->
+            onTouchInput()
+            onCheckedChange(next)
+        },
+        isFocused = isFocused,
+        confirmGlyph = glyphs.confirm,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun SettingsPercentSliderItem(
+    key: String,
+    order: Int,
+    title: String,
+    subtitle: String,
+    description: String,
+    value: Float,
+    defaultValue: Float,
+    leadingIcon: ImageVector,
+    focusScope: DetailFocusScope,
+    glyphs: ButtonGlyphLabels,
+    onTouchInput: () -> Unit,
+    onValueCommit: (Float) -> Unit,
+    unmuteConfirmLabel: String = "Unmute",
+    playStepSound: Boolean = true,
+    modifier: Modifier = Modifier
+) {
+    val clamped = value.coerceIn(0f, 1f)
+    var lastNonZero by remember {
+        mutableFloatStateOf(if (clamped > 0.01f) clamped else defaultValue)
+    }
+    LaunchedEffect(clamped) {
+        if (clamped > 0.01f) lastNonZero = clamped
+    }
+    val label = if (clamped <= 0.005f) "Off" else "${(clamped * 100f).roundToInt()}%"
+    val isDefault = kotlin.math.abs(clamped - defaultValue) < 0.02f
+    val toggleMute = {
+        val next = if (clamped > 0.005f) 0f else lastNonZero.coerceIn(0.10f, 1f)
+        onValueCommit(next)
+    }
+    val stepValue: (Int) -> Unit = { delta ->
+        val stepped = (((clamped + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
+        if (kotlin.math.abs(stepped - clamped) >= 0.001f) {
+            onValueCommit(stepped)
+        }
+    }
+    val isFocused = focusScope.item(
+        key, order,
+        meta = FocusedSettingsItemMeta(
+            key = key,
+            title = title,
+            description = description,
+            currentValue = label,
+            kind = SettingsControlKind.STEPPER,
+            confirmLabel = if (clamped <= 0.005f) unmuteConfirmLabel else "Mute",
+            secondaryLabel = if (!isDefault) "Reset" else null
+        ),
+        onStep = stepValue,
+        onSecondary = if (!isDefault) ({ onValueCommit(defaultValue) }) else null
+    ) { toggleMute() }
+    ConsoleSliderRow(
+        title = title,
+        value = clamped,
+        subtitle = subtitle,
+        leadingIcon = leadingIcon,
+        isFocused = isFocused,
+        confirmGlyph = glyphs.confirm,
+        playStepSound = playStepSound,
+        onValueChange = { next ->
+            onTouchInput()
+            onValueCommit(next)
+        },
+        onToggleMute = {
+            onTouchInput()
+            toggleMute()
+        },
+        modifier = modifier
+    )
+}
+
+@Composable
 private fun SoundAndControlsTabMenu(
     uiState: InfinityUiState,
     actions: SettingsActions,
@@ -1272,30 +1350,19 @@ private fun SoundAndControlsTabMenu(
         modifier = Modifier.testTag("settings_glyph_family_stepper")
     )
 
-    val swapAb = uiState.settings.swapConfirmBackButtons
-    val fSwapAb = focusScope.item(
-        "ctrl_swap_ab", 15,
-        meta = FocusedSettingsItemMeta(
-            key = "ctrl_swap_ab",
-            title = "Swap Confirm & Back (A ↔ B)",
-            description = "Swaps what the bottom and right face buttons do without altering printed button icon positions.",
-            currentValue = if (swapAb) "Swapped" else "Standard",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle",
-            secondaryLabel = if (swapAb) "Reset" else null
-        ),
-        onSecondary = if (swapAb) ({ actions.onSetSwapConfirmBackButtons(false) }) else null
-    ) { actions.onSetSwapConfirmBackButtons(!swapAb) }
-    ConsoleToggleRow(
+    SettingsToggleItem(
+        key = "ctrl_swap_ab",
+        order = 15,
         title = "Swap Confirm & Back (A ↔ B)",
         subtitle = "Swap physical Confirm and Back buttons",
-        checked = swapAb,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onSetSwapConfirmBackButtons(it)
-        },
-        isFocused = fSwapAb,
-        confirmGlyph = glyphs.confirm
+        description = "Swaps what the bottom and right face buttons do without altering printed button icon positions.",
+        checked = uiState.settings.swapConfirmBackButtons,
+        defaultValue = false,
+        currentValue = if (uiState.settings.swapConfirmBackButtons) "Swapped" else "Standard",
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onCheckedChange = actions.onSetSwapConfirmBackButtons
     )
 
     val dzPresets = listOf(
@@ -1344,67 +1411,24 @@ private fun SoundAndControlsTabMenu(
         }
     )
 
-    val vibStrength = uiState.settings.hapticVibrationStrength.coerceIn(0f, 1f)
-    var lastNonZeroVib by remember {
-        mutableFloatStateOf(if (vibStrength > 0.01f) vibStrength else DEFAULT_HAPTIC_VIBRATION_STRENGTH)
-    }
-    LaunchedEffect(vibStrength) {
-        if (vibStrength > 0.01f) lastNonZeroVib = vibStrength
-    }
-    val vibLabel = if (vibStrength <= 0.005f) "Off" else "${(vibStrength * 100f).roundToInt()}%"
-    val isDefaultVib = kotlin.math.abs(vibStrength - DEFAULT_HAPTIC_VIBRATION_STRENGTH) < 0.02f
-    val toggleVibMute = {
-        val next = if (vibStrength > 0.005f) 0f else lastNonZeroVib.coerceIn(0.10f, 1f)
-        actions.onSetHapticVibrationStrength(next)
-        if (next > 0.005f) {
-            ControllerFeedback.dispatchHapticTestBuzz(hapticView, next)
-        }
-    }
-    val stepVibStrength: (Int) -> Unit = { delta ->
-        val stepped = (((vibStrength + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
-        if (kotlin.math.abs(stepped - vibStrength) >= 0.001f) {
-            actions.onSetHapticVibrationStrength(stepped)
-            if (stepped > 0.005f) {
-                ControllerFeedback.dispatchHapticTestBuzz(hapticView, stepped)
-            }
-        }
-    }
-    val fVibStrength = focusScope.item(
-        "ctrl_haptic_strength", 25,
-        meta = FocusedSettingsItemMeta(
-            key = "ctrl_haptic_strength",
-            title = "Vibration Level",
-            description = "Controls vibration intensity from 0% (Off) to 100% for menu navigation, selections, and boundary bumps.",
-            currentValue = vibLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = if (vibStrength <= 0.005f) "Restore" else "Mute",
-            secondaryLabel = if (!isDefaultVib) "Reset" else null
-        ),
-        onStep = stepVibStrength,
-        onSecondary = if (!isDefaultVib) {
-            {
-                actions.onSetHapticVibrationStrength(DEFAULT_HAPTIC_VIBRATION_STRENGTH)
-                ControllerFeedback.dispatchHapticTestBuzz(hapticView, DEFAULT_HAPTIC_VIBRATION_STRENGTH)
-            }
-        } else null
-    ) { toggleVibMute() }
-    ConsoleSliderRow(
+    SettingsPercentSliderItem(
+        key = "ctrl_haptic_strength",
+        order = 25,
         title = "Vibration Level",
-        value = vibStrength,
         subtitle = "Adjust handheld rumble from 0% (Off) to 100%",
+        description = "Controls vibration intensity from 0% (Off) to 100% for menu navigation, selections, and boundary bumps.",
+        value = uiState.settings.hapticVibrationStrength,
+        defaultValue = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
         leadingIcon = Icons.Rounded.Vibration,
-        isFocused = fVibStrength,
-        confirmGlyph = glyphs.confirm,
-        onValueChange = { next ->
-            actions.onTouchInput()
+        unmuteConfirmLabel = "Restore",
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onValueCommit = { next ->
             actions.onSetHapticVibrationStrength(next)
             if (next > 0.005f) {
                 ControllerFeedback.dispatchHapticTestBuzz(hapticView, next)
             }
-        },
-        onToggleMute = {
-            actions.onTouchInput()
-            toggleVibMute()
         },
         modifier = Modifier.testTag("settings_haptic_strength_slider")
     )
@@ -1452,105 +1476,36 @@ private fun SoundAndControlsTabMenu(
     )
 
     val uiVol = uiState.settings.uiSoundVolume.coerceIn(0f, 1f)
-    var lastNonZeroUiVol by remember {
-        mutableFloatStateOf(if (uiVol > 0.01f) uiVol else DEFAULT_UI_SOUND_VOLUME)
-    }
-    LaunchedEffect(uiVol) {
-        if (uiVol > 0.01f) lastNonZeroUiVol = uiVol
-    }
-    val uiVolLabel = if (uiVol <= 0.005f) "Off" else "${(uiVol * 100f).roundToInt()}%"
-    val isDefaultUiVol = kotlin.math.abs(uiVol - DEFAULT_UI_SOUND_VOLUME) < 0.02f
-    val toggleUiMute = {
-        val next = if (uiVol > 0.005f) 0f else lastNonZeroUiVol.coerceIn(0.10f, 1f)
-        actions.onSetUiSoundVolume(next)
-    }
-    val stepUiVol: (Int) -> Unit = { delta ->
-        val stepped = (((uiVol + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
-        if (kotlin.math.abs(stepped - uiVol) >= 0.001f) {
-            actions.onSetUiSoundVolume(stepped)
-        }
-    }
-    val fUiVol = focusScope.item(
-        "ctrl_ui_sound_volume", 50,
-        meta = FocusedSettingsItemMeta(
-            key = "ctrl_ui_sound_volume",
-            title = "Menu Sound Volume",
-            description = "Adjusts menu navigation ticks and button confirmations from 0% (Off) to 100%.",
-            currentValue = uiVolLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = if (uiVol <= 0.005f) "Unmute" else "Mute",
-            secondaryLabel = if (!isDefaultUiVol) "Reset" else null
-        ),
-        onStep = stepUiVol,
-        onSecondary = if (!isDefaultUiVol) ({ actions.onSetUiSoundVolume(DEFAULT_UI_SOUND_VOLUME) }) else null
-    ) { toggleUiMute() }
-    ConsoleSliderRow(
+    SettingsPercentSliderItem(
+        key = "ctrl_ui_sound_volume",
+        order = 50,
         title = "Menu Sound Volume",
-        value = uiVol,
         subtitle = "Directional navigation ticks & confirmation cues (0% = Off)",
+        description = "Adjusts menu navigation ticks and button confirmations from 0% (Off) to 100%.",
+        value = uiVol,
+        defaultValue = DEFAULT_UI_SOUND_VOLUME,
         leadingIcon = if (uiVol <= 0.005f) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-        isFocused = fUiVol,
-        confirmGlyph = glyphs.confirm,
         playStepSound = false,
-        onValueChange = { next ->
-            actions.onTouchInput()
-            actions.onSetUiSoundVolume(next)
-        },
-        onToggleMute = {
-            actions.onTouchInput()
-            toggleUiMute()
-        },
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onValueCommit = actions.onSetUiSoundVolume,
         modifier = Modifier.testTag("settings_ui_sound_volume_slider")
     )
 
-    val musicVol = uiState.settings.musicVolume.coerceIn(0f, 1f)
-    var lastNonZeroMusicVol by remember {
-        mutableFloatStateOf(if (musicVol > 0.01f) musicVol else DEFAULT_MUSIC_VOLUME)
-    }
-    LaunchedEffect(musicVol) {
-        if (musicVol > 0.01f) lastNonZeroMusicVol = musicVol
-    }
-    val musicVolLabel = if (musicVol <= 0.005f) "Off" else "${(musicVol * 100f).roundToInt()}%"
-    val isDefaultMusicVol = kotlin.math.abs(musicVol - DEFAULT_MUSIC_VOLUME) < 0.02f
-    val toggleMusicMute = {
-        val next = if (musicVol > 0.005f) 0f else lastNonZeroMusicVol.coerceIn(0.10f, 1f)
-        actions.onSetMusicVolume(next)
-    }
-    val stepMusicVol: (Int) -> Unit = { delta ->
-        val stepped = (((musicVol + delta * 0.10f) * 10f).roundToInt() / 10f).coerceIn(0f, 1f)
-        if (kotlin.math.abs(stepped - musicVol) >= 0.001f) {
-            actions.onSetMusicVolume(stepped)
-        }
-    }
-    val fMusicVol = focusScope.item(
-        "ctrl_music_volume", 60,
-        meta = FocusedSettingsItemMeta(
-            key = "ctrl_music_volume",
-            title = "Background Music Volume",
-            description = "Adjusts menu background music from 0% (Off) to 100%. Softens in Settings, fades out after 2m idle, and silences immediately in games.",
-            currentValue = musicVolLabel,
-            kind = SettingsControlKind.STEPPER,
-            confirmLabel = if (musicVol <= 0.005f) "Unmute" else "Mute",
-            secondaryLabel = if (!isDefaultMusicVol) "Reset" else null
-        ),
-        onStep = stepMusicVol,
-        onSecondary = if (!isDefaultMusicVol) ({ actions.onSetMusicVolume(DEFAULT_MUSIC_VOLUME) }) else null
-    ) { toggleMusicMute() }
-    ConsoleSliderRow(
+    SettingsPercentSliderItem(
+        key = "ctrl_music_volume",
+        order = 60,
         title = "Background Music Volume",
-        value = musicVol,
         subtitle = "0% turns music off • Silences immediately on game launch & when apps play audio",
+        description = "Adjusts menu background music from 0% (Off) to 100%. Softens in Settings, fades out after 2m idle, and silences immediately in games.",
+        value = uiState.settings.musicVolume,
+        defaultValue = DEFAULT_MUSIC_VOLUME,
         leadingIcon = Icons.Rounded.MusicNote,
-        isFocused = fMusicVol,
-        confirmGlyph = glyphs.confirm,
-        onValueChange = { next ->
-            actions.onTouchInput()
-            actions.onSetMusicVolume(next)
-        },
-        onToggleMute = {
-            actions.onTouchInput()
-            toggleMusicMute()
-        },
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onValueCommit = actions.onSetMusicVolume,
         modifier = Modifier.testTag("settings_music_volume_slider")
     )
 
@@ -1577,30 +1532,19 @@ private fun SystemTabMenu(
         subtitle = "Control safety prompts when launching or switching between running games"
     )
 
-    val confirmSwitch = uiState.settings.confirmGameSwitch
-    val fConfirmSwitch = focusScope.item(
-        "sys_confirm_game_switch", 10,
-        meta = FocusedSettingsItemMeta(
-            key = "sys_confirm_game_switch",
-            title = "Ask Before Switching Running Games",
-            description = "Shows a safety prompt whenever you open a new game while another game is already running (even inside the same emulator), so you don't lose unsaved progress.",
-            currentValue = if (confirmSwitch) "Always Ask" else "Switch Directly",
-            kind = SettingsControlKind.TOGGLE,
-            confirmLabel = "Toggle",
-            secondaryLabel = if (!confirmSwitch) "Reset" else null
-        ),
-        onSecondary = if (!confirmSwitch) ({ actions.onSetConfirmGameSwitch(true) }) else null
-    ) { actions.onSetConfirmGameSwitch(!confirmSwitch) }
-    ConsoleToggleRow(
+    SettingsToggleItem(
+        key = "sys_confirm_game_switch",
+        order = 10,
         title = "Ask Before Switching Running Games",
         subtitle = "Always warn before replacing a running game (including inside the same emulator)",
-        checked = confirmSwitch,
-        onCheckedChange = {
-            actions.onTouchInput()
-            actions.onSetConfirmGameSwitch(it)
-        },
-        isFocused = fConfirmSwitch,
-        confirmGlyph = glyphs.confirm,
+        description = "Shows a safety prompt whenever you open a new game while another game is already running (even inside the same emulator), so you don't lose unsaved progress.",
+        checked = uiState.settings.confirmGameSwitch,
+        defaultValue = true,
+        currentValue = if (uiState.settings.confirmGameSwitch) "Always Ask" else "Switch Directly",
+        focusScope = focusScope,
+        glyphs = glyphs,
+        onTouchInput = actions.onTouchInput,
+        onCheckedChange = actions.onSetConfirmGameSwitch,
         modifier = Modifier.testTag("settings_confirm_game_switch_toggle")
     )
 
@@ -2166,7 +2110,9 @@ internal fun SettingsHandheldModeOptionCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val activeOrFocused = isSelected || isFocused
+    val hoverInteractionSource = remember { MutableInteractionSource() }
+    val isHovered by hoverInteractionSource.collectIsHoveredAsState()
+    val activeOrFocused = isSelected || isFocused || isHovered
     val cardShape = RoundedCornerShape(14.dp)
     val dimAlpha by animateFloatAsState(
         targetValue = if (activeOrFocused) 1f else 0.80f,
@@ -2188,12 +2134,22 @@ internal fun SettingsHandheldModeOptionCard(
         bringIntoViewOnFocus = true,
         onFocused = onFocused,
         modifier = modifier
+            .hoverable(hoverInteractionSource)
             .graphicsLayer { alpha = dimAlpha }
             .semantics {
                 role = Role.RadioButton
                 selected = isSelected
             }
     ) { activeFocus ->
+        val showFullAndColored = isSelected || activeFocus || isHovered
+        val handheldScale by animateFloatAsState(
+            targetValue = if (showFullAndColored) 1.00f else 0.78f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            ),
+            label = "settingsHandheldIconScale"
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2221,9 +2177,14 @@ internal fun SettingsHandheldModeOptionCard(
             ) {
                 AynHandheldModeIllustration(
                     isDualThor = isDualThor,
-                    isActiveOrFocused = isSelected,
+                    isActiveOrFocused = showFullAndColored,
                     accentColor = InfinityColors.SteamCoolBlue,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = handheldScale
+                            scaleY = handheldScale
+                        }
                 )
             }
 

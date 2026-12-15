@@ -129,7 +129,6 @@ internal fun WizardSoundAndControlsStep(
         if (fromStep && abs(clamped - musicVolume) < 0.001f) {
             return
         }
-        viewModel.setHomeMusicEnabled(clamped > 0.005f)
         viewModel.setMusicVolume(clamped)
         viewModel.markWizardStepEdited(7)
     }
@@ -148,7 +147,6 @@ internal fun WizardSoundAndControlsStep(
         if (fromStep && abs(clamped - hapticStrength) < 0.001f) {
             return
         }
-        viewModel.setHapticFeedbackEnabled(clamped > 0.005f)
         viewModel.setHapticVibrationStrength(clamped)
         viewModel.markWizardStepEdited(7)
         if (clamped > 0.005f) {

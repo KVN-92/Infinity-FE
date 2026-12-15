@@ -4,19 +4,25 @@ import com.infinityfe.app.audio.UI_SOUND_DEDUP_WINDOW_MS
 import com.infinityfe.app.audio.UiSoundKind
 import com.infinityfe.app.audio.shouldDeduplicateUiSound
 import com.infinityfe.app.audio.shouldSilenceMenuMusic
+import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.display.DualScreenCoordinator
+import com.infinityfe.app.display.FocusedSettingsItemMeta
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.display.SettingsSubcategory
 import com.infinityfe.app.display.SuspendedEmulatorSession
 import com.infinityfe.app.display.SuspendedLaunchDecision
 import com.infinityfe.app.display.resolveSuspendedLaunchDecision
-import com.infinityfe.app.display.shouldOpenAppInfoForForceStop
+import com.infinityfe.app.emulator.EmulatorCatalog
+import com.infinityfe.app.emulator.EmulatorLauncher
 import com.infinityfe.app.romm.RommClient
 import com.infinityfe.app.romm.shouldAttachRommAuthHeader
 import com.infinityfe.app.scraper.LibretroThumbnailScraper
 import com.infinityfe.app.scraper.detectImageExtension
 import com.infinityfe.app.scraper.isValidImageBytes
 import com.infinityfe.app.ui.input.HAPTIC_DEDUP_WINDOW_MS
+import com.infinityfe.app.ui.input.buttonGlyphsFor
 import com.infinityfe.app.ui.input.shouldDeduplicateHaptic
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,7 +102,7 @@ class SettingsAndPolishRegressionTest {
     }
 
     @Test
-    fun gameSwitchingAlwaysPromptsWhenEnabledEvenInsideSameEmulatorAndFallsBackToAppInfo() {
+    fun gameSwitchingNeverOpensAndroidSettingsAndClearsEmulatorTaskOnReplace() {
         val suspended = SuspendedEmulatorSession(
             gameId = 10L,
             gameTitle = "Super Metroid",
@@ -117,28 +123,27 @@ class SettingsAndPolishRegressionTest {
         )
         assertEquals(SuspendedLaunchDecision.PROMPT_BEFORE_SWITCH, decision)
 
-        // When silent kill is blocked by Android -> opens App Info
-        assertTrue(
-            shouldOpenAppInfoForForceStop(
-                packageName = "com.retroarch.aarch64",
-                hasConfirmedExit = false,
-                userRequestedClose = true
-            )
+        // Default primary artwork scraper is Libretro Thumbnails
+        assertEquals(PrimaryArtworkScraper.LIBRETRO, AppSettings().primaryArtworkScraper)
+
+        // Switching games sets clearTask = true so the open emulator session clears and loads fresh
+        val launcher = EmulatorLauncher()
+        val profile = EmulatorCatalog.profilesForPlatform("snes", emptyList()).first()
+        val romPath = "/storage/emulated/0/ROMs/snes/Chrono Trigger.sfc"
+        val normalSpec = launcher.buildLaunchSpec(
+            romPath = romPath,
+            romUri = null,
+            profile = profile,
+            replaceExistingSession = false
         )
-        assertFalse(
-            shouldOpenAppInfoForForceStop(
-                packageName = "com.retroarch.aarch64",
-                hasConfirmedExit = true,
-                userRequestedClose = true
-            )
+        val replaceSpec = launcher.buildLaunchSpec(
+            romPath = romPath,
+            romUri = null,
+            profile = profile,
+            replaceExistingSession = true
         )
-        assertFalse(
-            shouldOpenAppInfoForForceStop(
-                packageName = null,
-                hasConfirmedExit = false,
-                userRequestedClose = true
-            )
-        )
+        assertFalse(normalSpec.clearTask)
+        assertTrue(replaceSpec.clearTask)
     }
 
     @Test
@@ -201,5 +206,46 @@ class SettingsAndPolishRegressionTest {
                 cleanTitle = "Pokemon: FireRed Version"
             )
         )
+    }
+
+    @Test
+    fun settingsAdjustLockClearsAcrossCategorySubpageFocusAndBackTransitions() {
+        val coord = DualScreenCoordinator()
+        coord.selectSettingsCategory(SettingsCategory.SOUND_AND_CONTROLS)
+        coord.setSettingsDetailItemCount(5)
+        coord.setAdjustingSettingsControl(true)
+        assertTrue(coord.state.value.isAdjustingSettingsControl)
+
+        coord.moveSettingsDetailFocus(1)
+        assertFalse(coord.state.value.isAdjustingSettingsControl)
+
+        coord.setAdjustingSettingsControl(true)
+        coord.selectSettingsCategory(SettingsCategory.DISPLAY)
+        assertFalse(coord.state.value.isAdjustingSettingsControl)
+
+        coord.setAdjustingSettingsControl(true)
+        coord.openSettingsSearch()
+        assertFalse(coord.state.value.isAdjustingSettingsControl)
+        coord.closeSettingsSearch()
+
+        coord.setAdjustingSettingsControl(true)
+        coord.cycleSettingsCategoryWhileInDetail(1)
+        assertFalse(coord.state.value.isAdjustingSettingsControl)
+
+        coord.setAdjustingSettingsControl(true)
+        coord.exitSettingsDetailFocus()
+        assertFalse(coord.state.value.isAdjustingSettingsControl)
+    }
+
+    @Test
+    fun swapConfirmBackGlyphsAndHorizontalNeighborDefaultsAreConsistent() {
+        val normal = buttonGlyphsFor(ButtonGlyphGeneration.GENERIC_NEUTRAL, swapConfirmBack = false)
+        val swapped = buttonGlyphsFor(ButtonGlyphGeneration.GENERIC_NEUTRAL, swapConfirmBack = true)
+        assertEquals(normal.back, swapped.confirm)
+        assertEquals(normal.confirm, swapped.back)
+
+        val defaultMeta = FocusedSettingsItemMeta(key = "sample", title = "Sample")
+        assertFalse(defaultMeta.hasHorizontalLeftNeighbor)
+        assertFalse(defaultMeta.hasHorizontalRightNeighbor)
     }
 }

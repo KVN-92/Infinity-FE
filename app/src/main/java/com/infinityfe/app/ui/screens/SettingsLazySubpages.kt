@@ -122,7 +122,10 @@ internal fun SettingsLazyDetailSubcategory(
     val accent = LocalAccentColor.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val lazyListState = rememberLazyListState()
 
     var logQuery by remember(subcategory) { mutableStateOf("") }

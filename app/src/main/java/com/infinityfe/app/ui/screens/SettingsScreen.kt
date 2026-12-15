@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.HomeMusicSource
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.UiSoundProfile
@@ -107,9 +108,9 @@ data class SettingsActions(
     val onSetCompanionTelemetryBarEnabled: (Boolean) -> Unit = {},
     val onSetUse24HourClock: (Boolean) -> Unit = {},
     val onSetAutoImportLocalMedia: (Boolean) -> Unit,
-    val onSaveScraperCredentials: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
-    val onTestAndSaveSteamGridDb: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
-    val onTestAndSaveScreenScraper: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
+    val onSetPrimaryArtworkScraper: (PrimaryArtworkScraper) -> Unit = {},
+    val onSaveScraperCredentials: (steamGridKey: String) -> Unit = {},
+    val onTestAndSaveSteamGridDb: (steamGridKey: String) -> Unit = {},
     val onTriggerBatchScrape: (onlyMissing: Boolean) -> Unit = {},
     val onCancelBatchScrape: () -> Unit = {},
     val onSetPlatformDefaultEmulator: (platformId: String, emulatorId: String?) -> Unit,

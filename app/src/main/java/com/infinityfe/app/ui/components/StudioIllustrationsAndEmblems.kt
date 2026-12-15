@@ -34,6 +34,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -330,72 +332,102 @@ private fun SmartFolder2dIconCanvas(
 ) {
     val p = focusProgress.coerceIn(0f, 1f)
     val h = hoverProgress.coerceIn(0f, 1f)
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val hPx = size.height
-        val cx = w * 0.5f
-        val cy = hPx * 0.5f
-        val baseRadius = (minOf(w, hPx) * 0.46f * animatedScale).coerceAtLeast(1f)
+    val isAllGamesFolder = normalized == ALL_GAMES_FOLDER_ID
 
-        val primaryColor = mutedOrVibrant(accent, p)
-        val secondaryColor = mutedOrVibrant(secondaryAccent, p)
+    Box(
+        modifier = modifier,
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val hPx = size.height
+            val cx = w * 0.5f
+            val cy = hPx * 0.5f
+            val baseRadius = (minOf(w, hPx) * 0.46f * animatedScale).coerceAtLeast(1f)
 
-        // Warm focused spotlight glow behind the 2D icon (blooms cleanly after 0.2s hover dwell)
-        val glowAlpha = lerpFloat(0.08f, 0.26f, p) + 0.14f * h
-        val glowPrimary = when {
-            kind == ConsoleTileKind.FAVORITES_FOLDER || normalized == FAVORITES_FOLDER_ID -> Color(0xFFF43F5E)
-            normalized == ALL_GAMES_FOLDER_ID -> Color(0xFF8B5CF6)
-            kind == ConsoleTileKind.COLLECTIONS_FOLDER || normalized == COLLECTIONS_FOLDER_ID -> Color(0xFF38BDF8)
-            kind == ConsoleTileKind.ANDROID_GAMES || normalized == ANDROID_APPS_PLATFORM_ID -> Color(0xFF3DDC84)
-            else -> primaryColor
-        }
-        val glowSecondary = when {
-            kind == ConsoleTileKind.FAVORITES_FOLDER || normalized == FAVORITES_FOLDER_ID -> Color(0xFFFB7185)
-            normalized == ALL_GAMES_FOLDER_ID -> Color(0xFF00E5FF)
-            kind == ConsoleTileKind.COLLECTIONS_FOLDER || normalized == COLLECTIONS_FOLDER_ID -> Color(0xFF14B8A6)
-            kind == ConsoleTileKind.ANDROID_GAMES || normalized == ANDROID_APPS_PLATFORM_ID -> Color(0xFF10B981)
-            else -> secondaryColor
-        }
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(
-                    glowPrimary.copy(alpha = glowAlpha),
-                    glowSecondary.copy(alpha = glowAlpha * 0.45f),
-                    Color.Transparent
+            val primaryColor = mutedOrVibrant(accent, p)
+            val secondaryColor = mutedOrVibrant(secondaryAccent, p)
+
+            // Symmetrical focused spotlight glow behind the 2D icon
+            val glowAlpha = lerpFloat(0.08f, 0.26f, p) + 0.14f * h
+            val glowPrimary = when {
+                kind == ConsoleTileKind.FAVORITES_FOLDER || normalized == FAVORITES_FOLDER_ID -> Color(0xFFF43F5E)
+                isAllGamesFolder -> Color(0xFF8B5CF6)
+                kind == ConsoleTileKind.COLLECTIONS_FOLDER || normalized == COLLECTIONS_FOLDER_ID -> Color(0xFF38BDF8)
+                kind == ConsoleTileKind.ANDROID_GAMES || normalized == ANDROID_APPS_PLATFORM_ID -> Color(0xFF3DDC84)
+                else -> primaryColor
+            }
+            val glowSecondary = when {
+                kind == ConsoleTileKind.FAVORITES_FOLDER || normalized == FAVORITES_FOLDER_ID -> Color(0xFFFB7185)
+                isAllGamesFolder -> Color(0xFF00E5FF)
+                kind == ConsoleTileKind.COLLECTIONS_FOLDER || normalized == COLLECTIONS_FOLDER_ID -> Color(0xFF38BDF8)
+                kind == ConsoleTileKind.ANDROID_GAMES || normalized == ANDROID_APPS_PLATFORM_ID -> Color(0xFF10B981)
+                else -> secondaryColor
+            }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        glowPrimary.copy(alpha = glowAlpha),
+                        glowSecondary.copy(alpha = glowAlpha * 0.45f),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, cy),
+                    radius = (baseRadius * (1.22f + 0.14f * h)).coerceAtLeast(1f)
                 ),
-                center = Offset(cx, cy),
-                radius = (baseRadius * (1.22f + 0.14f * h)).coerceAtLeast(1f)
-            ),
-            radius = baseRadius * (1.22f + 0.14f * h),
-            center = Offset(cx, cy)
-        )
+                radius = baseRadius * (1.22f + 0.14f * h),
+                center = Offset(cx, cy)
+            )
 
-        when {
-            kind == ConsoleTileKind.FAVORITES_FOLDER || normalized == FAVORITES_FOLDER_ID -> {
-                drawSymmetrical2dHeartIcon(cx, cy, baseRadius, p, h)
+            when {
+                isAllGamesFolder -> {
+                    // Official Infinity Logo emblem rendered as centered Image overlay below
+                }
+                kind == ConsoleTileKind.FAVORITES_FOLDER || normalized == FAVORITES_FOLDER_ID -> {
+                    drawSymmetrical2dHeartIcon(cx, cy, baseRadius, p, h)
+                }
+                kind == ConsoleTileKind.COLLECTIONS_FOLDER || normalized == COLLECTIONS_FOLDER_ID -> {
+                    drawPlayful2dFannedGameCasesIcon(cx, cy, baseRadius, p, h)
+                }
+                kind == ConsoleTileKind.ANDROID_GAMES || normalized == ANDROID_APPS_PLATFORM_ID -> {
+                    drawAndroidGamesDeviceIcon(
+                        cx = cx,
+                        cy = cy,
+                        unit = minOf(w, hPx) * animatedScale,
+                        isDualScreen = isDualScreenMode,
+                        p = p,
+                        h = h
+                    )
+                }
+                kind == ConsoleTileKind.RECENT_FOLDER || normalized == RECENT_FOLDER_ID -> {
+                    drawPlayful2dClockIcon(cx, cy, baseRadius, primaryColor, secondaryColor, p, h)
+                }
+                else -> {
+                    drawPlayful2dFolderIcon(cx, cy, baseRadius, primaryColor, secondaryColor, p, h)
+                }
             }
-            kind == ConsoleTileKind.COLLECTIONS_FOLDER || normalized == COLLECTIONS_FOLDER_ID -> {
-                drawPlayful2dFannedGameCasesIcon(cx, cy, baseRadius, p, h)
+        }
+
+        if (isAllGamesFolder) {
+            val saturation = lerpFloat(0.46f, 1.04f, p)
+            val colorFilter = remember(saturation) {
+                ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(saturation) })
             }
-            normalized == ALL_GAMES_FOLDER_ID -> {
-                drawPlayful2dInfinityLogoIcon(cx, cy, baseRadius, p, h)
-            }
-            kind == ConsoleTileKind.ANDROID_GAMES || normalized == ANDROID_APPS_PLATFORM_ID -> {
-                drawAndroidGamesDeviceIcon(
-                    cx = cx,
-                    cy = cy,
-                    unit = minOf(w, hPx) * animatedScale,
-                    isDualScreen = isDualScreenMode,
-                    p = p,
-                    h = h
-                )
-            }
-            kind == ConsoleTileKind.RECENT_FOLDER || normalized == RECENT_FOLDER_ID -> {
-                drawPlayful2dClockIcon(cx, cy, baseRadius, primaryColor, secondaryColor, p, h)
-            }
-            else -> {
-                drawPlayful2dFolderIcon(cx, cy, baseRadius, primaryColor, secondaryColor, p, h)
-            }
+            val popScale = animatedScale * (1f + 0.05f * sin(h * PI).toFloat() + 0.025f * h)
+            val liftDp = (-2.5f * h).dp
+            Image(
+                painter = painterResource(id = R.drawable.img_infinity_logo_emblem),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                colorFilter = colorFilter,
+                alpha = lerpFloat(0.82f, 1.0f, p),
+                modifier = Modifier
+                    .fillMaxSize(0.84f)
+                    .graphicsLayer {
+                        scaleX = popScale
+                        scaleY = popScale
+                        translationY = liftDp.toPx()
+                    }
+            )
         }
     }
 }
@@ -448,176 +480,10 @@ private fun DrawScope.drawAndroidGamesDeviceIcon(
 }
 
 /**
- * Fun 2D layered Infinity Logo icon for "All Games" — vibrant purple-to-cyan figure-8 ribbon
- * with crisp crossover depth, glossy highlight, inner console bracket accents, and a one-shot
- * luminous shimmer sweep + lift after `0.2s` hover dwell.
- */
-private fun DrawScope.drawPlayful2dInfinityLogoIcon(
-    cx: Float,
-    cy: Float,
-    r: Float,
-    p: Float,
-    h: Float
-) {
-    val liftY = -r * 0.06f * h
-    val popScale = 1f + 0.06f * sin(h * PI).toFloat() + 0.02f * h
-    val drawCy = cy + liftY
-    val scaledR = r * popScale
-    val spanX = scaledR * 0.96f
-    val loopH = scaledR * 0.56f
-    val strokeW = scaledR * 0.24f
-
-    val violet = mutedOrVibrant(Color(0xFFA855F7), p)
-    val indigo = mutedOrVibrant(Color(0xFF6366F1), p)
-    val cyan = mutedOrVibrant(Color(0xFF00E5FF), p)
-    val deepOutline = Color(0xFF0B1020)
-    val iconAlpha = lerpFloat(0.80f, 1.0f, p)
-
-    // Continuous smooth 2D Infinity figure-8 path
-    val infinityPath = Path().apply {
-        moveTo(cx, drawCy)
-        cubicTo(
-            cx - spanX * 0.34f, drawCy - loopH * 1.15f,
-            cx - spanX * 1.06f, drawCy - loopH * 1.02f,
-            cx - spanX * 0.96f, drawCy
-        )
-        cubicTo(
-            cx - spanX * 1.06f, drawCy + loopH * 1.02f,
-            cx - spanX * 0.34f, drawCy + loopH * 1.15f,
-            cx, drawCy
-        )
-        cubicTo(
-            cx + spanX * 0.34f, drawCy - loopH * 1.15f,
-            cx + spanX * 1.06f, drawCy - loopH * 1.02f,
-            cx + spanX * 0.96f, drawCy
-        )
-        cubicTo(
-            cx + spanX * 1.06f, drawCy + loopH * 1.02f,
-            cx + spanX * 0.34f, drawCy + loopH * 1.15f,
-            cx, drawCy
-        )
-    }
-
-    // Soft 2D drop shadow
-    drawPath(
-        path = infinityPath,
-        color = deepOutline.copy(alpha = 0.50f * iconAlpha),
-        style = Stroke(width = strokeW * 1.24f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-
-    // Vibrant purple-to-cyan gradient 2D ribbon
-    val ribbonBrush = Brush.horizontalGradient(
-        colors = listOf(violet.copy(alpha = iconAlpha), indigo.copy(alpha = iconAlpha), cyan.copy(alpha = iconAlpha)),
-        startX = cx - spanX,
-        endX = cx + spanX
-    )
-    drawPath(
-        path = infinityPath,
-        brush = ribbonBrush,
-        style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-    )
-
-    // One-shot luminous shimmer wave gliding left-to-right across the Infinity ribbon after 0.2s dwell
-    if (h > 0.02f && h < 0.98f) {
-        val shimmerX = lerpFloat(cx - spanX * 1.25f, cx + spanX * 1.25f, h)
-        val shimmerHalf = spanX * 0.44f
-        val shimmerAlpha = sin(h * PI).toFloat() * 0.58f
-        drawPath(
-            path = infinityPath,
-            brush = Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, Color.White.copy(alpha = shimmerAlpha), Color.Transparent),
-                startX = shimmerX - shimmerHalf,
-                endX = shimmerX + shimmerHalf
-            ),
-            style = Stroke(width = strokeW * 0.82f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-    }
-
-    // Crisp crossover ribbon highlight (bottom-left to top-right weave over center)
-    val overCross = Path().apply {
-        moveTo(cx - spanX * 0.22f, drawCy + loopH * 0.36f)
-        lineTo(cx + spanX * 0.22f, drawCy - loopH * 0.36f)
-    }
-    drawPath(
-        path = overCross,
-        color = deepOutline.copy(alpha = 0.36f * iconAlpha),
-        style = Stroke(width = strokeW * 1.18f, cap = StrokeCap.Round)
-    )
-    drawPath(
-        path = overCross,
-        brush = Brush.linearGradient(
-            colors = listOf(indigo.copy(alpha = iconAlpha), cyan.copy(alpha = iconAlpha)),
-            start = Offset(cx - spanX * 0.22f, drawCy + loopH * 0.36f),
-            end = Offset(cx + spanX * 0.22f, drawCy - loopH * 0.36f)
-        ),
-        style = Stroke(width = strokeW * 0.96f, cap = StrokeCap.Round)
-    )
-
-    // Symmetrical glossy 2D top sheen along both loops
-    val sheenStroke = strokeW * 0.22f
-    val leftSheen = Path().apply {
-        moveTo(cx - spanX * 0.72f, drawCy - loopH * 0.42f)
-        cubicTo(
-            cx - spanX * 0.56f, drawCy - loopH * 0.68f,
-            cx - spanX * 0.34f, drawCy - loopH * 0.62f,
-            cx - spanX * 0.24f, drawCy - loopH * 0.42f
-        )
-    }
-    val rightSheen = Path().apply {
-        moveTo(cx + spanX * 0.24f, drawCy - loopH * 0.42f)
-        cubicTo(
-            cx + spanX * 0.34f, drawCy - loopH * 0.62f,
-            cx + spanX * 0.56f, drawCy - loopH * 0.68f,
-            cx + spanX * 0.72f, drawCy - loopH * 0.42f
-        )
-    }
-    val sheenAlpha = lerpFloat(0.24f, 0.56f, p) + 0.14f * h
-    drawPath(leftSheen, color = Color.White.copy(alpha = sheenAlpha), style = Stroke(width = sheenStroke, cap = StrokeCap.Round))
-    drawPath(rightSheen, color = Color.White.copy(alpha = sheenAlpha), style = Stroke(width = sheenStroke, cap = StrokeCap.Round))
-
-    // Signature silver-white inner console brackets `[` `]` inside the left and right loops
-    val bracketStroke = (scaledR * 0.068f).coerceAtLeast(1.8f)
-    val bracketH = loopH * 0.44f
-    val bracketW = spanX * 0.16f
-    val bracketSpread = lerpFloat(0.62f, 0.65f, h)
-    val leftBracketX = cx - spanX * bracketSpread
-    val rightBracketX = cx + spanX * bracketSpread
-    val leftBracket = Path().apply {
-        moveTo(leftBracketX + bracketW * 0.6f, drawCy - bracketH)
-        lineTo(leftBracketX - bracketW * 0.5f, drawCy - bracketH)
-        lineTo(leftBracketX - bracketW * 0.5f, drawCy + bracketH)
-        lineTo(leftBracketX + bracketW * 0.6f, drawCy + bracketH)
-    }
-    val rightBracket = Path().apply {
-        moveTo(rightBracketX - bracketW * 0.6f, drawCy - bracketH)
-        lineTo(rightBracketX + bracketW * 0.5f, drawCy - bracketH)
-        lineTo(rightBracketX + bracketW * 0.5f, drawCy + bracketH)
-        lineTo(rightBracketX - bracketW * 0.6f, drawCy + bracketH)
-    }
-    val bracketColor = Color.White.copy(alpha = lerpFloat(0.68f, 0.98f, p))
-    drawPath(leftBracket, color = bracketColor, style = Stroke(width = bracketStroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    drawPath(rightBracket, color = bracketColor, style = Stroke(width = bracketStroke, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-    // Cheerful floating 2D sparkles blooming cleanly after 0.2s dwell and holding still
-    if (h > 0.05f) {
-        drawMiniFourPointSparkle(
-            Offset(cx - spanX * 0.84f, drawCy - loopH * 0.98f),
-            scaledR * 0.14f * h,
-            Color(0xFFE9D5FF).copy(alpha = 0.88f * h)
-        )
-        drawMiniFourPointSparkle(
-            Offset(cx + spanX * 0.84f, drawCy + loopH * 0.92f),
-            scaledR * 0.16f * h,
-            Color(0xFFA5F3FC).copy(alpha = 0.92f * h)
-        )
-    }
-}
-
-/**
- * Perfectly **symmetrical** 2D layered Heart icon for "Favorites":
- * - Mirror-balanced left and right lobes, vertical symmetric gradient, and mirrored twin glossy rim highlights.
- * - After `0.2s` hover dwell (`h: 0 -> 1`), plays one crisp **heartbeat double-pop** (lub-dub)
- *   with symmetrical sparkles blooming outward, then holds still.
+ * Clean, strictly **mirror-symmetrical** 2D layered Heart icon for "Favorites":
+ * - Mirror-balanced left and right lobes, vertical symmetric gradient, and mirrored twin rim highlights.
+ * - Zero floating sparkles or stray dots.
+ * - After `0.3s` hover dwell (`h: 0 -> 1`), plays one crisp **heartbeat double-pop** (lub-dub) and holds still.
  */
 private fun DrawScope.drawSymmetrical2dHeartIcon(
     cx: Float,
@@ -726,38 +592,13 @@ private fun DrawScope.drawSymmetrical2dHeartIcon(
             style = Stroke(width = shineStroke, cap = StrokeCap.Round)
         )
     }
-
-    // Symmetrical warm sparkles blooming cleanly after 0.2s dwell and holding still
-    if (h > 0.05f) {
-        val spread = lerpFloat(0.76f, 0.90f, h)
-        drawMiniFourPointSparkle(
-            Offset(cx - heartScale * spread, drawCy - heartScale * 0.64f),
-            r * 0.15f * h,
-            Color(0xFFFDE68A).copy(alpha = 0.90f * h)
-        )
-        drawMiniFourPointSparkle(
-            Offset(cx + heartScale * spread, drawCy - heartScale * 0.64f),
-            r * 0.15f * h,
-            Color(0xFFFDE68A).copy(alpha = 0.90f * h)
-        )
-        drawCircle(
-            color = Color(0xFFFFA6C1).copy(alpha = 0.78f * h),
-            radius = (r * 0.042f * h).coerceAtLeast(1f),
-            center = Offset(cx - heartScale * 0.78f, drawCy + heartScale * 0.44f)
-        )
-        drawCircle(
-            color = Color(0xFFFFA6C1).copy(alpha = 0.78f * h),
-            radius = (r * 0.042f * h).coerceAtLeast(1f),
-            center = Offset(cx + heartScale * 0.78f, drawCy + heartScale * 0.44f)
-        )
-    }
 }
 
 /**
- * Fun 2D Fanned-Out Game Cases / Boxes icon for "Collections":
- * - Softly muted jewel tones when idle; brightens on hover.
- * - After `0.2s` hover dwell (`h: 0 -> 1`), plays one crisp **fan-open & center lift** motion
- *   (flanking boxes arc outward cleanly and center hero box pops forward) then holds still.
+ * Clean, strictly **mirror-symmetrical** 2D 3-Card Game Collection Fan icon for "Collections":
+ * - Two identical flanking cards rotated at `-fanAngle` and `+fanAngle` behind a centered hero card.
+ * - Every card uses a centered top header bar, centered geometric diamond emblem, and centered bottom pill
+ *   (no left-only spine, no rightward play arrow, no mismatched left/right colors, and no floating sparkles).
  */
 private fun DrawScope.drawPlayful2dFannedGameCasesIcon(
     cx: Float,
@@ -769,22 +610,21 @@ private fun DrawScope.drawPlayful2dFannedGameCasesIcon(
     val caseW = r * 0.76f
     val caseH = r * 1.10f
     val corner = CornerRadius(r * 0.13f, r * 0.13f)
-    // Crisp overshoot-free settle curve driven by one-shot hoverProgress h
     val fanEase = h + 0.10f * sin(h * PI).toFloat()
-    val fanAngle = lerpFloat(13f, 27f, fanEase)
+    val fanAngle = lerpFloat(13f, 25f, fanEase)
     val sideDropY = lerpFloat(r * 0.08f, r * 0.14f, fanEase)
-    val sideSpreadX = lerpFloat(r * 0.34f, r * 0.54f, fanEase)
-    val centerLiftY = lerpFloat(0f, -r * 0.12f, fanEase)
+    val sideSpreadX = lerpFloat(r * 0.36f, r * 0.54f, fanEase)
+    val centerLiftY = lerpFloat(0f, -r * 0.11f, fanEase)
     val pivot = Offset(cx, cy + caseH * 0.46f)
     val iconAlpha = lerpFloat(0.82f, 1.0f, p)
 
-    fun drawGameCase(
+    fun drawSymmetricalCollectionCard(
         centerOffset: Offset,
         rotationDeg: Float,
         bodyTop: Color,
         bodyBottom: Color,
         bannerColor: Color,
-        accentStripe: Color,
+        accentEmblem: Color,
         isCenterHero: Boolean
     ) {
         val left = centerOffset.x - caseW * 0.5f
@@ -793,15 +633,15 @@ private fun DrawScope.drawPlayful2dFannedGameCasesIcon(
         drawContext.canvas.save()
         drawContext.transform.rotate(degrees = rotationDeg, pivot = matrixPivot)
 
-        // Crisp 2D dark outline/shadow
+        // Symmetrical centered drop shadow
         drawRoundRect(
-            color = Color(0xFF06080E).copy(alpha = 0.72f * iconAlpha),
+            color = Color(0xFF06080E).copy(alpha = 0.70f * iconAlpha),
             topLeft = Offset(left - 1.5f, top + 2.5f),
             size = Size(caseW + 3f, caseH + 2f),
             cornerRadius = corner
         )
 
-        // Outer rounded plastic case shell
+        // Symmetrical card body
         drawRoundRect(
             brush = Brush.verticalGradient(
                 colors = listOf(bodyTop.copy(alpha = iconAlpha), bodyBottom.copy(alpha = iconAlpha)),
@@ -813,71 +653,58 @@ private fun DrawScope.drawPlayful2dFannedGameCasesIcon(
             cornerRadius = corner
         )
 
-        // Left spine groove (physical game box feel)
-        val spineW = caseW * 0.14f
-        drawRoundRect(
-            color = Color.Black.copy(alpha = 0.22f * iconAlpha),
-            topLeft = Offset(left, top),
-            size = Size(spineW, caseH),
-            cornerRadius = corner
-        )
-        drawLine(
-            color = Color.White.copy(alpha = 0.28f * iconAlpha),
-            start = Offset(left + spineW, top + r * 0.06f),
-            end = Offset(left + spineW, top + caseH - r * 0.06f),
-            strokeWidth = (r * 0.025f).coerceAtLeast(1f)
-        )
-
-        // Classic retail top console header banner
-        val bannerH = caseH * 0.17f
+        // Symmetrical centered top banner bar
+        val insetX = caseW * 0.14f
+        val bannerH = caseH * 0.14f
         drawRoundRect(
             color = bannerColor.copy(alpha = bannerColor.alpha * iconAlpha),
-            topLeft = Offset(left + spineW + r * 0.03f, top + r * 0.04f),
-            size = Size(caseW - spineW - r * 0.07f, bannerH),
-            cornerRadius = CornerRadius(r * 0.06f, r * 0.06f)
+            topLeft = Offset(left + insetX, top + caseH * 0.09f),
+            size = Size(caseW - insetX * 2f, bannerH),
+            cornerRadius = CornerRadius(r * 0.055f, r * 0.055f)
         )
 
-        // Cover art motif
-        val artCx = left + spineW + (caseW - spineW) * 0.5f
-        val artCy = top + bannerH + (caseH - bannerH) * 0.50f
+        // Strictly mirror-symmetrical centered artwork emblem
+        val artCx = centerOffset.x
+        val artCy = top + caseH * 0.50f
         if (isCenterHero) {
             drawCircle(
-                color = Color.White.copy(alpha = 0.22f * iconAlpha),
-                radius = caseW * 0.26f,
+                color = Color.White.copy(alpha = 0.20f * iconAlpha),
+                radius = caseW * 0.25f,
                 center = Offset(artCx, artCy)
             )
-            val playTri = Path().apply {
-                val s = caseW * 0.16f
-                moveTo(artCx - s * 0.55f, artCy - s * 0.78f)
-                lineTo(artCx + s * 0.92f, artCy)
-                lineTo(artCx - s * 0.55f, artCy + s * 0.78f)
+            val d = caseW * 0.155f
+            val diamond = Path().apply {
+                moveTo(artCx, artCy - d)
+                lineTo(artCx + d, artCy)
+                lineTo(artCx, artCy + d)
+                lineTo(artCx - d, artCy)
                 close()
             }
-            drawPath(playTri, color = Color.White.copy(alpha = 0.95f * iconAlpha))
+            drawPath(diamond, color = Color.White.copy(alpha = 0.95f * iconAlpha))
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.42f * iconAlpha),
-                topLeft = Offset(artCx - caseW * 0.24f, top + caseH * 0.80f),
-                size = Size(caseW * 0.48f, caseH * 0.065f),
+                color = Color.White.copy(alpha = 0.44f * iconAlpha),
+                topLeft = Offset(artCx - caseW * 0.24f, top + caseH * 0.79f),
+                size = Size(caseW * 0.48f, caseH * 0.060f),
                 cornerRadius = CornerRadius(99f, 99f)
             )
         } else {
             drawRoundRect(
-                color = accentStripe.copy(alpha = 0.42f * iconAlpha),
-                topLeft = Offset(artCx - caseW * 0.22f, artCy - caseH * 0.12f),
-                size = Size(caseW * 0.44f, caseH * 0.24f),
+                color = accentEmblem.copy(alpha = 0.40f * iconAlpha),
+                topLeft = Offset(artCx - caseW * 0.21f, artCy - caseH * 0.11f),
+                size = Size(caseW * 0.42f, caseH * 0.22f),
                 cornerRadius = CornerRadius(r * 0.06f, r * 0.06f)
             )
             drawRoundRect(
-                color = Color.White.copy(alpha = 0.34f * iconAlpha),
+                color = Color.White.copy(alpha = 0.32f * iconAlpha),
                 topLeft = Offset(artCx - caseW * 0.18f, top + caseH * 0.79f),
                 size = Size(caseW * 0.36f, caseH * 0.055f),
                 cornerRadius = CornerRadius(99f, 99f)
             )
         }
 
-        // Crisp 2D rim border
+        // Symmetrical crisp rim border
         drawRoundRect(
-            color = Color.White.copy(alpha = (if (isCenterHero) lerpFloat(0.32f, 0.74f, p) else 0.22f) * iconAlpha),
+            color = Color.White.copy(alpha = (if (isCenterHero) lerpFloat(0.34f, 0.76f, p) else 0.24f) * iconAlpha),
             topLeft = Offset(left, top),
             size = Size(caseW, caseH),
             cornerRadius = corner,
@@ -887,51 +714,43 @@ private fun DrawScope.drawPlayful2dFannedGameCasesIcon(
         drawContext.canvas.restore()
     }
 
-    // Left fanned game box (cobalt blue)
-    drawGameCase(
+    val flankTop = mutedOrVibrant(Color(0xFF2563EB), p)
+    val flankBottom = mutedOrVibrant(Color(0xFF1E3A8A), p)
+    val flankBanner = mutedOrVibrant(Color(0xFFBAE6FD), p).copy(alpha = 0.86f)
+    val flankEmblem = mutedOrVibrant(Color(0xFF93C5FD), p)
+
+    // Left flanking card (-fanAngle)
+    drawSymmetricalCollectionCard(
         centerOffset = Offset(cx - sideSpreadX, cy + sideDropY),
         rotationDeg = -fanAngle,
-        bodyTop = mutedOrVibrant(Color(0xFF3B82F6), p),
-        bodyBottom = mutedOrVibrant(Color(0xFF1D4ED8), p),
-        bannerColor = mutedOrVibrant(Color(0xFFBFDBFE), p).copy(alpha = 0.88f),
-        accentStripe = mutedOrVibrant(Color(0xFF93C5FD), p),
+        bodyTop = flankTop,
+        bodyBottom = flankBottom,
+        bannerColor = flankBanner,
+        accentEmblem = flankEmblem,
         isCenterHero = false
     )
 
-    // Right fanned game box (emerald-teal)
-    drawGameCase(
+    // Right flanking card (+fanAngle — exact mirror of left flanking card)
+    drawSymmetricalCollectionCard(
         centerOffset = Offset(cx + sideSpreadX, cy + sideDropY),
         rotationDeg = fanAngle,
-        bodyTop = mutedOrVibrant(Color(0xFF14B8A6), p),
-        bodyBottom = mutedOrVibrant(Color(0xFF0F766E), p),
-        bannerColor = mutedOrVibrant(Color(0xFF99F6E4), p).copy(alpha = 0.88f),
-        accentStripe = mutedOrVibrant(Color(0xFF5EEAD4), p),
+        bodyTop = flankTop,
+        bodyBottom = flankBottom,
+        bannerColor = flankBanner,
+        accentEmblem = flankEmblem,
         isCenterHero = false
     )
 
-    // Center hero game box (violet-to-cyan glossy case lifting forward on 0.2s dwell)
-    drawGameCase(
+    // Center hero card (0° — lifts straight up on hover dwell)
+    drawSymmetricalCollectionCard(
         centerOffset = Offset(cx, cy + centerLiftY),
         rotationDeg = 0f,
         bodyTop = mutedOrVibrant(Color(0xFF38BDF8), p),
         bodyBottom = mutedOrVibrant(Color(0xFF6366F1), p),
         bannerColor = Color.White.copy(alpha = 0.92f),
-        accentStripe = Color(0xFFE0F2FE),
+        accentEmblem = Color(0xFFE0F2FE),
         isCenterHero = true
     )
-
-    if (h > 0.05f) {
-        drawMiniFourPointSparkle(
-            Offset(cx - r * 0.88f, cy - r * 0.68f),
-            r * 0.14f * h,
-            Color(0xFFBAE6FD).copy(alpha = 0.88f * h)
-        )
-        drawMiniFourPointSparkle(
-            Offset(cx + r * 0.88f, cy - r * 0.66f),
-            r * 0.16f * h,
-            Color(0xFF99F6E4).copy(alpha = 0.90f * h)
-        )
-    }
 }
 
 private fun DrawScope.drawPlayful2dClockIcon(

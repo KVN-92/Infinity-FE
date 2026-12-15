@@ -568,8 +568,6 @@ class MainActivity : ComponentActivity() {
                     hostDisplayId
                 ) ?: targetSecondary ?: return@LaunchedEffect
                 val nowElapsedMs = SystemClock.elapsedRealtime()
-                val preferHomeAlias = uiState.systemPermissions.defaultHomeLauncher ||
-                    appContainer.homeLauncherManager.isDefaultHomeLauncher()
                 val restoreSignal = "$resumeNonce:$homeIntentNonce:${coord.reopenSecondaryNonce}:${uiState.isDualScreenActive}:${target.id}:${target.isOn}"
                 val isNewForegroundSignal = restoreSignal != lastRestoredSignal
                 val explicitDualReopenReady = isExplicitReopen &&
@@ -617,7 +615,6 @@ class MainActivity : ComponentActivity() {
                         context = this@MainActivity,
                         displayId = target.id,
                         hostDisplayId = hostDisplayId,
-                        preferSecondaryHomeAlias = preferHomeAlias,
                         diagnostics = appContainer.diagnosticsLogStore
                     )
                     // Calm verification retries if WindowManager had not yet promoted Display 1
@@ -642,7 +639,6 @@ class MainActivity : ComponentActivity() {
                                 context = this@MainActivity,
                                 displayId = target.id,
                                 hostDisplayId = hostDisplayId,
-                                preferSecondaryHomeAlias = preferHomeAlias,
                                 diagnostics = appContainer.diagnosticsLogStore
                             )
                         } else {
@@ -680,7 +676,6 @@ class MainActivity : ComponentActivity() {
                             context = this@MainActivity,
                             displayId = target.id,
                             hostDisplayId = hostDisplayId,
-                            preferSecondaryHomeAlias = preferHomeAlias,
                             diagnostics = appContainer.diagnosticsLogStore
                         )
                     }
@@ -852,7 +847,6 @@ class MainActivity : ComponentActivity() {
                 context = this,
                 displayId = secondaryId!!,
                 hostDisplayId = primaryId,
-                preferSecondaryHomeAlias = isDefaultHome,
                 diagnostics = appContainer.diagnosticsLogStore
             )
             return true
@@ -908,7 +902,6 @@ class MainActivity : ComponentActivity() {
                     context = this,
                     displayId = secondaryTarget.id,
                     hostDisplayId = currentDisplayId(),
-                    preferSecondaryHomeAlias = false,
                     diagnostics = appContainer.diagnosticsLogStore
                 )
             }

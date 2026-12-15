@@ -84,7 +84,7 @@ fun GameSwitchConfirmDialog(
                 index = 0,
                 tag = "switch",
                 label = "Close ${prev.emulatorName} & Launch ${prompt.nextGameTitle}",
-                subtitle = "Closes ${prev.gameTitle} directly, or opens App Info for 1-tap Force Stop if Android blocks it"
+                subtitle = "Clears ${prev.gameTitle} and loads ${prompt.nextGameTitle} fresh"
             ),
             GameSwitchOptionItem(
                 index = 1,
@@ -105,7 +105,10 @@ fun GameSwitchConfirmDialog(
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    val glyphs = remember(glyphGeneration, swapConfirmBack) {
+        buttonGlyphsFor(glyphGeneration, swapConfirmBack = swapConfirmBack)
+    }
     val scrollState = rememberScrollState()
 
     ConsoleModalBackdrop(

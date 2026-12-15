@@ -596,7 +596,11 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.LEFT -> {
-                        coordinator.moveSettingsGridFocus(0, -1, columns = gridColumns)
+                        if (coordinator.isAtLeftEdgeOfSettingsGrid(gridColumns)) {
+                            coordinator.exitSettingsDetailFocus()
+                        } else {
+                            coordinator.moveSettingsGridFocus(0, -1, columns = gridColumns)
+                        }
                         true
                     }
                     GamepadAction.RIGHT -> {
@@ -678,13 +682,25 @@ fun handleSettingsGamepadAction(
                         true
                     }
                     GamepadAction.LEFT -> {
-                        suppressRedundantFeedbackForKey(true)
-                        coordinator.stepFocusedSettingsItem(-1)
+                        if (focusedKind == SettingsControlKind.STEPPER ||
+                            coord.focusedSettingsItemMeta?.hasHorizontalLeftNeighbor == true
+                        ) {
+                            suppressRedundantFeedbackForKey(true)
+                            coordinator.stepFocusedSettingsItem(-1)
+                        } else {
+                            coordinator.exitSettingsDetailFocus()
+                        }
                         true
                     }
                     GamepadAction.RIGHT -> {
-                        suppressRedundantFeedbackForKey(true)
-                        coordinator.stepFocusedSettingsItem(1)
+                        if (focusedKind == SettingsControlKind.STEPPER ||
+                            coord.focusedSettingsItemMeta?.hasHorizontalRightNeighbor == true
+                        ) {
+                            suppressRedundantFeedbackForKey(true)
+                            coordinator.stepFocusedSettingsItem(1)
+                        } else {
+                            ControllerFeedback.markBoundaryBump()
+                        }
                         true
                     }
                     GamepadAction.CONFIRM -> {

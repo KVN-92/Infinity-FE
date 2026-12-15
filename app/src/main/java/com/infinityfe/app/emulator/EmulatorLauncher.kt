@@ -23,6 +23,9 @@ import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
 import com.infinityfe.app.display.startExternalActivityOnDisplay
 import java.io.File
+import java.net.DatagramPacket
+import java.net.DatagramSocket
+import java.net.InetAddress
 
 data class ResolvedEmulator(
     val profile: EmulatorProfile,
@@ -120,12 +123,13 @@ class EmulatorLauncher(
         retroArchConfigResolver: (String) -> String? = ::defaultRetroArchConfigResolver,
         explicitRetroArchConfigOverride: String? = null,
         imeResolver: () -> String? = { null },
-        resumeExistingSession: Boolean = false
+        resumeExistingSession: Boolean = false,
+        replaceExistingSession: Boolean = false
     ): LaunchSpec {
         val extras = LinkedHashMap<String, String>()
         var dataUri: String? = null
         var grantUri = false
-        val clearTask = false
+        val clearTask = replaceExistingSession && !resumeExistingSession
         var singleTop = false
 
         when (profile.uriMode) {
@@ -223,7 +227,8 @@ class EmulatorLauncher(
         hostDisplayId: Int = Display.DEFAULT_DISPLAY,
         explicitProfileOverride: EmulatorProfile? = null,
         detectedCoreProfileIds: Set<String> = emptySet(),
-        resumeExistingSession: Boolean = false
+        resumeExistingSession: Boolean = false,
+        replaceExistingSession: Boolean = false
     ): LaunchResult {
         if (game.romPath.isNullOrBlank() && game.romUri.isNullOrBlank()) {
             val msg = "No ROM file or URI found for ${game.title}. Rescan your ROM folder in Settings."
@@ -307,7 +312,8 @@ class EmulatorLauncher(
             targetDisplayId = effectiveTargetDisplayId,
             explicitRetroArchConfigOverride = game.retroArchConfigPath,
             imeResolver = { defaultImeResolver(context) },
-            resumeExistingSession = resumeExistingSession
+            resumeExistingSession = resumeExistingSession,
+            replaceExistingSession = replaceExistingSession
         )
 
         val intent = buildAndroidIntent(spec)
@@ -547,16 +553,31 @@ class EmulatorLauncher(
         }
     }
 
+    @SuppressLint("MissingPermission")
     fun bringLauncherToFrontOnDisplay(
         context: Context,
         launcherActivityClass: Class<out Activity>,
-        primaryDisplayId: Int? = null
+        primaryDisplayId: Int? = null,
+        mainTaskId: Int? = null
     ): Boolean {
+        var movedTask = false
+        if (mainTaskId != null && mainTaskId > 0) {
+            movedTask = runCatching {
+                val am = context.getSystemService(ActivityManager::class.java)
+                if (am != null) {
+                    am.moveTaskToFront(mainTaskId, 0)
+                    true
+                } else {
+                    false
+                }
+            }.getOrDefault(false)
+        }
         val intent = Intent(context, launcherActivityClass).apply {
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP
             )
         }
         return try {
@@ -571,44 +592,28 @@ class EmulatorLauncher(
             diagnostics?.warn(
                 category = LogCategory.LAUNCH,
                 tag = "LauncherFront",
-                message = "Could not bring launcher forward on Display ${primaryDisplayId ?: 0}: ${t.message}"
+                message = "Could not bring launcher forward on Display ${primaryDisplayId ?: 0} (movedTask=$movedTask): ${t.message}"
             )
-            false
+            movedTask
         }
     }
 
-    fun openAppInfoForForceStop(
-        context: Context,
-        packageName: String,
-        targetDisplayId: Int? = null
-    ): Boolean {
-        if (packageName.isBlank()) return false
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-            data = Uri.parse("package:$packageName")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_HISTORY)
-        }
-        return try {
-            val options = targetDisplayId
-                ?.takeIf { it != Display.INVALID_DISPLAY }
-                ?.let { displayId ->
-                    ActivityOptions.makeBasic().setLaunchDisplayId(displayId).toBundle()
-                }
-            context.startActivity(intent, options)
+    fun sendRetroArchCleanQuitUdp(port: Int = RETROARCH_NETWORK_CMD_PORT): Boolean {
+        return runCatching {
+            val payload = "QUIT\n".toByteArray(Charsets.US_ASCII)
+            val loopback = InetAddress.getByName("127.0.0.1")
+            DatagramSocket().use { socket ->
+                socket.soTimeout = 60
+                val packet = DatagramPacket(payload, payload.size, loopback, port)
+                socket.send(packet)
+            }
             diagnostics?.info(
                 category = LogCategory.LAUNCH,
-                tag = "EmulatorForceStopInfo",
-                message = "Opened App Info for 1-tap Force Stop on $packageName",
-                details = "targetDisplay=${targetDisplayId ?: 0}"
+                tag = "RetroArchUdpQuit",
+                message = "Sent clean UDP QUIT command to RetroArch (127.0.0.1:$port)"
             )
             true
-        } catch (t: Throwable) {
-            diagnostics?.warn(
-                category = LogCategory.LAUNCH,
-                tag = "EmulatorForceStopInfo",
-                message = "Could not open App Info for $packageName: ${t.message}"
-            )
-            false
-        }
+        }.getOrDefault(false)
     }
 
     fun hasPackageExitedSince(
@@ -731,6 +736,7 @@ class EmulatorLauncher(
 
     companion object {
         const val DEFAULT_RETROARCH_IME = "com.android.inputmethod.latin/.LatinIME"
+        const val RETROARCH_NETWORK_CMD_PORT = 55355
         val RETROARCH_PACKAGES = listOf(
             "com.retroarch.aarch64",
             "com.retroarch",

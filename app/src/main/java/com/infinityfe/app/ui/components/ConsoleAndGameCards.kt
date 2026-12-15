@@ -549,12 +549,13 @@ fun GameCoverCard(
         resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
     }
     val model = remember(artPath, context) { artworkImageRequest(context, artPath, 240, 240) }
+    val knownRatio = remember(game.platformId) { resolvePlatformBoxArtAspectRatio(game.platformId) }
     var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
     var loadFailed by remember(artPath) { mutableStateOf(false) }
-    val boxAspect = remember(game.platformId, imageNaturalAspect) {
-        resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
+    val boxAspect = remember(game.platformId, knownRatio, imageNaturalAspect) {
+        resolveBoxArtAspectRatio(game.platformId, if (knownRatio == null) imageNaturalAspect else null)
     }
-    val cardShape = RoundedCornerShape(12.dp)
+    val cardShape = remember { RoundedCornerShape(12.dp) }
 
     Column(
         modifier = if (fillCellBounds) modifier.fillMaxSize() else modifier,
@@ -669,9 +670,11 @@ fun GameCoverCard(
                         contentScale = ContentScale.Crop,
                         onSuccess = { state ->
                             loadFailed = false
-                            val d = state.result.drawable
-                            if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
-                                imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                            if (knownRatio == null) {
+                                val d = state.result.drawable
+                                if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                    imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                                }
                             }
                         },
                         onError = { loadFailed = true },
@@ -791,7 +794,7 @@ fun ConsoleCard(
     }
 
     val cardRadius = if (compact) 14.dp else 16.dp
-    val cardShape = RoundedCornerShape(cardRadius)
+    val cardShape = remember(cardRadius) { RoundedCornerShape(cardRadius) }
     val isDualScreenMode = LocalIsDualScreenActive.current
     val isSmartOrAndroid = console.kind != ConsoleTileKind.ROM_PLATFORM ||
         ConsoleStudioArtCatalog.isSmartOrAndroidFolder(console.id)
@@ -831,20 +834,22 @@ fun ConsoleCard(
                 }
             }
     ) {
-        val p = glowAlphaState.value.coerceIn(0f, 1f)
-        val h = hoverAnimProgress.value.coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .clip(cardShape)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.16f + 0.08f * h), p),
-                            lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.09f + 0.06f * h), p)
+                .drawBehind {
+                    val p = glowAlphaState.value.coerceIn(0f, 1f)
+                    val h = hoverAnimProgress.value.coerceIn(0f, 1f)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.16f + 0.08f * h), p),
+                                lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.09f + 0.06f * h), p)
+                            )
                         )
                     )
-                )
+                }
                 .drawWithContent {
                     drawContent()
                     val animP = glowAlphaState.value.coerceIn(0f, 1f)
@@ -867,69 +872,73 @@ fun ConsoleCard(
                 )
         ) {
             if (studioBackdropRes != null) {
-                // Idle dark-studio photo stays subtly muted & moody; after 0.3s hover dwell it
-                // pops vividly into rich, punchy saturated color with crisp contrast and brand glow.
-                val hoverBlend = (p * 0.22f + h * 0.78f).coerceIn(0f, 1f)
-                val quantizedStep = (hoverBlend * 48f).roundToInt()
-                val photoColorFilter = remember(quantizedStep) {
-                    val t = quantizedStep / 48f
-                    val sat = lerpFloat(0.24f, 1.88f, t)
-                    val gain = lerpFloat(0.92f, 1.26f, t)
-                    val lift = lerpFloat(0f, 3.5f, t)
-                    val satMatrix = androidx.compose.ui.graphics.ColorMatrix().apply {
-                        setToSaturation(sat)
-                    }
-                    val brightMatrix = androidx.compose.ui.graphics.ColorMatrix(
-                        floatArrayOf(
-                            gain, 0f, 0f, 0f, lift,
-                            0f, gain, 0f, 0f, lift,
-                            0f, 0f, gain, 0f, lift,
-                            0f, 0f, 0f, 1f, 0f
-                        )
-                    )
-                    brightMatrix.timesAssign(satMatrix)
-                    androidx.compose.ui.graphics.ColorFilter.colorMatrix(brightMatrix)
-                }
+                // Zero-recomposition GPU crossfade between static muted and vivid ColorFilters
+                val studioPainter = painterResource(id = studioBackdropRes)
                 Image(
-                    painter = painterResource(id = studioBackdropRes),
+                    painter = studioPainter,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    colorFilter = photoColorFilter,
+                    colorFilter = ConsolePhotoMutedFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
+                            val p = glowAlphaState.value.coerceIn(0f, 1f)
+                            val h = hoverAnimProgress.value.coerceIn(0f, 1f)
+                            val hoverBlend = (p * 0.22f + h * 0.78f).coerceIn(0f, 1f)
                             val photoScale = 1f + 0.075f * h
                             scaleX = photoScale
                             scaleY = photoScale
                             translationY = -4.dp.toPx() * h
-                            alpha = lerpFloat(0.46f, 1.0f, hoverBlend)
+                            alpha = lerpFloat(0.46f, 0.0f, hoverBlend)
+                        }
+                )
+                Image(
+                    painter = studioPainter,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    colorFilter = ConsolePhotoVividFilter,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val p = glowAlphaState.value.coerceIn(0f, 1f)
+                            val h = hoverAnimProgress.value.coerceIn(0f, 1f)
+                            val hoverBlend = (p * 0.22f + h * 0.78f).coerceIn(0f, 1f)
+                            val photoScale = 1f + 0.075f * h
+                            scaleX = photoScale
+                            scaleY = photoScale
+                            translationY = -4.dp.toPx() * h
+                            alpha = hoverBlend
                         }
                 )
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.16f + 0.22f * h) * p)
-                                        .copy(alpha = lerpFloat(0.36f, 0.04f, h)),
-                                    0.56f to lerp(Color(0xFF080A0E), brandPrimary, (0.08f + 0.12f * h) * p)
-                                        .copy(alpha = lerpFloat(0.48f, 0.08f, h)),
-                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.20f + 0.14f * h) * p)
-                                        .copy(alpha = lerpFloat(0.88f, 0.68f, h))
+                        .drawBehind {
+                            val p = glowAlphaState.value.coerceIn(0f, 1f)
+                            val h = hoverAnimProgress.value.coerceIn(0f, 1f)
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.16f + 0.22f * h) * p)
+                                            .copy(alpha = lerpFloat(0.36f, 0.04f, h)),
+                                        0.56f to lerp(Color(0xFF080A0E), brandPrimary, (0.08f + 0.12f * h) * p)
+                                            .copy(alpha = lerpFloat(0.48f, 0.08f, h)),
+                                        1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.20f + 0.14f * h) * p)
+                                            .copy(alpha = lerpFloat(0.88f, 0.68f, h))
+                                    )
                                 )
                             )
-                        )
+                        }
                 )
             }
 
             val padH = if (compact) 8.dp else 12.dp
             val padV = if (compact) 8.dp else 12.dp
-            val countColor = lerp(
-                InfinityColors.TextSecondary.copy(alpha = 0.88f),
-                lerp(Color.White, brandPrimary, 0.68f),
-                p
-            )
+            val countColor = if (isSelected) {
+                lerp(Color.White, brandPrimary, 0.68f)
+            } else {
+                InfinityColors.TextSecondary.copy(alpha = 0.88f)
+            }
             val companyLabel = remember(console.kind, console.manufacturer) {
                 formatConsoleCompanyLabel(console)
             }
@@ -938,7 +947,8 @@ fun ConsoleCard(
             }
 
             if (studioBackdropRes == null && isSmartOrAndroid) {
-                // Fallback 2D vector emblem only for custom/unmapped virtual folders
+                val p = glowAlphaState.value.coerceIn(0f, 1f)
+                val h = hoverAnimProgress.value.coerceIn(0f, 1f)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -995,8 +1005,6 @@ fun ConsoleCard(
                     }
                 }
             } else {
-                // Clean editorial stack over dark-studio photo (consoles & studio smart folders):
-                // Small uppercase muted company name -> Console title -> Year | Total Games
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1019,11 +1027,11 @@ fun ConsoleCard(
                                 )
                             ),
                             fontWeight = FontWeight.SemiBold,
-                            color = lerp(
-                                InfinityColors.TextMuted.copy(alpha = 0.90f),
-                                InfinityColors.TextSecondary.copy(alpha = 0.92f),
-                                p
-                            ),
+                            color = if (isSelected) {
+                                InfinityColors.TextSecondary.copy(alpha = 0.92f)
+                            } else {
+                                InfinityColors.TextMuted.copy(alpha = 0.90f)
+                            },
                             textAlign = TextAlign.Center,
                             maxLines = 1,
                             softWrap = false,
@@ -1039,7 +1047,7 @@ fun ConsoleCard(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
-                    val metaText = remember(console.id, console.gameCount, console.kind, releaseYearLabel, countColor) {
+                    val metaText = remember(console.id, console.gameCount, console.kind, releaseYearLabel) {
                         val gamesLabel = formatShowcaseGameCount(console)
                         if (releaseYearLabel != null) {
                             buildAnnotatedString {
@@ -1073,6 +1081,34 @@ fun ConsoleCard(
             }
         }
     }
+}
+
+private val ConsolePhotoMutedFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
+    val sat = androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(0.24f) }
+    val gain = androidx.compose.ui.graphics.ColorMatrix(
+        floatArrayOf(
+            0.92f, 0f, 0f, 0f, 0f,
+            0f, 0.92f, 0f, 0f, 0f,
+            0f, 0f, 0.92f, 0f, 0f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    gain.timesAssign(sat)
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(gain)
+}
+
+private val ConsolePhotoVividFilter: androidx.compose.ui.graphics.ColorFilter by lazy {
+    val sat = androidx.compose.ui.graphics.ColorMatrix().apply { setToSaturation(1.88f) }
+    val gain = androidx.compose.ui.graphics.ColorMatrix(
+        floatArrayOf(
+            1.26f, 0f, 0f, 0f, 3.5f,
+            0f, 1.26f, 0f, 0f, 3.5f,
+            0f, 0f, 1.26f, 0f, 3.5f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    gain.timesAssign(sat)
+    androidx.compose.ui.graphics.ColorFilter.colorMatrix(gain)
 }
 
 private data class AuthenticWordmarkSpec(

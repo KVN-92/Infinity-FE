@@ -45,7 +45,10 @@ class InfinityApplication : Application(), ImageLoaderFactory {
             }
             _container = created
             registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
-                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+                override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                    _container?.registerActivityCreated(activity)
+                }
+
                 override fun onActivityStarted(activity: Activity) = Unit
                 override fun onActivityResumed(activity: Activity) {
                     _container?.updateResumedActivity(activity)
@@ -58,7 +61,7 @@ class InfinityApplication : Application(), ImageLoaderFactory {
                 override fun onActivityStopped(activity: Activity) = Unit
                 override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
                 override fun onActivityDestroyed(activity: Activity) {
-                    _container?.clearResumedActivity(activity)
+                    _container?.registerActivityDestroyed(activity)
                 }
             })
         } catch (t: Throwable) {

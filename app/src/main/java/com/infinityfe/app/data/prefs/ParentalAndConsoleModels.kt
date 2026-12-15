@@ -279,6 +279,31 @@ enum class HomeMusicSource(val displayLabel: String) {
     }
 }
 
+enum class PrimaryArtworkScraper(
+    val displayLabel: String,
+    val shortLabel: String
+) {
+    LIBRETRO(
+        displayLabel = "Libretro (Default • Free, No Login)",
+        shortLabel = "Libretro"
+    ),
+    ROMM(
+        displayLabel = "RomM Server (Connected Library)",
+        shortLabel = "RomM"
+    ),
+    STEAMGRIDDB(
+        displayLabel = "SteamGridDB (API Key)",
+        shortLabel = "SteamGridDB"
+    );
+
+    companion object {
+        fun fromRaw(raw: String?): PrimaryArtworkScraper {
+            if (raw.isNullOrBlank()) return LIBRETRO
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: LIBRETRO
+        }
+    }
+}
+
 @Serializable
 data class ChildProfileConfig(
     val index: Int,

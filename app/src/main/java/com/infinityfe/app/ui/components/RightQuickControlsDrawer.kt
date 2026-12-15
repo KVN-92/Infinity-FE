@@ -1,28 +1,17 @@
 package com.infinityfe.app.ui.components
 
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -36,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -59,19 +47,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -154,53 +136,18 @@ enum class QuickControlItemId {
     }
 }
 
-/**
- * Invisible 24dp right-edge horizontal drag zone that glides open the Right Quick Controls Drawer
- * on touch, mirroring [LeftEdgeDrawerSwipeZone] on the opposite edge.
- */
 @Composable
 fun RightEdgeQuickControlsSwipeZone(
     enabled: Boolean,
     onOpenQuickControls: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (!enabled) return
-    var accumulatedDrag by remember { mutableFloatStateOf(0f) }
-    var triggered by remember { mutableStateOf(false) }
-
-    Box(
+    EdgeDrawerSwipeZone(
+        fromStart = false,
+        enabled = enabled,
+        testTag = "right_edge_quick_controls_swipe_zone",
+        onOpen = onOpenQuickControls,
         modifier = modifier
-            .fillMaxHeight()
-            .width(24.dp)
-            .systemGestureExclusion()
-            .testTag("right_edge_quick_controls_swipe_zone")
-            .pointerInput(enabled) {
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        accumulatedDrag = 0f
-                        triggered = false
-                    },
-                    onDragEnd = {
-                        accumulatedDrag = 0f
-                        triggered = false
-                    },
-                    onDragCancel = {
-                        accumulatedDrag = 0f
-                        triggered = false
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        if (dragAmount < 0f && !triggered) {
-                            accumulatedDrag += -dragAmount
-                            if (accumulatedDrag >= 36f) {
-                                triggered = true
-                                change.consume()
-                                InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
-                                onOpenQuickControls()
-                            }
-                        }
-                    }
-                )
-            }
     )
 }
 
@@ -258,116 +205,15 @@ fun RightQuickControlsDrawerOverlay(
         )
     }
 
-    AnimatedVisibility(
+    FlushSideDrawerOverlayShell(
+        fromStart = false,
         visible = visible,
-        enter = fadeIn(animationSpec = tween(170)),
-        exit = fadeOut(animationSpec = tween(140)),
-        modifier = modifier.fillMaxSize()
-    ) {
-        BackHandler(enabled = visible) {
-            onDismiss()
-        }
-        val openedAtMs = remember(visible) { System.nanoTime() / 1_000_000L }
-
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("right_quick_controls_overlay")
-        ) {
-            val drawerWidth = (maxWidth * 0.27f).coerceIn(220.dp, 284.dp)
-            val tightHeight = maxHeight < 460.dp || metrics.isCompactHeight
-
-            var scrimSwipeDrag by remember { mutableFloatStateOf(0f) }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { scrimSwipeDrag = 0f },
-                            onHorizontalDrag = { _, dragAmount ->
-                                if (dragAmount > 0f) {
-                                    scrimSwipeDrag += dragAmount
-                                    if (scrimSwipeDrag >= 36f) {
-                                        scrimSwipeDrag = 0f
-                                        onDismiss()
-                                    }
-                                }
-                            }
-                        )
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {
-                        val elapsedMs = (System.nanoTime() / 1_000_000L) - openedAtMs
-                        if (elapsedMs >= 260L) {
-                            onDismiss()
-                        }
-                    }
-            )
-
-            var sheetSwipeDrag by remember { mutableFloatStateOf(0f) }
-            Box(
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .fillMaxHeight()
-                    .width(drawerWidth)
-                    .animateEnterExit(
-                        enter = slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
-                            initialOffsetX = { it }
-                        ),
-                        exit = slideOutHorizontally(
-                            animationSpec = tween(150),
-                            targetOffsetX = { it }
-                        )
-                    )
-                    .testTag("right_quick_controls_sheet")
-                    .clip(RectangleShape)
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                lerp(InfinityColors.DrawerSheetTop, accent, 0.04f),
-                                InfinityColors.DrawerSheetBottom
-                            )
-                        )
-                    )
-                    .drawBehind {
-                        val strokePx = 1.dp.toPx()
-                        val edgeX = strokePx * 0.5f
-                        drawLine(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.16f),
-                                    Color.White.copy(alpha = 0.11f),
-                                    Color.White.copy(alpha = 0.07f)
-                                )
-                            ),
-                            start = Offset(edgeX, 0f),
-                            end = Offset(edgeX, size.height),
-                            strokeWidth = strokePx
-                        )
-                    }
-                    .pointerInput(Unit) {
-                        detectHorizontalDragGestures(
-                            onDragStart = { sheetSwipeDrag = 0f },
-                            onHorizontalDrag = { _, dragAmount ->
-                                if (dragAmount > 0f) {
-                                    sheetSwipeDrag += dragAmount
-                                    if (sheetSwipeDrag >= 36f) {
-                                        sheetSwipeDrag = 0f
-                                        onDismiss()
-                                    }
-                                }
-                            }
-                        )
-                    }
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) {}
-            ) {
+        overlayTestTag = "right_quick_controls_overlay",
+        sheetTestTag = "right_quick_controls_sheet",
+        accent = accent,
+        onDismiss = onDismiss,
+        modifier = modifier
+    ) { tightHeight ->
                 val mainItems = remember(visibleItems) {
                     visibleItems.filter { it != QuickControlItemId.DIM_SCREENS }
                 }
@@ -736,8 +582,6 @@ fun RightQuickControlsDrawerOverlay(
                         }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -771,7 +615,7 @@ private fun QuickControlSliderRow(
     )
     val barHeight by animateDpAsState(
         targetValue = if (isFocused) (if (compact) 18.dp else 22.dp) else 0.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "qcSliderAccentBar"
     )
 
@@ -953,7 +797,7 @@ private fun QuickControlActionRow(
             isActive -> if (compact) 10.dp else 12.dp
             else -> 0.dp
         },
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "qcRowBar"
     )
 

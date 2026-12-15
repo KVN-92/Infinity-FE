@@ -164,7 +164,10 @@ fun LaunchFallbackDialog(
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    val glyphs = remember(glyphGeneration, swapConfirmBack) {
+        buttonGlyphsFor(glyphGeneration, swapConfirmBack = swapConfirmBack)
+    }
     val scrollState = rememberScrollState()
 
     ConsoleModalBackdrop(

@@ -30,8 +30,6 @@ private val EXTERNAL_PUBLIC_ARTWORK_HOSTS = setOf(
     "cdn.steamgriddb.com",
     "thumbnails.libretro.com",
     "media.retroachievements.org",
-    "screenscraper.fr",
-    "www.screenscraper.fr",
     "cdn.thegamesdb.net"
 )
 

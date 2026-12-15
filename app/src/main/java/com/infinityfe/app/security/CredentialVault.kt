@@ -132,7 +132,6 @@ object NetworkPolicy {
     val ENFORCED_HTTPS_DOMAINS: Set<String> = setOf(
         "retroachievements.org",
         "steamgriddb.com",
-        "screenscraper.fr",
         "libretro.com",
         "github.com"
     )

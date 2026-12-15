@@ -222,7 +222,7 @@ fun FramelessMonospaceStatColumn(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = InfinityMonoFont,
-                fontSize = if (compact) 9.sp else 9.5.sp,
+                fontSize = if (compact) 10.5.sp else 11.sp,
                 letterSpacing = 0.7.sp
             ),
             fontWeight = FontWeight.Medium,
@@ -234,7 +234,7 @@ fun FramelessMonospaceStatColumn(
             text = value,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = InfinityMonoFont,
-                fontSize = if (compact) 11.5.sp else 12.5.sp,
+                fontSize = if (compact) 13.sp else 14.sp,
                 fontFeatureSettings = "tnum"
             ),
             fontWeight = FontWeight.SemiBold,

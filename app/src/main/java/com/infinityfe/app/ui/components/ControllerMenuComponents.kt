@@ -12,10 +12,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -97,6 +95,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -799,7 +798,7 @@ fun ConsoleFocusRowShell(
     )
     val leftBarHeight by animateDpAsState(
         targetValue = if (isFocused) 24.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "rowLeftAccentBar"
     )
 
@@ -994,35 +993,17 @@ fun ConsoleActionRow(
                     }
                 }
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.5.sp,
-                        lineHeight = 20.sp
-                    ),
-                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                    color = when {
-                        !enabled -> InfinityColors.TextMuted
-                        isDestructive && isFocused -> InfinityColors.Danger
-                        else -> InfinityColors.TextPrimary
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp
-                        ),
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            ConsoleRowTitleBlock(
+                title = title,
+                subtitle = subtitle,
+                isFocused = isFocused,
+                titleColor = when {
+                    !enabled -> InfinityColors.TextMuted
+                    isDestructive && isFocused -> InfinityColors.Danger
+                    else -> InfinityColors.TextPrimary
+                },
+                modifier = Modifier.weight(1f)
+            )
             if (!valueBadge.isNullOrBlank()) {
                 InfinityPillBadge(
                     text = valueBadge,
@@ -1036,6 +1017,41 @@ fun ConsoleActionRow(
             if (isFocused && enabled) {
                 ConsoleActionBadge(text = resolvedActionBadgeLabel, accent = effectiveTint, solid = true)
             }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleRowTitleBlock(
+    title: String,
+    subtitle: String?,
+    isFocused: Boolean,
+    titleColor: Color = InfinityColors.TextPrimary,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 15.5.sp,
+                lineHeight = 20.sp
+            ),
+            fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
+            color = titleColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp,
+                    lineHeight = 17.sp
+                ),
+                color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -1147,35 +1163,17 @@ fun ConsoleToggleRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val isEnabledActive = checked && enabled
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.5.sp,
-                        lineHeight = 20.sp
-                    ),
-                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                    color = when {
-                        !enabled -> InfinityColors.TextMuted
-                        isEnabledActive -> InfinityColors.EnabledLabelTint
-                        else -> InfinityColors.TextPrimary
-                    },
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp
-                        ),
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            ConsoleRowTitleBlock(
+                title = title,
+                subtitle = subtitle,
+                isFocused = isFocused,
+                titleColor = when {
+                    !enabled -> InfinityColors.TextMuted
+                    isEnabledActive -> InfinityColors.EnabledLabelTint
+                    else -> InfinityColors.TextPrimary
+                },
+                modifier = Modifier.weight(1f)
+            )
             if (isEnabledActive) {
                 InfinityPillBadge(
                     text = "ON",
@@ -1218,7 +1216,8 @@ fun ConsoleStepperRow(
 ) {
     val isAdjusting = isFocused && LocalSettingsAdjustingControl.current
     val isTwoColumn = LocalSettingsTwoColumnMode.current
-    val confirmGlyph = buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val confirmGlyph = buttonGlyphsFor(LocalButtonGlyphGeneration.current, swapConfirmBack = swapConfirmBack).confirm
     var lastDirection by remember { mutableIntStateOf(1) }
     val triggerStep: (Int) -> Unit = { delta ->
         lastDirection = if (delta >= 0) 1 else -1
@@ -1253,33 +1252,14 @@ fun ConsoleStepperRow(
                     shape = RoundedCornerShape(9.dp)
                 )
             }
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.5.sp,
-                        lineHeight = 20.sp
-                    ),
-                    fontWeight = if (isFocused) FontWeight.Bold else FontWeight.SemiBold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!subtitle.isNullOrBlank()) {
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 13.sp,
-                            lineHeight = 17.sp
-                        ),
-                        color = if (isFocused) InfinityColors.TextPrimary.copy(alpha = 0.88f) else InfinityColors.TextSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            ConsoleRowTitleBlock(
+                title = title,
+                subtitle = subtitle,
+                isFocused = isFocused,
+                modifier = Modifier.weight(1f)
+            )
 
-            val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
+            val glyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current, swapConfirmBack = swapConfirmBack)
             if (isAdjusting) {
                 ConsoleActionBadge(
                     text = "◄ ► • $confirmGlyph Done",
@@ -1348,11 +1328,11 @@ fun ConsoleStepperRow(
                         targetState = currentValue,
                         transitionSpec = {
                             val dir = if (lastDirection >= 0) 1 else -1
-                            (slideInHorizontally(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dir * it / 3 } +
-                                fadeIn(tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing)))
+                            (slideInHorizontally(tween(210, easing = ConsoleMotion.EmphasizedEase)) { dir * it / 3 } +
+                                fadeIn(tween(190, easing = ConsoleMotion.GentleEase)))
                                 .togetherWith(
-                                    slideOutHorizontally(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { -dir * it / 3 } +
-                                        fadeOut(tween(180, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                                    slideOutHorizontally(tween(170, easing = ConsoleMotion.EmphasizedEase)) { -dir * it / 3 } +
+                                        fadeOut(tween(160, easing = ConsoleMotion.GentleEase))
                                 )
                                 .using(SizeTransform(clip = false))
                         },
@@ -1419,7 +1399,8 @@ fun ConsoleSliderRow(
     val isMuted = clamped <= 0.005f
     val percentInt = (clamped * 100f).roundToInt()
     val readoutText = if (isMuted) "Off" else "$percentInt%"
-    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current, swapConfirmBack = swapConfirmBack).confirm
     val animatedFill by animateFloatAsState(
         targetValue = clamped,
         animationSpec = ConsoleMotion.MicroFloatSpec,
@@ -1484,7 +1465,7 @@ fun ConsoleSliderRow(
                 }
             }
 
-            val sliderGlyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current)
+            val sliderGlyphs = buttonGlyphsFor(LocalButtonGlyphGeneration.current, swapConfirmBack = swapConfirmBack)
             if (isAdjusting) {
                 ConsoleActionBadge(
                     text = "◄ ► • $resolvedConfirmGlyph Done",
@@ -1663,7 +1644,10 @@ fun ConsoleSubpageCardRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(LocalButtonGlyphGeneration.current).confirm
+    val resolvedConfirmGlyph = confirmGlyph ?: buttonGlyphsFor(
+        LocalButtonGlyphGeneration.current,
+        swapConfirmBack = LocalSwapConfirmBackButtons.current
+    ).confirm
     val chevronOffsetDpState = animateFloatAsState(
         targetValue = if (isFocused) 4f else 0f,
         animationSpec = ConsoleMotion.FocusSpring,
@@ -1776,7 +1760,7 @@ fun ControllerTextFieldRow(
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
+    val glyphs = buttonGlyphsFor(glyphGeneration, swapConfirmBack = LocalSwapConfirmBackButtons.current)
     val isEditing = activeTextEditId == fieldId
     val focusRequester = remember(fieldId) { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -1851,7 +1835,7 @@ fun ControllerTextFieldRow(
     )
     val leftBarHeight by animateDpAsState(
         targetValue = if (isFocused || isEditing) 22.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "textFieldLeftBar"
     )
 
@@ -2202,7 +2186,10 @@ fun InlineServiceConnectBar(
     modifier: Modifier = Modifier
 ) {
     val glyphGeneration = LocalButtonGlyphGeneration.current
-    val glyphs = remember(glyphGeneration) { buttonGlyphsFor(glyphGeneration) }
+    val swapConfirmBack = LocalSwapConfirmBackButtons.current
+    val glyphs = remember(glyphGeneration, swapConfirmBack) {
+        buttonGlyphsFor(glyphGeneration, swapConfirmBack = swapConfirmBack)
+    }
     val resolvedConfirmGlyph = confirmGlyph ?: glyphs.confirm
     val isConnecting = status.phase == ConnectionTestPhase.CONNECTING
     val effectiveEnabled = enabled && !isConnecting
@@ -2645,18 +2632,18 @@ fun ConsoleModalBackdrop(
                         .widthIn(max = maxWidthDp.dp)
                         .heightIn(max = 680.dp)
                         .fillMaxHeight(maxHeightFraction)
-                        .drawBehind {
+                        .drawWithCache {
                             val outline = modalShape.createOutline(size, layoutDirection, this)
-                            drawOutline(
-                                outline = outline,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        accent.copy(alpha = 0.24f),
-                                        secondaryAccent.copy(alpha = 0.20f)
-                                    )
-                                ),
-                                style = Stroke(width = 5.5.dp.toPx())
+                            val haloBrush = Brush.linearGradient(
+                                colors = listOf(
+                                    accent.copy(alpha = 0.24f),
+                                    secondaryAccent.copy(alpha = 0.20f)
+                                )
                             )
+                            val haloStroke = Stroke(width = 5.5.dp.toPx())
+                            onDrawBehind {
+                                drawOutline(outline = outline, brush = haloBrush, style = haloStroke)
+                            }
                         }
                         .clip(modalShape)
                         .background(

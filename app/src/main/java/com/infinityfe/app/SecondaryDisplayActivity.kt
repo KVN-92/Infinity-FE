@@ -671,6 +671,7 @@ class SecondaryDisplayActivity : ComponentActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         markInstanceAlive()
         markInstanceResumed(true)
+        appContainer.dualScreenCoordinator.markUserDismissedSecondary(false)
         appContainer.dualScreenCoordinator.setSecondaryExternalActivityOpen(false)
         viewModel.refreshSystemPermissions()
         applyImmersiveLandscapeSystemBars(window)
@@ -1170,7 +1171,6 @@ class SecondaryDisplayActivity : ComponentActivity() {
             context: Context,
             displayId: Int,
             hostDisplayId: Int = Display.DEFAULT_DISPLAY,
-            @Suppress("UNUSED_PARAMETER") preferSecondaryHomeAlias: Boolean = false,
             diagnostics: DiagnosticsLogStore? = null
         ): Boolean {
             return try {

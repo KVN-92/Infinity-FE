@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.rommPlatformTileId
@@ -13,6 +14,7 @@ import com.infinityfe.app.romm.RommRom
 import com.infinityfe.app.ui.components.ConnectionTestPhase
 import com.infinityfe.app.ui.components.ServiceConnectionStatus
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -94,25 +96,24 @@ internal fun InfinityViewModel.triggerBatchScrapeImpl(onlyMissingCover: Boolean)
     coordinator.postStatus("Scheduled background media scrape")
 }
 
-internal fun InfinityViewModel.saveScraperCredentialsImpl(
-    steamGridKey: String,
-    ssUser: String,
-    ssPass: String
-) {
+internal fun InfinityViewModel.setPrimaryArtworkScraperImpl(scraper: PrimaryArtworkScraper) {
     viewModelScope.launch {
-        settingsRepo.setScraperCredentials(steamGridKey.trim(), ssUser.trim(), ssPass)
-        coordinator.postStatus("Scraper credentials saved")
+        settingsRepo.setPrimaryArtworkScraper(scraper)
+        coordinator.postStatus("Primary box art source: ${scraper.shortLabel}")
     }
 }
 
-internal fun InfinityViewModel.testAndSaveSteamGridDbImpl(
-    steamGridKey: String,
-    ssUser: String,
-    ssPass: String
-) {
+internal fun InfinityViewModel.saveScraperCredentialsImpl(steamGridKey: String) {
+    viewModelScope.launch {
+        settingsRepo.setScraperCredentials(steamGridKey.trim())
+        coordinator.postStatus("SteamGridDB key saved")
+    }
+}
+
+internal fun InfinityViewModel.testAndSaveSteamGridDbImpl(steamGridKey: String) {
     viewModelScope.launch {
         val cleanKey = steamGridKey.trim()
-        settingsRepo.setScraperCredentials(cleanKey, ssUser.trim(), ssPass)
+        settingsRepo.setScraperCredentials(cleanKey)
         _steamGridDbTestStatus.value = ServiceConnectionStatus(
             phase = ConnectionTestPhase.CONNECTING,
             message = "Saving key and checking SteamGridDB..."
@@ -130,39 +131,6 @@ internal fun InfinityViewModel.testAndSaveSteamGridDbImpl(
                 val msg = err.message?.takeIf { it.isNotBlank() }
                     ?: "Saved, but could not verify SteamGridDB key."
                 _steamGridDbTestStatus.value = ServiceConnectionStatus(
-                    phase = ConnectionTestPhase.ERROR,
-                    message = msg
-                )
-            }
-        )
-    }
-}
-
-internal fun InfinityViewModel.testAndSaveScreenScraperImpl(
-    steamGridKey: String,
-    ssUser: String,
-    ssPass: String
-) {
-    viewModelScope.launch {
-        val cleanUser = ssUser.trim()
-        settingsRepo.setScraperCredentials(steamGridKey.trim(), cleanUser, ssPass)
-        _screenScraperTestStatus.value = ServiceConnectionStatus(
-            phase = ConnectionTestPhase.CONNECTING,
-            message = "Saving login and connecting to ScreenScraper..."
-        )
-        val result = container.metadataScraperManager.verifyScreenScraperCredentials(cleanUser, ssPass)
-        result.fold(
-            onSuccess = { msg ->
-                _screenScraperTestStatus.value = ServiceConnectionStatus(
-                    phase = ConnectionTestPhase.SUCCESS,
-                    message = msg
-                )
-                coordinator.postStatus(msg)
-            },
-            onFailure = { err ->
-                val msg = err.message?.takeIf { it.isNotBlank() }
-                    ?: "Saved, but could not verify ScreenScraper login."
-                _screenScraperTestStatus.value = ServiceConnectionStatus(
                     phase = ConnectionTestPhase.ERROR,
                     message = msg
                 )
@@ -469,7 +437,7 @@ private fun isWifiOrUnmeteredConnected(context: android.content.Context): Boolea
 
 internal fun InfinityViewModel.triggerLibraryScanImpl(forceFullRescan: Boolean) {
     viewModelScope.launch {
-        val s = uiState.value.settings
+        val s = settingsRepo.settingsFlow.first()
         container.romScanner.scanLibrary(
             romRootPath = s.romRootPath,
             romRootTreeUri = s.romRootTreeUri,
@@ -485,13 +453,13 @@ internal fun InfinityViewModel.triggerLibraryScanImpl(forceFullRescan: Boolean) 
         if (fp.isNotBlank() && fp != s.lastFolderDeltaFingerprint) {
             settingsRepo.setLastFolderDeltaFingerprint(fp)
         }
-        val latest = uiState.value
+        val latestSettings = settingsRepo.settingsFlow.first()
         val hasMissingCovers = withContext(Dispatchers.IO) {
             container.database.gameDao().getAllGames().any { it.coverArtPath.isNullOrBlank() }
         }
-        if (latest.settings.autoScrapeAfterScan &&
-            !latest.settings.isChildModeActive &&
-            !latest.scrapeProgress.isScraping &&
+        if (latestSettings.autoScrapeAfterScan &&
+            !latestSettings.isChildModeActive &&
+            !container.metadataScraperManager.progress.value.isScraping &&
             isWifiOrUnmeteredConnected(container.appContext) &&
             hasMissingCovers
         ) {

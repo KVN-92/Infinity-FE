@@ -267,7 +267,7 @@ fun DownloadsNavigatorPane(
                         drawableRes = downloadsStudioIllustrationRes(isDualScreen),
                         title = if (isScrapingTab) "Cover art scraper is ready" else "Transfer queue is clear",
                         subtitle = if (isScrapingTab) {
-                            "Select Find Missing Art above to pull retail box art from Local media, RomM, ScreenScraper, SteamGridDB, or Libretro."
+                            "Select Find Missing Art above to pull retail box art from Local media, Libretro, RomM, or SteamGridDB."
                         } else {
                             "Queue ROM downloads from RomM Server or run Find Missing Art above — background transfers continue while you play."
                         },

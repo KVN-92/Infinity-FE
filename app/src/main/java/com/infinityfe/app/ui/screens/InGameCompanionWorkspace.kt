@@ -506,7 +506,7 @@ fun InGameCompanionPowerWorkspace(
                             text = "SESSION NOTES & CODES",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = InfinityMonoFont,
-                                fontSize = 9.5.sp,
+                                fontSize = 11.sp,
                                 letterSpacing = 0.8.sp
                             ),
                             fontWeight = FontWeight.SemiBold,
@@ -686,7 +686,7 @@ private fun CompanionWalkthroughTextReader(
         ) {
             Text(
                 text = "Open a .TXT or .MD walkthrough file for searchable in-game reading with automatic scroll bookmarking.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                 color = InfinityColors.TextSecondary
             )
             if (onPickWalkthrough != null) {
@@ -828,7 +828,7 @@ private fun CompanionWalkthroughTextReader(
             Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                 Text(
                     text = "Unable to read guide file. Tap Change to re-attach your .TXT or .MD guide.",
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     color = InfinityColors.TextSecondary
                 )
             }
@@ -853,8 +853,8 @@ private fun CompanionWalkthroughTextReader(
                         text = if (line.isBlank()) " " else line,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = if (isMarkdownHeader) 13.5.sp else 12.sp,
-                            lineHeight = 17.sp
+                            fontSize = if (isMarkdownHeader) 15.sp else 13.5.sp,
+                            lineHeight = 19.5.sp
                         ),
                         fontWeight = if (isMarkdownHeader || isActiveHit) FontWeight.Bold else FontWeight.Normal,
                         color = when {
@@ -896,7 +896,7 @@ private fun CompanionAchievementsTab(
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
             Text(
                 text = "Connect RetroAchievements to track live trophies and missables for this game.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                 color = InfinityColors.TextSecondary
             )
         }
@@ -949,7 +949,7 @@ private fun CompanionAchievementsTab(
                         ) {
                             Text(
                                 text = ach.title,
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
                                 maxLines = 1,
@@ -961,7 +961,7 @@ private fun CompanionAchievementsTab(
                                     text = "MISSABLE",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = InfinityMonoFont,
-                                        fontSize = 9.sp
+                                        fontSize = 10.5.sp
                                     ),
                                     fontWeight = FontWeight.Bold,
                                     color = InfinityColors.Warning
@@ -970,7 +970,10 @@ private fun CompanionAchievementsTab(
                         }
                         Text(
                             text = ach.description,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.bodySmall.copy(
+                                fontSize = 13.sp,
+                                lineHeight = 17.5.sp
+                            ),
                             color = InfinityColors.TextSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
@@ -978,7 +981,7 @@ private fun CompanionAchievementsTab(
                     }
                     Text(
                         text = "${ach.points}p",
-                        style = MaterialTheme.typography.labelMedium.copy(
+                        style = MaterialTheme.typography.labelLarge.copy(
                             fontFamily = InfinityMonoFont,
                             fontFeatureSettings = "tnum"
                         ),
@@ -1013,7 +1016,7 @@ private fun CompanionZoomableMapTab(
         ) {
             Text(
                 text = "Attach a world map, manual page, or move list image for pinch-to-zoom reference.",
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                 color = InfinityColors.TextSecondary
             )
             if (onAddImage != null) {

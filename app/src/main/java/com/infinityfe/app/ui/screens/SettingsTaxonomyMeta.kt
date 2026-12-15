@@ -131,12 +131,12 @@ internal fun subcategoryStatusBadge(sub: SettingsSubcategory, uiState: InfinityU
 
         SettingsSubcategory.ONLINE_TAB -> {
             val services = buildList {
+                add(s.primaryArtworkScraper.shortLabel)
                 if (uiState.rommState.isConnected) add("RomM")
                 if (uiState.raState.isLoggedIn) add("RA")
-                if (s.screenScraperUser.isNotBlank()) add("SS")
                 if (s.steamGridDbApiKey.isNotBlank()) add("SGDB")
-            }
-            if (services.isEmpty()) "Optional" else services.joinToString(" • ")
+            }.distinct()
+            services.joinToString(" • ")
         }
 
         SettingsSubcategory.SYSTEM_TAB ->

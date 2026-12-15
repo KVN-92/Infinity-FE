@@ -247,7 +247,7 @@ fun SetupWizardBottomPreview(
                         text = "INFINITY SETUP",
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontFamily = InfinityDisplayFont,
-                            fontSize = if (compact) 12.sp else 13.sp,
+                            fontSize = if (compact) 13.5.sp else 14.5.sp,
                             letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -261,7 +261,7 @@ fun SetupWizardBottomPreview(
                     text = "STEP $step / ${SetupWizardUiState.TOTAL_STEPS}",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = if (compact) 10.5.sp else 11.5.sp,
+                        fontSize = if (compact) 12.sp else 13.sp,
                         letterSpacing = 0.7.sp,
                         fontWeight = FontWeight.SemiBold,
                         fontFeatureSettings = "tnum"
@@ -320,7 +320,7 @@ fun SetupWizardBottomPreview(
                                 text = "WELCOME",
                                 style = MaterialTheme.typography.labelMedium.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = if (compact) 11.sp else 12.sp,
+                                    fontSize = if (compact) 12.5.sp else 13.5.sp,
                                     letterSpacing = 0.9.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
@@ -331,7 +331,7 @@ fun SetupWizardBottomPreview(
                                 text = "Tap Start Setup above, or tap an unlocked step below.",
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = InfinityBodyFont,
-                                    fontSize = if (compact) 10.5.sp else 11.5.sp
+                                    fontSize = if (compact) 12.sp else 13.sp
                                 ),
                                 color = InfinityColors.TextSecondary,
                                 maxLines = 1,
@@ -342,7 +342,7 @@ fun SetupWizardBottomPreview(
                             text = "ACTIVE",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = InfinityMonoFont,
-                                fontSize = 9.5.sp,
+                                fontSize = 11.sp,
                                 letterSpacing = 0.8.sp,
                                 fontWeight = FontWeight.Bold
                             ),
@@ -590,7 +590,7 @@ private fun CompanionFramelessChecklistRow(
                         text = entry.title,
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontFamily = InfinityDisplayFont,
-                            fontSize = if (compact) 12.5.sp else 13.5.sp,
+                            fontSize = if (compact) 14.sp else 15.sp,
                             letterSpacing = 0.45.sp,
                             fontWeight = FontWeight.Bold
                         ),
@@ -602,8 +602,8 @@ private fun CompanionFramelessChecklistRow(
                         text = entry.expandedStatus,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = InfinityBodyFont,
-                            fontSize = if (compact) 10.5.sp else 11.5.sp,
-                            lineHeight = if (compact) 13.5.sp else 14.5.sp
+                            fontSize = if (compact) 12.sp else 13.sp,
+                            lineHeight = if (compact) 15.sp else 16.sp
                         ),
                         color = when {
                             entry.requiredAlert -> Color(0xFFFECACA)
@@ -617,7 +617,7 @@ private fun CompanionFramelessChecklistRow(
                     text = if (entry.requiredAlert) "REQUIRED" else "NOW",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.8.sp,
                         fontWeight = FontWeight.Bold
                     ),
@@ -667,7 +667,7 @@ private fun CompanionFramelessChecklistRow(
                     text = "0${entry.stepNumber}",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = if (compact) 10.sp else 10.5.sp,
+                        fontSize = if (compact) 11.2.sp else 12.sp,
                         fontFeatureSettings = "tnum"
                     ),
                     color = if (entry.isUnlocked || entry.isCompleted) {
@@ -681,7 +681,7 @@ private fun CompanionFramelessChecklistRow(
                     text = entry.title,
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = if (compact) 11.sp else 11.8.sp,
+                        fontSize = if (compact) 12.5.sp else 13.5.sp,
                         letterSpacing = 0.35.sp,
                         fontWeight = if (entry.isCompleted) FontWeight.SemiBold else FontWeight.Medium
                     ),
@@ -701,7 +701,7 @@ private fun CompanionFramelessChecklistRow(
                     text = entry.shortStatus,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = if (compact) 10.sp else 10.8.sp,
+                        fontSize = if (compact) 11.2.sp else 12.2.sp,
                         fontWeight = if (entry.isCompleted || entry.requiredAlert) {
                             FontWeight.SemiBold
                         } else {

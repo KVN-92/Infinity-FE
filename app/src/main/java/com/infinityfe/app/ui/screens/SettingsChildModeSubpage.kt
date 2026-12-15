@@ -168,7 +168,10 @@ internal fun ChildAndGuestModeSubpage(
     val coord = uiState.coordinator
     val view = LocalView.current
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = uiState.settings.resolvedGlyphGeneration,
+        swapConfirmBack = uiState.settings.swapConfirmBackButtons
+    )
     val profiles = uiState.settings.childProfiles
     val selectedTab = coord.selectedChildSettingsTabIndex.coerceIn(0, (profiles.size - 1).coerceAtLeast(0))
     val activeProfile = profiles.getOrElse(selectedTab) {

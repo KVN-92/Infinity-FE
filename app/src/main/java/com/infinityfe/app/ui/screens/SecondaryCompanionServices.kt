@@ -215,7 +215,7 @@ internal fun CompanionRommOverview(
                                 text = serverHost.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 11.sp,
                                     letterSpacing = 0.8.sp
                                 ),
                                 fontWeight = FontWeight.SemiBold,
@@ -228,7 +228,7 @@ internal fun CompanionRommOverview(
                             text = rom.name,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = InfinityDisplayFont,
-                                fontSize = 19.sp
+                                fontSize = 21.sp
                             ),
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
@@ -242,7 +242,7 @@ internal fun CompanionRommOverview(
                         if (subline.isNotBlank()) {
                             Text(
                                 text = subline,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                 color = if (localInstalled) InfinityColors.DownloadsSecondary else InfinityColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -307,9 +307,9 @@ internal fun CompanionRommOverview(
                 val baseBg = InfinityColors.ObsidianBase
                 Text(
                     text = summaryText,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.5.sp,
+                        lineHeight = 21.sp
                     ),
                     color = InfinityColors.TextSecondary,
                     maxLines = if (summaryExpanded) Int.MAX_VALUE else 3,
@@ -334,7 +334,7 @@ internal fun CompanionRommOverview(
                         text = if (summaryExpanded) "TAP TO COLLAPSE" else "TAP TO READ MORE",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             letterSpacing = 0.8.sp
                         ),
                         fontWeight = FontWeight.SemiBold,
@@ -415,7 +415,7 @@ internal fun CompanionRommOverview(
                                     text = "${romm.user?.username ?: "ONLINE"} · $serverHost".uppercase(),
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = InfinityMonoFont,
-                                        fontSize = 10.sp,
+                                        fontSize = 11.5.sp,
                                         letterSpacing = 0.8.sp
                                     ),
                                     fontWeight = FontWeight.SemiBold,
@@ -428,7 +428,7 @@ internal fun CompanionRommOverview(
                                 text = highlighted?.name ?: "RomM Cloud Library",
                                 style = MaterialTheme.typography.headlineSmall.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = 23.sp
+                                    fontSize = 25.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
@@ -437,7 +437,7 @@ internal fun CompanionRommOverview(
                             )
                             Text(
                                 text = "${romm.platforms.size} cloud consoles available • Press Confirm on top screen to browse",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                 color = InfinityColors.TextSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -537,7 +537,7 @@ internal fun CompanionRaOverview(
                         text = detail.consoleName.uppercase(),
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             letterSpacing = 0.8.sp
                         ),
                         fontWeight = FontWeight.Bold,
@@ -545,8 +545,9 @@ internal fun CompanionRaOverview(
                     )
                     Text(
                         text = detail.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontFamily = InfinityDisplayFont
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontFamily = InfinityDisplayFont,
+                            fontSize = 19.sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
@@ -556,7 +557,7 @@ internal fun CompanionRaOverview(
                 }
                 Text(
                     text = "${detail.earnedCount}/${detail.numAchievements} · ${detail.earnedPoints}/${detail.totalPoints} pts",
-                    style = MaterialTheme.typography.labelMedium.copy(
+                    style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = InfinityMonoFont,
                         fontFeatureSettings = "tnum"
                     ),
@@ -646,7 +647,7 @@ internal fun CompanionRaOverview(
                             text = "FOCUSED TROPHY",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = InfinityMonoFont,
-                                fontSize = 9.5.sp,
+                                fontSize = 11.sp,
                                 letterSpacing = 0.8.sp
                             ),
                             fontWeight = FontWeight.SemiBold,
@@ -656,7 +657,7 @@ internal fun CompanionRaOverview(
                             text = spotlightAch.title,
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = InfinityDisplayFont,
-                                fontSize = 19.sp
+                                fontSize = 21.sp
                             ),
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
@@ -692,8 +693,8 @@ internal fun CompanionRaOverview(
                     Text(
                         text = spotlightAch.description,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 14.sp,
-                            lineHeight = 20.sp
+                            fontSize = 15.5.sp,
+                            lineHeight = 22.sp
                         ),
                         color = InfinityColors.TextPrimary.copy(alpha = 0.92f)
                     )
@@ -734,7 +735,7 @@ internal fun CompanionRaOverview(
                         text = "RETROACHIEVEMENTS PROFILE",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             letterSpacing = 0.8.sp
                         ),
                         fontWeight = FontWeight.SemiBold,
@@ -744,7 +745,7 @@ internal fun CompanionRaOverview(
                         text = profile?.username ?: ra.username,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontFamily = InfinityDisplayFont,
-                            fontSize = 20.sp
+                            fontSize = 22.sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
@@ -800,7 +801,7 @@ internal fun CompanionRaOverview(
                                 text = highlightedGame.consoleName.uppercase(),
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 9.5.sp,
+                                    fontSize = 11.sp,
                                     letterSpacing = 0.7.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
@@ -810,7 +811,7 @@ internal fun CompanionRaOverview(
                                 text = highlightedGame.title,
                                 style = MaterialTheme.typography.titleMedium.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = 18.sp
+                                    fontSize = 20.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
@@ -819,7 +820,7 @@ internal fun CompanionRaOverview(
                             )
                             Text(
                                 text = "${highlightedGame.bestEarnedCount} / ${highlightedGame.maxPossible} trophies unlocked",
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.5.sp),
                                 color = InfinityColors.TextSecondary
                             )
                         }
@@ -965,7 +966,7 @@ internal fun CompanionDownloadsOverview(
                         )
                         Text(
                             text = e.title,
-                            style = MaterialTheme.typography.labelLarge,
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
                             color = InfinityColors.TextPrimary,
                             maxLines = 1,
@@ -974,7 +975,7 @@ internal fun CompanionDownloadsOverview(
                         )
                         Text(
                             text = "${(activeTransfer.fraction * 100f).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style = MaterialTheme.typography.labelLarge.copy(
                                 fontFamily = InfinityMonoFont,
                                 fontFeatureSettings = "tnum"
                             ),
@@ -1001,11 +1002,11 @@ internal fun CompanionDownloadsOverview(
                                 imageVector = Icons.Rounded.Schedule,
                                 contentDescription = "Estimated time remaining",
                                 tint = InfinityColors.DownloadsSecondary,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(13.dp)
                             )
                             Text(
                                 text = "Est. Time: ${formatCompanionEta(activeEtaSec)}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = InfinityMonoFont),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = InfinityMonoFont),
                                 fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TextPrimary
                             )
@@ -1013,7 +1014,7 @@ internal fun CompanionDownloadsOverview(
                         if (queueEtaSec != null && activeEtaSec != null && queueEtaSec > activeEtaSec + 2L) {
                             Text(
                                 text = "Queue ETA ${formatCompanionEta(queueEtaSec)}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = InfinityMonoFont),
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = InfinityMonoFont),
                                 color = InfinityColors.TextSecondary
                             )
                         }
@@ -1028,7 +1029,7 @@ internal fun CompanionDownloadsOverview(
                     ) {
                         Text(
                             text = "Artwork ${scrape.completed}/${scrape.total} · ${scrape.currentTitle.ifBlank { "Scanning…" }}",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = InfinityColors.DownloadsSecondary,
                             maxLines = 1,
@@ -1037,7 +1038,7 @@ internal fun CompanionDownloadsOverview(
                         )
                         Text(
                             text = "${(scrapeFrac * 100f).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall.copy(
+                            style = MaterialTheme.typography.labelMedium.copy(
                                 fontFamily = InfinityMonoFont,
                                 fontFeatureSettings = "tnum"
                             ),
@@ -1066,7 +1067,7 @@ internal fun CompanionDownloadsOverview(
                     text = "QUEUE IDLE · READY FOR TRANSFERS & SCRAPING",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.7.sp
                     ),
                     fontWeight = FontWeight.SemiBold,
@@ -1082,7 +1083,7 @@ internal fun CompanionDownloadsOverview(
                             text = "$completedCount Done",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = InfinityMonoFont,
-                                fontSize = 9.5.sp
+                                fontSize = 11.sp
                             ),
                             fontWeight = FontWeight.SemiBold,
                             color = InfinityColors.DownloadsSecondary,
@@ -1155,7 +1156,7 @@ private fun CompanionServiceSetupGuide(
                 text = eyebrow,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = InfinityMonoFont,
-                    fontSize = 10.sp,
+                    fontSize = 11.5.sp,
                     letterSpacing = 0.9.sp
                 ),
                 fontWeight = FontWeight.Bold,
@@ -1165,7 +1166,7 @@ private fun CompanionServiceSetupGuide(
                 text = title,
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontFamily = InfinityDisplayFont,
-                    fontSize = 21.sp
+                    fontSize = 23.sp
                 ),
                 fontWeight = FontWeight.Bold,
                 color = InfinityColors.TextPrimary
@@ -1174,9 +1175,9 @@ private fun CompanionServiceSetupGuide(
             steps.forEach { step ->
                 Text(
                     text = step,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.5.sp,
+                        lineHeight = 20.5.sp
                     ),
                     color = InfinityColors.TextSecondary
                 )

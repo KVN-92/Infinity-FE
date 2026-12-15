@@ -87,7 +87,7 @@ fun friendlyTipForCategory(category: SettingsCategory): String = when (category)
     SettingsCategory.FAMILY ->
         "Use Auto-Fill by Rating to quickly build a safe shelf for each child, then allow or block any title manually."
     SettingsCategory.ONLINE ->
-        "Link RomM, ScreenScraper, and SteamGridDB so Wi-Fi scraping fills in crisp retail box art automatically."
+        "Libretro downloads box art free out of the box—you can also link RomM or SteamGridDB for extra covers and synopses."
     SettingsCategory.SYSTEM ->
         "Run Library Health Doctor anytime to check missing ROMs, duplicate dumps, orphaned art cache, and BIOS readiness in one pass."
 }
@@ -147,6 +147,8 @@ fun friendlyTipForSettingKey(key: String): String? = when {
         "Press X on this row anytime to clear your custom music folder and return to the built-in synth."
     key == "ctrl_deadzone" ->
         "Hall-effect sticks feel crisp around 25–35%; older analog sticks usually feel best between 45% and 55%."
+    key == "scraper_primary_source" ->
+        "Libretro Thumbnails needs no account or API key and works right away; RomM and SteamGridDB remain available anytime."
     key == "online_global_search_romm" ->
         "Press Y on the main Console screen to search all local games plus matching titles on your connected RomM server."
     key == "online_pause_downloads_gameplay" ->
@@ -174,7 +176,7 @@ fun friendlyExplanationForCategory(category: SettingsCategory): String = when (c
     SettingsCategory.FAMILY ->
         "Manage 3 kid-friendly profiles, Kid OS Worlds, approved games, daily play timers, Parent PIN, Guest Edit Lock, and Kids Stats."
     SettingsCategory.ONLINE ->
-        "Check RomM and RetroAchievements account status, configure ScreenScraper and SteamGridDB artwork scrapers, global search, and download throttling."
+        "Check RomM and RetroAchievements account status, choose your primary box art source (Libretro default, RomM, or SteamGridDB), global search, and download throttling."
     SettingsCategory.SYSTEM ->
         "Control game-switch confirmation, run Library Health Doctor & BIOS checks, open Backups & Save Vault, manage permissions, and view diagnostic logs."
 }

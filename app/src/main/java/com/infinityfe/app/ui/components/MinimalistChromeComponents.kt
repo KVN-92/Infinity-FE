@@ -1,30 +1,20 @@
 package com.infinityfe.app.ui.components
 
-import android.os.Build
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -37,11 +27,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Apps
@@ -63,9 +53,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -121,9 +110,8 @@ fun pageDrawerIconFor(section: FrontendSection): ImageVector = when (section) {
 }
 
 /**
- * Full-bleed dreamy blurred & darkened artwork backdrop for games, falling back smoothly to a
- * soft glowing ambient color wash when browsing consoles or empty lists.
- * Uses pre-blurred low-resolution cached Coil bitmaps so idle frames stay 0 FPS & thermal-safe.
+ * Full-bleed blurred & darkened artwork backdrop using single-pass Coil crossfades and cached
+ * drawWithCache cinema veils (zero competing AnimatedContent fades, zero per-frame brush allocations).
  */
 @Composable
 fun LivingFullBleedArtworkBackdrop(
@@ -143,131 +131,106 @@ fun LivingFullBleedArtworkBackdrop(
                 .size(64, 64)
                 .allowHardware(false)
                 .transformations(FastBoxBlurTransformation(radius = 4, passes = 2))
-                .crossfade(220)
+                .crossfade(260)
                 .build()
             !artworkPath.isNullOrBlank() -> blurredAmbientBackdropRequest(
                 context = context,
                 pathOrUri = artworkPath,
-                crossfadeMs = 220
+                crossfadeMs = 260
             )
             else -> null
         }
     }
+    var lastRenderedRequest by remember { mutableStateOf<Any?>(null) }
+    if (blurredRequest != null) {
+        lastRenderedRequest = blurredRequest
+    }
+    val hasArtwork = blurredRequest != null
+    val artworkAlphaState = animateFloatAsState(
+        targetValue = if (hasArtwork) 1f else 0f,
+        animationSpec = ConsoleMotion.BackdropCrossfadeSpec,
+        label = "livingBackdropArtAlpha"
+    )
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .neonAmbientBackdrop(accent = accent, secondaryAccent = secondaryAccent)
     ) {
-        AnimatedContent(
-            targetState = blurredRequest,
-            transitionSpec = {
-                fadeIn(animationSpec = tween(320)) togetherWith fadeOut(animationSpec = tween(260))
-            },
-            modifier = Modifier.fillMaxSize(),
-            label = "livingGameArtBackdrop"
-        ) { req ->
-            if (req != null) {
-                Box(modifier = Modifier.fillMaxSize()) {
-                    AsyncImage(
-                        model = req,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                // Subtle zoom eliminates edge bleed after box blur
-                                scaleX = 1.08f
-                                scaleY = 1.08f
-                            }
-                    )
-                    // Silky darkened cinema veil blended with dual radial color pools
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .drawBehind {
-                                val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
-                                drawRect(
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(
-                                            InfinityColors.ObsidianBase.copy(alpha = (darkenAlpha - 0.10f).coerceIn(0.42f, 0.84f)),
-                                            InfinityColors.ObsidianBase.copy(alpha = darkenAlpha.coerceIn(0.52f, 0.86f)),
-                                            InfinityColors.OledBlack.copy(alpha = (darkenAlpha + 0.14f).coerceIn(0.66f, 0.94f))
-                                        )
-                                    )
-                                )
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.21f),
-                                            accent.copy(alpha = 0.07f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width * 0.36f, size.height * 0.28f),
-                                        radius = maxDim * 0.78f
-                                    )
-                                )
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            secondaryAccent.copy(alpha = 0.16f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width * 0.82f, size.height * 0.78f),
-                                        radius = maxDim * 0.68f
-                                    )
-                                )
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            Color.Transparent,
-                                            InfinityColors.OledBlack.copy(alpha = 0.42f)
-                                        ),
-                                        center = Offset(size.width * 0.5f, size.height * 0.48f),
-                                        radius = maxDim * 0.82f
-                                    )
-                                )
-                                // Cross-hinge downward glow pool at bottom edge pouring into Display 1
-                                drawRect(
-                                    brush = Brush.radialGradient(
-                                        colors = listOf(
-                                            accent.copy(alpha = 0.22f),
-                                            secondaryAccent.copy(alpha = 0.10f),
-                                            Color.Transparent
-                                        ),
-                                        center = Offset(size.width * 0.50f, size.height * 1.03f),
-                                        radius = (size.width * 0.64f).coerceAtLeast(1f)
-                                    )
-                                )
-                            }
-                    )
-                }
-            } else {
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .drawBehind {
-                            drawRect(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        accent.copy(alpha = 0.18f),
-                                        secondaryAccent.copy(alpha = 0.08f),
-                                        Color.Transparent
-                                    ),
-                                    center = Offset(size.width * 0.50f, size.height * 1.03f),
-                                    radius = (size.width * 0.62f).coerceAtLeast(1f)
-                                )
-                            )
-                        }
-                )
-            }
+        val activeRequest = blurredRequest ?: lastRenderedRequest
+        if (activeRequest != null) {
+            AsyncImage(
+                model = activeRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = artworkAlphaState.value
+                        scaleX = 1.08f
+                        scaleY = 1.08f
+                    }
+            )
         }
+
+        // Cached darkened cinema veil & cross-hinge ambient glow pools
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+                    val topAlpha = (darkenAlpha - 0.10f).coerceIn(0.42f, 0.84f)
+                    val midAlpha = darkenAlpha.coerceIn(0.52f, 0.86f)
+                    val botAlpha = (darkenAlpha + 0.14f).coerceIn(0.66f, 0.94f)
+
+                    val veilBrush = Brush.verticalGradient(
+                        listOf(
+                            InfinityColors.ObsidianBase.copy(alpha = topAlpha),
+                            InfinityColors.ObsidianBase.copy(alpha = midAlpha),
+                            InfinityColors.OledBlack.copy(alpha = botAlpha)
+                        )
+                    )
+                    val primaryPoolBrush = Brush.radialGradient(
+                        colors = listOf(accent.copy(alpha = 0.21f), accent.copy(alpha = 0.07f), Color.Transparent),
+                        center = Offset(size.width * 0.36f, size.height * 0.28f),
+                        radius = maxDim * 0.78f
+                    )
+                    val secondaryPoolBrush = Brush.radialGradient(
+                        colors = listOf(secondaryAccent.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width * 0.82f, size.height * 0.78f),
+                        radius = maxDim * 0.68f
+                    )
+                    val vignetteBrush = Brush.radialGradient(
+                        colors = listOf(Color.Transparent, InfinityColors.OledBlack.copy(alpha = 0.42f)),
+                        center = Offset(size.width * 0.5f, size.height * 0.48f),
+                        radius = maxDim * 0.82f
+                    )
+                    val hingeBrush = Brush.radialGradient(
+                        colors = listOf(
+                            accent.copy(alpha = if (hasArtwork) 0.22f else 0.18f),
+                            secondaryAccent.copy(alpha = if (hasArtwork) 0.10f else 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.50f, size.height * 1.03f),
+                        radius = (size.width * 0.64f).coerceAtLeast(1f)
+                    )
+
+                    onDrawBehind {
+                        if (artworkAlphaState.value > 0.01f) {
+                            drawRect(brush = veilBrush)
+                            drawRect(brush = primaryPoolBrush)
+                            drawRect(brush = secondaryPoolBrush)
+                            drawRect(brush = vignetteBrush)
+                        }
+                        drawRect(brush = hingeBrush)
+                    }
+                }
+        )
     }
 }
 
 /**
  * Tiny frosted smoked-glass circle button with crisp white icon and whisper-thin top-lit rim.
- * Used for top-left floating Search, View, and Sort controls on Local Library & RomM.
  */
 @Composable
 fun FloatingCornerCircleIconButton(
@@ -315,13 +278,14 @@ fun FloatingCornerCircleIconButton(
 }
 
 /**
- * Invisible 24dp left-edge horizontal drag zone that glides open the Left Slide-Out Page Drawer
- * on touch with zero permanent chrome cluttering the viewport.
+ * Shared invisible 24dp edge horizontal drag zone for Left Page Menu & Right Quick Controls drawers.
  */
 @Composable
-fun LeftEdgeDrawerSwipeZone(
+internal fun EdgeDrawerSwipeZone(
+    fromStart: Boolean,
     enabled: Boolean,
-    onOpenDrawer: () -> Unit,
+    testTag: String,
+    onOpen: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (!enabled) return
@@ -333,8 +297,8 @@ fun LeftEdgeDrawerSwipeZone(
             .fillMaxHeight()
             .width(24.dp)
             .systemGestureExclusion()
-            .testTag("left_edge_drawer_swipe_zone")
-            .pointerInput(enabled) {
+            .testTag(testTag)
+            .pointerInput(enabled, fromStart) {
                 detectHorizontalDragGestures(
                     onDragStart = {
                         accumulatedDrag = 0f
@@ -349,13 +313,14 @@ fun LeftEdgeDrawerSwipeZone(
                         triggered = false
                     },
                     onHorizontalDrag = { change, dragAmount ->
-                        if (dragAmount > 0f && !triggered) {
-                            accumulatedDrag += dragAmount
+                        val directionalDelta = if (fromStart) dragAmount else -dragAmount
+                        if (directionalDelta > 0f && !triggered) {
+                            accumulatedDrag += directionalDelta
                             if (accumulatedDrag >= 36f) {
                                 triggered = true
                                 change.consume()
                                 InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
-                                onOpenDrawer()
+                                onOpen()
                             }
                         }
                     }
@@ -364,46 +329,49 @@ fun LeftEdgeDrawerSwipeZone(
     )
 }
 
-/**
- * Applies subtle blur behind the left slide-out drawer on API 31+ (Android 12+) with graceful
- * zero-cost pass-through on Android 10–11 where the dimmed obsidian veil carries the separation.
- */
-fun Modifier.drawerBackdropBlur(active: Boolean): Modifier {
-    if (!active || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return this
-    return this.blur(radius = 12.dp)
+@Composable
+fun LeftEdgeDrawerSwipeZone(
+    enabled: Boolean,
+    onOpenDrawer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    EdgeDrawerSwipeZone(
+        fromStart = true,
+        enabled = enabled,
+        testTag = "left_edge_drawer_swipe_zone",
+        onOpen = onOpenDrawer,
+        modifier = modifier
+    )
 }
 
 /**
- * Minimalist full-height flush Left Slide-Out Page Drawer (~27% width, 220dp–284dp):
- * - Spans 100% top-to-bottom flush against the left display edge with zero top/left/bottom borders
- *   and only a subtle 1dp vertical hairline along the right edge
- * - Top header: glowing ∞ mark + `INFINITY LAUNCHER` title (no Options pill clutter)
- * - Middle: 5 core pages with bare signature-colored icons, larger single-line titles,
- *   plain unboxed monospace count numbers, and a soft borderless fill + slim left accent bar
- * - Bottom: subtle hairline divider + full-width vertical `All Apps` row for pure 1D Up/Down navigation
+ * Zero-stutter pass-through: full-screen dynamic `Modifier.blur()` over live scenes stalls GPU
+ * frames on drawer entry/exit; the dimmed OLED veil inside [FlushSideDrawerOverlayShell] carries
+ * clean separation at full 60–120 FPS.
+ */
+fun Modifier.drawerBackdropBlur(active: Boolean): Modifier = this
+
+/**
+ * Unified full-height flush smoked-glass side drawer shell shared by both the Left Page Menu
+ * (`fromStart = true`) and Right Quick Controls Drawer (`fromStart = false`).
  */
 @Composable
-fun LeftSlideOutPageDrawerOverlay(
+internal fun FlushSideDrawerOverlayShell(
+    fromStart: Boolean,
     visible: Boolean,
-    activeSection: FrontendSection,
-    focusedIndex: Int,
-    activeActivityCount: Int,
-    isControllerMode: Boolean,
-    onSelectSection: (FrontendSection) -> Unit,
-    onOpenAllApps: () -> Unit,
-    onFocusIndex: (Int) -> Unit,
+    overlayTestTag: String,
+    sheetTestTag: String,
+    accent: Color,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
-    pageBadgeCounts: Map<FrontendSection, String> = emptyMap()
+    sheetContent: @Composable (tightHeight: Boolean) -> Unit
 ) {
-    val accent = LocalAccentColor.current
-    val secondaryAccent = LocalSecondaryAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(170)),
-        exit = fadeOut(animationSpec = tween(140)),
+        enter = ConsoleMotion.backdropEnterTransition(),
+        exit = ConsoleMotion.backdropExitTransition(),
         modifier = modifier.fillMaxSize()
     ) {
         BackHandler(enabled = visible) {
@@ -414,7 +382,7 @@ fun LeftSlideOutPageDrawerOverlay(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("left_page_drawer_overlay")
+                .testTag(overlayTestTag)
         ) {
             val drawerWidth = (maxWidth * 0.27f).coerceIn(220.dp, 284.dp)
             val tightHeight = maxHeight < 460.dp || metrics.isCompactHeight
@@ -423,13 +391,14 @@ fun LeftSlideOutPageDrawerOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f))
-                    .pointerInput(Unit) {
+                    .background(Color.Black.copy(alpha = 0.64f))
+                    .pointerInput(fromStart) {
                         detectHorizontalDragGestures(
                             onDragStart = { scrimSwipeDrag = 0f },
                             onHorizontalDrag = { _, dragAmount ->
-                                if (dragAmount < 0f) {
-                                    scrimSwipeDrag += -dragAmount
+                                val dismissDelta = if (fromStart) -dragAmount else dragAmount
+                                if (dismissDelta > 0f) {
+                                    scrimSwipeDrag += dismissDelta
                                     if (scrimSwipeDrag >= 36f) {
                                         scrimSwipeDrag = 0f
                                         onDismiss()
@@ -452,20 +421,14 @@ fun LeftSlideOutPageDrawerOverlay(
             var sheetSwipeDrag by remember { mutableFloatStateOf(0f) }
             Box(
                 modifier = Modifier
-                    .align(Alignment.CenterStart)
+                    .align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd)
                     .fillMaxHeight()
                     .width(drawerWidth)
                     .animateEnterExit(
-                        enter = slideInHorizontally(
-                            animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
-                            initialOffsetX = { -it }
-                        ),
-                        exit = slideOutHorizontally(
-                            animationSpec = tween(150),
-                            targetOffsetX = { -it }
-                        )
+                        enter = if (fromStart) ConsoleMotion.drawerEnterFromLeft() else ConsoleMotion.drawerEnterFromRight(),
+                        exit = if (fromStart) ConsoleMotion.drawerExitToLeft() else ConsoleMotion.drawerExitToRight()
                     )
-                    .testTag("left_page_drawer_sheet")
+                    .testTag(sheetTestTag)
                     .clip(RectangleShape)
                     .background(
                         Brush.verticalGradient(
@@ -475,28 +438,32 @@ fun LeftSlideOutPageDrawerOverlay(
                             )
                         )
                     )
-                    .drawBehind {
+                    .drawWithCache {
                         val strokePx = 1.dp.toPx()
-                        val edgeX = (size.width - strokePx * 0.5f).coerceAtLeast(0f)
-                        drawLine(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color.White.copy(alpha = 0.16f),
-                                    Color.White.copy(alpha = 0.11f),
-                                    Color.White.copy(alpha = 0.07f)
-                                )
-                            ),
-                            start = Offset(edgeX, 0f),
-                            end = Offset(edgeX, size.height),
-                            strokeWidth = strokePx
+                        val edgeX = if (fromStart) (size.width - strokePx * 0.5f).coerceAtLeast(0f) else strokePx * 0.5f
+                        val edgeBrush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.16f),
+                                Color.White.copy(alpha = 0.11f),
+                                Color.White.copy(alpha = 0.07f)
+                            )
                         )
+                        onDrawBehind {
+                            drawLine(
+                                brush = edgeBrush,
+                                start = Offset(edgeX, 0f),
+                                end = Offset(edgeX, size.height),
+                                strokeWidth = strokePx
+                            )
+                        }
                     }
-                    .pointerInput(Unit) {
+                    .pointerInput(fromStart) {
                         detectHorizontalDragGestures(
                             onDragStart = { sheetSwipeDrag = 0f },
                             onHorizontalDrag = { _, dragAmount ->
-                                if (dragAmount < 0f) {
-                                    sheetSwipeDrag += -dragAmount
+                                val dismissDelta = if (fromStart) -dragAmount else dragAmount
+                                if (dismissDelta > 0f) {
+                                    sheetSwipeDrag += dismissDelta
                                     if (sheetSwipeDrag >= 36f) {
                                         sheetSwipeDrag = 0f
                                         onDismiss()
@@ -510,113 +477,144 @@ fun LeftSlideOutPageDrawerOverlay(
                         indication = null
                     ) {}
             ) {
-                Column(
+                sheetContent(tightHeight)
+            }
+        }
+    }
+}
+
+@Composable
+fun LeftSlideOutPageDrawerOverlay(
+    visible: Boolean,
+    activeSection: FrontendSection,
+    focusedIndex: Int,
+    activeActivityCount: Int,
+    isControllerMode: Boolean,
+    onSelectSection: (FrontendSection) -> Unit,
+    onOpenAllApps: () -> Unit,
+    onFocusIndex: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    pageBadgeCounts: Map<FrontendSection, String> = emptyMap()
+) {
+    val accent = LocalAccentColor.current
+    val secondaryAccent = LocalSecondaryAccentColor.current
+    val metrics = LocalThorDisplayMetrics.current
+
+    FlushSideDrawerOverlayShell(
+        fromStart = true,
+        visible = visible,
+        overlayTestTag = "left_page_drawer_overlay",
+        sheetTestTag = "left_page_drawer_sheet",
+        accent = accent,
+        onDismiss = onDismiss,
+        modifier = modifier
+    ) { tightHeight ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Vertical + WindowInsetsSides.Start
+                    )
+                )
+                .padding(
+                    horizontal = if (metrics.isCompactDisplay) 9.dp else 13.dp,
+                    vertical = if (tightHeight) 10.dp else 16.dp
+                ),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (tightHeight) 14.dp else 20.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(
-                            WindowInsets.safeDrawing.only(
-                                WindowInsetsSides.Vertical + WindowInsetsSides.Start
-                            )
-                        )
-                        .padding(
-                            horizontal = if (metrics.isCompactDisplay) 9.dp else 13.dp,
-                            vertical = if (tightHeight) 10.dp else 16.dp
-                        ),
-                    verticalArrangement = Arrangement.SpaceBetween
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .testTag("left_drawer_brand_header")
                 ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(if (tightHeight) 14.dp else 20.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(9.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                .testTag("left_drawer_brand_header")
-                        ) {
-                            InfinityBrandMark(
-                                width = 28.dp,
-                                height = 15.dp,
-                                accent = accent,
-                                showAmbientHalo = true,
-                                contentDescriptionText = "Infinity Launcher"
-                            )
-                            Text(
-                                text = "INFINITY",
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontFamily = InfinityBrandWordmarkFont,
-                                    fontSize = 12.5.sp,
-                                    letterSpacing = 1.6.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                    InfinityBrandMark(
+                        width = 28.dp,
+                        height = 15.dp,
+                        accent = accent,
+                        showAmbientHalo = true,
+                        contentDescriptionText = "Infinity Launcher"
+                    )
+                    Text(
+                        text = "INFINITY",
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontFamily = InfinityBrandWordmarkFont,
+                            fontSize = 12.5.sp,
+                            letterSpacing = 1.6.sp
+                        ),
+                        fontWeight = FontWeight.Bold,
+                        color = InfinityColors.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(if (tightHeight) 10.dp else 14.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .verticalScroll(rememberScrollState())
-                        ) {
-                            FrontendSection.entries.forEachIndexed { idx, section ->
-                                val isCurrentPage = section == activeSection
-                                val isRowFocused = isControllerMode && focusedIndex == idx
-                                val dynamicBadge = pageBadgeCounts[section]
-                                    ?: if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
-                                        "$activeActivityCount"
-                                    } else null
-                                val sectionPrimary = InfinityColors.sectionSignatureColor(section)
-                                val sectionSecondary = InfinityColors.sectionSecondaryColor(section)
-                                LeftDrawerMinimalNavRow(
-                                    icon = pageDrawerIconFor(section),
-                                    label = section.label,
-                                    countText = dynamicBadge,
-                                    rowAccent = sectionPrimary,
-                                    rowSecondary = sectionSecondary,
-                                    isActivePage = isCurrentPage,
-                                    isFocused = isRowFocused,
-                                    compact = tightHeight,
-                                    onClick = {
-                                        onFocusIndex(idx)
-                                        onSelectSection(section)
-                                    },
-                                    testTag = "left_drawer_item_${section.name.lowercase()}"
-                                )
-                            }
-                        }
-                    }
-
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(if (tightHeight) 6.dp else 8.dp)
-                    ) {
-                        HorizontalDivider(
-                            color = Color.White.copy(alpha = 0.08f),
-                            thickness = 0.75.dp,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
-
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(if (tightHeight) 10.dp else 14.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    FrontendSection.entries.forEachIndexed { idx, section ->
+                        val isCurrentPage = section == activeSection
+                        val isRowFocused = isControllerMode && focusedIndex == idx
+                        val dynamicBadge = pageBadgeCounts[section]
+                            ?: if (section == FrontendSection.DOWNLOADS && activeActivityCount > 0) {
+                                "$activeActivityCount"
+                            } else null
+                        val sectionPrimary = InfinityColors.sectionSignatureColor(section)
+                        val sectionSecondary = InfinityColors.sectionSecondaryColor(section)
                         LeftDrawerMinimalNavRow(
-                            icon = Icons.Rounded.Apps,
-                            label = "All Apps",
-                            countText = null,
-                            rowAccent = InfinityColors.SteamCoolBlue,
-                            rowSecondary = secondaryAccent,
-                            isActivePage = false,
-                            isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
+                            icon = pageDrawerIconFor(section),
+                            label = section.label,
+                            countText = dynamicBadge,
+                            rowAccent = sectionPrimary,
+                            rowSecondary = sectionSecondary,
+                            isActivePage = isCurrentPage,
+                            isFocused = isRowFocused,
                             compact = tightHeight,
                             onClick = {
-                                onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
-                                onOpenAllApps()
+                                onFocusIndex(idx)
+                                onSelectSection(section)
                             },
-                            testTag = "left_drawer_item_all_apps"
+                            testTag = "left_drawer_item_${section.name.lowercase()}"
                         )
                     }
                 }
+            }
+
+            Column(
+                verticalArrangement = Arrangement.spacedBy(if (tightHeight) 6.dp else 8.dp)
+            ) {
+                HorizontalDivider(
+                    color = Color.White.copy(alpha = 0.08f),
+                    thickness = 0.75.dp,
+                    modifier = Modifier.padding(horizontal = 6.dp)
+                )
+
+                LeftDrawerMinimalNavRow(
+                    icon = Icons.Rounded.Apps,
+                    label = "All Apps",
+                    countText = null,
+                    rowAccent = InfinityColors.SteamCoolBlue,
+                    rowSecondary = secondaryAccent,
+                    isActivePage = false,
+                    isFocused = isControllerMode && focusedIndex == LEFT_DRAWER_ALL_APPS_INDEX,
+                    compact = tightHeight,
+                    onClick = {
+                        onFocusIndex(LEFT_DRAWER_ALL_APPS_INDEX)
+                        onOpenAllApps()
+                    },
+                    testTag = "left_drawer_item_all_apps"
+                )
             }
         }
     }
@@ -651,10 +649,10 @@ private fun LeftDrawerMinimalNavRow(
             isActivePage -> if (compact) 11.dp else 13.dp
             else -> 0.dp
         },
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "drawerRowBarHeight"
     )
-    val rowShape = RoundedCornerShape(8.dp)
+    val rowShape = remember { RoundedCornerShape(8.dp) }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,

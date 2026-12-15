@@ -234,7 +234,7 @@ internal fun CompanionConsoleOverview(
                                 text = state.shortName,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.5.sp,
                                     letterSpacing = 1.0.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
@@ -244,7 +244,7 @@ internal fun CompanionConsoleOverview(
                                 text = "· ${String.format(Locale.US, "%,d", state.gameCount)} ${if (state.gameCount == 1) "GAME" else "GAMES"}",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.5.sp,
                                     fontFeatureSettings = "tnum",
                                     letterSpacing = 0.7.sp
                                 ),
@@ -256,7 +256,7 @@ internal fun CompanionConsoleOverview(
                             text = state.entry.name,
                             style = MaterialTheme.typography.headlineSmall.copy(
                                 fontFamily = InfinityDisplayFont,
-                                fontSize = 21.sp,
+                                fontSize = 23.sp,
                                 letterSpacing = (-0.2).sp
                             ),
                             fontWeight = FontWeight.Bold,
@@ -282,7 +282,7 @@ internal fun CompanionConsoleOverview(
                         ) {
                             Text(
                                 text = "Open",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary
                             )
@@ -427,9 +427,9 @@ internal fun CompanionConsoleOverview(
                 ) {
                     Text(
                         text = state.entry.description,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = 12.5.sp,
-                            lineHeight = 18.sp
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.5.sp,
+                            lineHeight = 20.5.sp
                         ),
                         color = InfinityColors.TextSecondary
                     )
@@ -480,7 +480,7 @@ private fun CompanionQuickResumeStrip(
                 text = "QUICK RESUME",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = InfinityDisplayFont,
-                    fontSize = 9.5.sp,
+                    fontSize = 11.sp,
                     letterSpacing = 1.4.sp
                 ),
                 fontWeight = FontWeight.Bold,
@@ -491,7 +491,7 @@ private fun CompanionQuickResumeStrip(
                 text = "TAP TO PLAY",
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = InfinityMonoFont,
-                    fontSize = 8.5.sp,
+                    fontSize = 10.sp,
                     letterSpacing = 0.9.sp
                 ),
                 color = InfinityColors.TextMuted
@@ -516,7 +516,7 @@ private fun CompanionQuickResumeStrip(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(52.dp)
+                        .height(56.dp)
                         .clip(slotShape)
                         .background(Color.White.copy(alpha = 0.045f))
                         .focusProperties { canFocus = false }
@@ -526,7 +526,7 @@ private fun CompanionQuickResumeStrip(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 30.dp, height = 40.dp)
+                            .size(width = 32.dp, height = 42.dp)
                             .clip(RoundedCornerShape(5.dp))
                             .background(InfinityColors.ObsidianElevated)
                     ) {
@@ -553,9 +553,9 @@ private fun CompanionQuickResumeStrip(
                     ) {
                         Text(
                             text = game.title,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.5.sp,
-                                lineHeight = 12.5.sp
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                lineHeight = 14.sp
                             ),
                             fontWeight = FontWeight.SemiBold,
                             color = InfinityColors.TextPrimary,
@@ -570,7 +570,7 @@ private fun CompanionQuickResumeStrip(
                                 imageVector = Icons.Rounded.PlayArrow,
                                 contentDescription = null,
                                 tint = consoleHue,
-                                modifier = Modifier.size(10.dp)
+                                modifier = Modifier.size(11.dp)
                             )
                             Text(
                                 text = buildString {
@@ -582,7 +582,7 @@ private fun CompanionQuickResumeStrip(
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 8.5.sp,
+                                    fontSize = 10.sp,
                                     fontFeatureSettings = "tnum"
                                 ),
                                 color = InfinityColors.TextMuted,
@@ -654,7 +654,7 @@ internal fun CompanionAndroidFolderOverview(
                         text = selected.label,
                         style = MaterialTheme.typography.headlineSmall.copy(
                             fontFamily = InfinityDisplayFont,
-                            fontSize = 20.sp
+                            fontSize = 22.sp
                         ),
                         fontWeight = FontWeight.Bold,
                         color = InfinityColors.TextPrimary,
@@ -665,7 +665,7 @@ internal fun CompanionAndroidFolderOverview(
                         text = selected.packageName,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 10.5.sp
+                            fontSize = 12.sp
                         ),
                         color = InfinityColors.TextMuted,
                         maxLines = 1,

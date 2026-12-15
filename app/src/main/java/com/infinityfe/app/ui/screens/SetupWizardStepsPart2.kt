@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -523,26 +524,24 @@ private fun formatWizardGigabytes(bytes: Long): String {
 }
 
 @Composable
-private fun WizardStoragePickerRow(
+private fun WizardStorageRowShell(
     title: String,
     pathLabel: String,
     statusLabel: String,
+    statusColor: Color,
+    pathColor: Color,
+    pathUseMono: Boolean,
     icon: ImageVector,
     rowAccent: Color,
-    isDefaultSelected: Boolean,
-    row: Int,
-    keyPrefix: String,
-    scope: WizardFocusScope,
+    barHeight: androidx.compose.ui.unit.Dp,
+    barAlpha: Float,
+    rowHighlighted: Boolean,
     compact: Boolean,
-    onTouchInput: () -> Unit,
-    onSelectDefault: () -> Unit,
-    onPickFolder: () -> Unit
+    pathTestTag: String? = null,
+    modifier: Modifier = Modifier,
+    actions: @Composable RowScope.() -> Unit
 ) {
-    val (iDefault, fDefault) = scope.register("${keyPrefix}_default", row = row, col = 0, action = onSelectDefault)
-    val (iPick, fPick) = scope.register("${keyPrefix}_pick", row = row, col = 1, action = onPickFolder)
-    val rowHighlighted = (scope.isControllerMode && (fDefault || fPick))
-
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -560,9 +559,9 @@ private fun WizardStoragePickerRow(
             Box(
                 modifier = Modifier
                     .width(3.dp)
-                    .height(if (rowHighlighted) 28.dp else 18.dp)
+                    .height(barHeight)
                     .clip(RoundedCornerShape(999.dp))
-                    .background(rowAccent.copy(alpha = if (rowHighlighted) 1f else 0.65f))
+                    .background(rowAccent.copy(alpha = barAlpha))
             )
             Icon(
                 imageVector = icon,
@@ -597,60 +596,98 @@ private fun WizardStoragePickerRow(
                             letterSpacing = 0.7.sp
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = rowAccent
+                        color = statusColor
                     )
                 }
                 Text(
                     text = pathLabel,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = InfinityMonoFont,
+                        fontFamily = if (pathUseMono) InfinityMonoFont else MaterialTheme.typography.bodySmall.fontFamily,
                         fontSize = if (compact) 10.sp else 10.5.sp
                     ),
-                    color = InfinityColors.TextSecondary,
+                    color = pathColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("${keyPrefix}_resolved_path")
+                    modifier = if (pathTestTag != null) Modifier.testTag(pathTestTag) else Modifier
                 )
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                WizardInlineActionText(
-                    focusKey = "${keyPrefix}_default_btn",
-                    label = "Default",
-                    icon = if (isDefaultSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Restore,
-                    accent = rowAccent,
-                    isSelected = isDefaultSelected,
-                    isFocused = fDefault,
-                    isControllerMode = scope.isControllerMode,
-                    onFocused = { scope.onSelectIndex(iDefault) },
-                    onClick = {
-                        onTouchInput()
-                        scope.onSelectIndex(iDefault)
-                        onSelectDefault()
-                    },
-                    modifier = Modifier.testTag("${keyPrefix}_default_button")
-                )
-                WizardInlineActionText(
-                    focusKey = "${keyPrefix}_pick_btn",
-                    label = "Pick Folder",
-                    icon = if (!isDefaultSelected) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
-                    accent = rowAccent,
-                    isSelected = !isDefaultSelected,
-                    isFocused = fPick,
-                    isControllerMode = scope.isControllerMode,
-                    onFocused = { scope.onSelectIndex(iPick) },
-                    onClick = {
-                        onTouchInput()
-                        scope.onSelectIndex(iPick)
-                        onPickFolder()
-                    },
-                    modifier = Modifier.testTag("${keyPrefix}_pick_folder_button")
-                )
-            }
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                content = actions
+            )
         }
         FramelessHairlineDivider(alpha = 0.08f)
+    }
+}
+
+@Composable
+private fun WizardStoragePickerRow(
+    title: String,
+    pathLabel: String,
+    statusLabel: String,
+    icon: ImageVector,
+    rowAccent: Color,
+    isDefaultSelected: Boolean,
+    row: Int,
+    keyPrefix: String,
+    scope: WizardFocusScope,
+    compact: Boolean,
+    onTouchInput: () -> Unit,
+    onSelectDefault: () -> Unit,
+    onPickFolder: () -> Unit
+) {
+    val (iDefault, fDefault) = scope.register("${keyPrefix}_default", row = row, col = 0, action = onSelectDefault)
+    val (iPick, fPick) = scope.register("${keyPrefix}_pick", row = row, col = 1, action = onPickFolder)
+    val rowHighlighted = scope.isControllerMode && (fDefault || fPick)
+
+    WizardStorageRowShell(
+        title = title,
+        pathLabel = pathLabel,
+        statusLabel = statusLabel,
+        statusColor = rowAccent,
+        pathColor = InfinityColors.TextSecondary,
+        pathUseMono = true,
+        icon = icon,
+        rowAccent = rowAccent,
+        barHeight = if (rowHighlighted) 28.dp else 18.dp,
+        barAlpha = if (rowHighlighted) 1f else 0.65f,
+        rowHighlighted = rowHighlighted,
+        compact = compact,
+        pathTestTag = "${keyPrefix}_resolved_path"
+    ) {
+        WizardInlineActionText(
+            focusKey = "${keyPrefix}_default_btn",
+            label = "Default",
+            icon = if (isDefaultSelected) Icons.Rounded.CheckCircle else Icons.Rounded.Restore,
+            accent = rowAccent,
+            isSelected = isDefaultSelected,
+            isFocused = fDefault,
+            isControllerMode = scope.isControllerMode,
+            onFocused = { scope.onSelectIndex(iDefault) },
+            onClick = {
+                onTouchInput()
+                scope.onSelectIndex(iDefault)
+                onSelectDefault()
+            },
+            modifier = Modifier.testTag("${keyPrefix}_default_button")
+        )
+        WizardInlineActionText(
+            focusKey = "${keyPrefix}_pick_btn",
+            label = "Pick Folder",
+            icon = if (!isDefaultSelected) Icons.Rounded.CheckCircle else Icons.Rounded.FolderOpen,
+            accent = rowAccent,
+            isSelected = !isDefaultSelected,
+            isFocused = fPick,
+            isControllerMode = scope.isControllerMode,
+            onFocused = { scope.onSelectIndex(iPick) },
+            onClick = {
+                onTouchInput()
+                scope.onSelectIndex(iPick)
+                onPickFolder()
+            },
+            modifier = Modifier.testTag("${keyPrefix}_pick_folder_button")
+        )
     }
 }
 
@@ -672,120 +709,55 @@ private fun WizardSecondaryStorageRow(
     } else null
     val rowHighlighted = scope.isControllerMode && (fPick || (clearPair?.second == true))
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("wizard_secondary_rom_card")
+    WizardStorageRowShell(
+        title = "Optional 2nd Games Folder",
+        pathLabel = pathLabel,
+        statusLabel = if (hasSecondary) "ACTIVE" else "OPTIONAL",
+        statusColor = if (hasSecondary) WizardStepMint else InfinityColors.TextMuted,
+        pathColor = if (hasSecondary) rowAccent else InfinityColors.TextSecondary,
+        pathUseMono = hasSecondary,
+        icon = Icons.Rounded.SdStorage,
+        rowAccent = rowAccent,
+        barHeight = if (rowHighlighted) 28.dp else if (hasSecondary) 18.dp else 12.dp,
+        barAlpha = if (rowHighlighted || hasSecondary) 0.92f else 0.36f,
+        rowHighlighted = rowHighlighted,
+        compact = compact,
+        modifier = Modifier.testTag("wizard_secondary_rom_card")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = if (compact) 42.dp else 46.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    if (rowHighlighted) {
-                        lerp(InfinityColors.GlassSurfaceFocusedTop, rowAccent, 0.12f).copy(alpha = 0.56f)
-                    } else Color.Transparent
-                )
-                .padding(start = 2.dp, end = 8.dp, top = 3.dp, bottom = 3.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(if (rowHighlighted) 28.dp else if (hasSecondary) 18.dp else 12.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(rowAccent.copy(alpha = if (rowHighlighted || hasSecondary) 0.92f else 0.36f))
+        WizardInlineActionText(
+            focusKey = "wiz_rom2_pick_btn",
+            label = "Pick Folder",
+            icon = if (hasSecondary) Icons.Rounded.CheckCircle else Icons.Rounded.SdStorage,
+            accent = rowAccent,
+            isSelected = hasSecondary,
+            isFocused = fPick,
+            isControllerMode = scope.isControllerMode,
+            onFocused = { scope.onSelectIndex(iPick) },
+            onClick = {
+                onTouchInput()
+                scope.onSelectIndex(iPick)
+                onPick()
+            },
+            modifier = Modifier.testTag("wizard_secondary_rom_pick_button")
+        )
+        if (clearPair != null) {
+            WizardInlineActionText(
+                focusKey = "wiz_rom2_clear_btn",
+                label = "Clear",
+                icon = Icons.Rounded.Close,
+                accent = InfinityColors.Warning,
+                isSelected = false,
+                isFocused = clearPair.second,
+                isControllerMode = scope.isControllerMode,
+                onFocused = { scope.onSelectIndex(clearPair.first) },
+                onClick = {
+                    onTouchInput()
+                    scope.onSelectIndex(clearPair.first)
+                    onClear()
+                },
+                modifier = Modifier.testTag("wizard_secondary_rom_clear_button")
             )
-            Icon(
-                imageVector = Icons.Rounded.SdStorage,
-                contentDescription = null,
-                tint = rowAccent,
-                modifier = Modifier.size(19.dp)
-            )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(1.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "Optional 2nd Games Folder",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontFamily = InfinityDisplayFont,
-                            fontSize = if (compact) 11.5.sp else 12.5.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = InfinityColors.TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (hasSecondary) "ACTIVE" else "OPTIONAL",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = InfinityMonoFont,
-                            fontSize = 9.5.sp,
-                            letterSpacing = 0.7.sp
-                        ),
-                        fontWeight = FontWeight.Bold,
-                        color = if (hasSecondary) WizardStepMint else InfinityColors.TextMuted
-                    )
-                }
-                Text(
-                    text = pathLabel,
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = if (hasSecondary) InfinityMonoFont else MaterialTheme.typography.bodySmall.fontFamily,
-                        fontSize = if (compact) 10.sp else 10.5.sp
-                    ),
-                    color = if (hasSecondary) rowAccent else InfinityColors.TextSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                WizardInlineActionText(
-                    focusKey = "wiz_rom2_pick_btn",
-                    label = "Pick Folder",
-                    icon = if (hasSecondary) Icons.Rounded.CheckCircle else Icons.Rounded.SdStorage,
-                    accent = rowAccent,
-                    isSelected = hasSecondary,
-                    isFocused = fPick,
-                    isControllerMode = scope.isControllerMode,
-                    onFocused = { scope.onSelectIndex(iPick) },
-                    onClick = {
-                        onTouchInput()
-                        scope.onSelectIndex(iPick)
-                        onPick()
-                    },
-                    modifier = Modifier.testTag("wizard_secondary_rom_pick_button")
-                )
-                if (clearPair != null) {
-                    WizardInlineActionText(
-                        focusKey = "wiz_rom2_clear_btn",
-                        label = "Clear",
-                        icon = Icons.Rounded.Close,
-                        accent = InfinityColors.Warning,
-                        isSelected = false,
-                        isFocused = clearPair.second,
-                        isControllerMode = scope.isControllerMode,
-                        onFocused = { scope.onSelectIndex(clearPair.first) },
-                        onClick = {
-                            onTouchInput()
-                            scope.onSelectIndex(clearPair.first)
-                            onClear()
-                        },
-                        modifier = Modifier.testTag("wizard_secondary_rom_clear_button")
-                    )
-                }
-            }
         }
-        FramelessHairlineDivider(alpha = 0.08f)
     }
 }
 

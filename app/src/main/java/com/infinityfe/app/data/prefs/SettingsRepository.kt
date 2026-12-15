@@ -243,9 +243,8 @@ data class AppSettings(
     val preferredRegionOrder: String = DEFAULT_PREFERRED_REGION_ORDER,
     val pauseDownloadsDuringGameplay: Boolean = false,
     val globalSearchIncludeRomm: Boolean = true,
+    val primaryArtworkScraper: PrimaryArtworkScraper = PrimaryArtworkScraper.LIBRETRO,
     val steamGridDbApiKey: String = "",
-    val screenScraperUser: String = "",
-    val screenScraperPassword: String = "",
     val homeLauncherEnabled: Boolean = false,
     val showHiddenGames: Boolean = false,
     val companionTelemetryBarEnabled: Boolean = true,
@@ -357,9 +356,10 @@ class SettingsRepository(
         val PREFERRED_REGION_ORDER = stringPreferencesKey("preferred_region_order")
         val PAUSE_DOWNLOADS_DURING_GAMEPLAY = booleanPreferencesKey("pause_downloads_during_gameplay")
         val GLOBAL_SEARCH_INCLUDE_ROMM = booleanPreferencesKey("global_search_include_romm")
+        val PRIMARY_ARTWORK_SCRAPER = stringPreferencesKey("primary_artwork_scraper")
         val STEAM_GRID_DB_KEY = stringPreferencesKey("steam_grid_db_key")
-        val SCREEN_SCRAPER_USER = stringPreferencesKey("screen_scraper_user")
-        val SCREEN_SCRAPER_PASS = stringPreferencesKey("screen_scraper_pass")
+        val LEGACY_SCREEN_SCRAPER_USER = stringPreferencesKey("screen_scraper_user")
+        val LEGACY_SCREEN_SCRAPER_PASS = stringPreferencesKey("screen_scraper_pass")
         val HOME_LAUNCHER_ENABLED = booleanPreferencesKey("home_launcher_enabled")
         val SHOW_HIDDEN_GAMES = booleanPreferencesKey("show_hidden_games")
         val COMPANION_TELEMETRY_BAR_ENABLED = booleanPreferencesKey("companion_telemetry_bar_enabled")
@@ -412,12 +412,13 @@ class SettingsRepository(
             booleanPreferencesKey("companion_telemetry_show_power"),
             booleanPreferencesKey("companion_telemetry_show_ram"),
             booleanPreferencesKey("night_mode_dim_enabled"),
-            intPreferencesKey("session_break_timer_minutes")
+            intPreferencesKey("session_break_timer_minutes"),
+            LEGACY_SCREEN_SCRAPER_USER,
+            LEGACY_SCREEN_SCRAPER_PASS
         )
 
         val SECRET_KEYS: List<Preferences.Key<String>> = listOf(
             STEAM_GRID_DB_KEY,
-            SCREEN_SCRAPER_PASS,
             ROMM_PASSWORD,
             ROMM_API_TOKEN,
             ROMM_ACCESS_TOKEN,
@@ -498,9 +499,8 @@ class SettingsRepository(
                 ?: DEFAULT_PREFERRED_REGION_ORDER,
             pauseDownloadsDuringGameplay = prefs[Keys.PAUSE_DOWNLOADS_DURING_GAMEPLAY] ?: false,
             globalSearchIncludeRomm = prefs[Keys.GLOBAL_SEARCH_INCLUDE_ROMM] ?: true,
+            primaryArtworkScraper = PrimaryArtworkScraper.fromRaw(prefs[Keys.PRIMARY_ARTWORK_SCRAPER]),
             steamGridDbApiKey = readSecret(creds, prefs, Keys.STEAM_GRID_DB_KEY),
-            screenScraperUser = prefs[Keys.SCREEN_SCRAPER_USER] ?: "",
-            screenScraperPassword = readSecret(creds, prefs, Keys.SCREEN_SCRAPER_PASS),
             homeLauncherEnabled = prefs[Keys.HOME_LAUNCHER_ENABLED] ?: false,
             showHiddenGames = prefs[Keys.SHOW_HIDDEN_GAMES] ?: false,
             companionTelemetryBarEnabled = prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] ?: true,
@@ -648,7 +648,10 @@ class SettingsRepository(
 
     suspend fun setKidMusicVolume(volume: Float) {
         val clamped = volume.coerceIn(0f, 1f)
-        context.dataStore.edit { it[Keys.KID_MUSIC_VOLUME] = clamped }
+        context.dataStore.edit {
+            it[Keys.KID_MUSIC_VOLUME] = clamped
+            it[Keys.KID_MUSIC_ENABLED] = clamped > 0.005f
+        }
     }
 
     suspend fun setAnalogDeadzone(deadzone: Float) {
@@ -690,19 +693,29 @@ class SettingsRepository(
         context.dataStore.edit { it[Keys.GLOBAL_SEARCH_INCLUDE_ROMM] = enabled }
     }
 
-    suspend fun setScraperCredentials(
-        steamGridDbKey: String,
-        screenScraperUser: String,
-        screenScraperPassword: String
-    ) {
+    suspend fun setPrimaryArtworkScraper(scraper: PrimaryArtworkScraper) {
+        context.dataStore.edit { it[Keys.PRIMARY_ARTWORK_SCRAPER] = scraper.name }
+    }
+
+    suspend fun setScraperCredentials(steamGridDbKey: String) {
         context.dataStore.edit { prefs ->
-            prefs[Keys.SCREEN_SCRAPER_USER] = screenScraperUser.trim()
             prefs.remove(Keys.STEAM_GRID_DB_KEY)
-            prefs.remove(Keys.SCREEN_SCRAPER_PASS)
+            prefs.remove(Keys.LEGACY_SCREEN_SCRAPER_USER)
+            prefs.remove(Keys.LEGACY_SCREEN_SCRAPER_PASS)
         }
         context.credentialsDataStore.edit { creds ->
             creds.putEncryptedSecret(Keys.STEAM_GRID_DB_KEY, steamGridDbKey.trim())
-            creds.putEncryptedSecret(Keys.SCREEN_SCRAPER_PASS, screenScraperPassword)
+            creds.remove(Keys.LEGACY_SCREEN_SCRAPER_PASS)
+        }
+    }
+
+    suspend fun purgeRetiredScreenScraperCredentials() {
+        context.dataStore.edit { prefs ->
+            prefs.remove(Keys.LEGACY_SCREEN_SCRAPER_USER)
+            prefs.remove(Keys.LEGACY_SCREEN_SCRAPER_PASS)
+        }
+        context.credentialsDataStore.edit { creds ->
+            creds.remove(Keys.LEGACY_SCREEN_SCRAPER_PASS)
         }
     }
 
@@ -1089,11 +1102,15 @@ class SettingsRepository(
             }
         }
 
-        if (toMigrate.isNotEmpty()) {
+        val hasRetiredSsCred = existingCreds.contains(Keys.LEGACY_SCREEN_SCRAPER_PASS) ||
+            existingCreds.contains(Keys.LEGACY_SCREEN_SCRAPER_USER)
+        if (toMigrate.isNotEmpty() || hasRetiredSsCred) {
             context.credentialsDataStore.edit { creds ->
                 toMigrate.forEach { (key, plaintext) ->
                     creds.putEncryptedSecret(key, plaintext)
                 }
+                creds.remove(Keys.LEGACY_SCREEN_SCRAPER_PASS)
+                creds.remove(Keys.LEGACY_SCREEN_SCRAPER_USER)
             }
         }
 
@@ -1169,7 +1186,7 @@ class SettingsRepository(
             prefs[Keys.PREFERRED_REGION_ORDER] = snapshot.preferredRegionOrder.ifBlank { DEFAULT_PREFERRED_REGION_ORDER }
             prefs[Keys.PAUSE_DOWNLOADS_DURING_GAMEPLAY] = snapshot.pauseDownloadsDuringGameplay
             prefs[Keys.GLOBAL_SEARCH_INCLUDE_ROMM] = snapshot.globalSearchIncludeRomm
-            prefs[Keys.SCREEN_SCRAPER_USER] = snapshot.screenScraperUser
+            prefs[Keys.PRIMARY_ARTWORK_SCRAPER] = PrimaryArtworkScraper.fromRaw(snapshot.primaryArtworkScraper).name
             prefs[Keys.HOME_LAUNCHER_ENABLED] = snapshot.homeLauncherEnabled
             prefs[Keys.SHOW_HIDDEN_GAMES] = snapshot.showHiddenGames
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = snapshot.companionTelemetryBarEnabled
@@ -1257,6 +1274,7 @@ class SettingsRepository(
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
+            prefs[Keys.PRIMARY_ARTWORK_SCRAPER] = PrimaryArtworkScraper.LIBRETRO.name
             prefs[Keys.USE_24_HOUR_CLOCK] = false
             prefs[Keys.ONBOARDING_COMPLETE] = false
         }

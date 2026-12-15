@@ -67,6 +67,9 @@
         <package android:name="io.recompiled.redream" />
         <package android:name="org.vita3k.emulator" />
         <package android:name="net.rpcsx" />
+        <package android:name="com.rfandango.haku_x" />
+        <package android:name="com.rfandango.hakux" />
+        <package android:name="com.hakux.xbox" />
     </queries>
 
     <application

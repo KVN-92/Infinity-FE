@@ -29,6 +29,7 @@ import com.infinityfe.app.data.prefs.DEFAULT_PREFERRED_REGION_ORDER
 import com.infinityfe.app.data.prefs.DEFAULT_STEAM_ACCENT_HEX
 import com.infinityfe.app.data.prefs.DEFAULT_UI_SOUND_VOLUME
 import com.infinityfe.app.data.prefs.HomeMusicSource
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.SettingsRepository
@@ -75,7 +76,7 @@ data class BackupSettingsSnapshot(
     val preferredRegionOrder: String = DEFAULT_PREFERRED_REGION_ORDER,
     val pauseDownloadsDuringGameplay: Boolean = false,
     val globalSearchIncludeRomm: Boolean = true,
-    val screenScraperUser: String = "",
+    val primaryArtworkScraper: String = PrimaryArtworkScraper.LIBRETRO.name,
     val homeLauncherEnabled: Boolean = false,
     val showHiddenGames: Boolean = false,
     val companionTelemetryBarEnabled: Boolean = true,
@@ -128,7 +129,7 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     preferredRegionOrder = preferredRegionOrder,
     pauseDownloadsDuringGameplay = pauseDownloadsDuringGameplay,
     globalSearchIncludeRomm = globalSearchIncludeRomm,
-    screenScraperUser = screenScraperUser,
+    primaryArtworkScraper = primaryArtworkScraper.name,
     homeLauncherEnabled = homeLauncherEnabled,
     showHiddenGames = showHiddenGames,
     companionTelemetryBarEnabled = companionTelemetryBarEnabled,

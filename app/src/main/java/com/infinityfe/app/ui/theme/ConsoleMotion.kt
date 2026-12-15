@@ -4,7 +4,8 @@ import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
@@ -28,157 +29,226 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
 
 /**
- * Shared Console OS motion tokens and smart centering helpers for Infinity FE.
- * Tuned for AYN Thor 120Hz controller responsiveness with zero mid-flight lag or jitter.
+ * Unified Console OS motion tokens and smart centering helpers for Infinity Launcher.
+ * Tuned for silky 60–120Hz handheld navigation with emphasized deceleration and
+ * critically-damped velocity-preserving springs.
  */
 object ConsoleMotion {
+    val EmphasizedEase: Easing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
+    val GentleEase: Easing = CubicBezierEasing(0.25f, 0.92f, 0.32f, 1.0f)
+
     val FocusSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 520f
+        stiffness = 420f
     )
 
     val HandheldFocusPopSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.74f,
-        stiffness = 560f
+        dampingRatio = 0.82f,
+        stiffness = 440f
     )
 
     val HandheldTiltSettleSpring: SpringSpec<Float> = spring(
-        dampingRatio = 0.62f,
-        stiffness = 380f
+        dampingRatio = 0.72f,
+        stiffness = 320f
     )
 
     val DpFocusSpring: SpringSpec<Dp> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 520f
+        stiffness = 420f
     )
 
     val ContainerSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 480f
+        stiffness = 380f
     )
 
     val DpContainerSpring: SpringSpec<Dp> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 480f
+        stiffness = 380f
     )
 
     val IntOffsetSpring: SpringSpec<IntOffset> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 500f
+        stiffness = 380f
+    )
+
+    val DrawerSlideSpring: SpringSpec<IntOffset> = spring(
+        dampingRatio = 0.96f,
+        stiffness = 340f
     )
 
     val IntSizeSpring: SpringSpec<IntSize> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 520f
+        stiffness = 400f
     )
 
+    /**
+     * Silky velocity-preserving spring for 3D carousel single taps and rapid directional glides.
+     */
     val CarouselSnapSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 480f
+        stiffness = 320f
+    )
+
+    /**
+     * Slightly softer glide spring used when coasting smoothly across multiple 3D carousel slots
+     * (fast holds, touch flings, or tapping a distant flanking card).
+     */
+    val CarouselGlideSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.98f,
+        stiffness = 240f
+    )
+
+    val PagerSnapSpring: SpringSpec<Float> = spring(
+        dampingRatio = 0.94f,
+        stiffness = 340f
     )
 
     val ScrollSpring: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = 680f
+        stiffness = 480f
     )
 
-    val MicroColorSpec: TweenSpec<Color> = tween(durationMillis = 165, easing = FastOutSlowInEasing)
-    val MicroFloatSpec: TweenSpec<Float> = tween(durationMillis = 175, easing = FastOutSlowInEasing)
-    val MicroDpSpec: TweenSpec<Dp> = tween(durationMillis = 165, easing = FastOutSlowInEasing)
-    val FastFadeSpec: TweenSpec<Float> = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+    val MicroColorSpec: TweenSpec<Color> = tween(durationMillis = 210, easing = EmphasizedEase)
+    val MicroFloatSpec: TweenSpec<Float> = tween(durationMillis = 210, easing = EmphasizedEase)
+    val MicroDpSpec: TweenSpec<Dp> = tween(durationMillis = 210, easing = EmphasizedEase)
+    val FastFadeSpec: TweenSpec<Float> = tween(durationMillis = 190, easing = GentleEase)
+    val BackdropCrossfadeSpec: TweenSpec<Float> = tween(durationMillis = 280, easing = GentleEase)
 
-    fun directionalPageTransition(forward: Boolean): ContentTransform {
+    private fun horizontalGlideTransition(
+        forward: Boolean,
+        enterFraction: Float = 0.048f,
+        exitFraction: Float = 0.036f,
+        enterMs: Int = 240,
+        exitMs: Int = 185
+    ): ContentTransform {
         val enterShift: (Int) -> Int = { width ->
-            val offset = (width * 0.055f).toInt().coerceAtLeast(14)
+            val offset = (width * enterFraction).toInt().coerceAtLeast(12)
             if (forward) offset else -offset
         }
         val exitShift: (Int) -> Int = { width ->
-            val offset = (width * 0.045f).toInt().coerceAtLeast(12)
+            val offset = (width * exitFraction).toInt().coerceAtLeast(10)
             if (forward) -offset else offset
         }
         return ContentTransform(
             targetContentEnter = slideInHorizontally(
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
+                animationSpec = tween(enterMs, easing = EmphasizedEase),
                 initialOffsetX = enterShift
-            ) + fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)),
+            ) + fadeIn(animationSpec = tween(enterMs - 20, easing = GentleEase)),
             initialContentExit = slideOutHorizontally(
-                animationSpec = tween(165, easing = FastOutSlowInEasing),
+                animationSpec = tween(exitMs, easing = EmphasizedEase),
                 targetOffsetX = exitShift
-            ) + fadeOut(animationSpec = tween(145, easing = FastOutSlowInEasing)),
+            ) + fadeOut(animationSpec = tween(exitMs - 25, easing = GentleEase)),
             sizeTransform = SizeTransform(clip = false)
         )
     }
 
-    fun drillTransition(forward: Boolean): ContentTransform {
-        val enterShift: (Int) -> Int = { width ->
-            val offset = (width * 0.055f).toInt().coerceAtLeast(14)
-            if (forward) offset else -offset
-        }
-        val exitShift: (Int) -> Int = { width ->
-            val offset = (width * 0.045f).toInt().coerceAtLeast(12)
-            if (forward) -offset else offset
-        }
-        return ContentTransform(
-            targetContentEnter = slideInHorizontally(
-                animationSpec = tween(180, easing = FastOutSlowInEasing),
-                initialOffsetX = enterShift
-            ) + fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)),
-            initialContentExit = slideOutHorizontally(
-                animationSpec = tween(165, easing = FastOutSlowInEasing),
-                targetOffsetX = exitShift
-            ) + fadeOut(animationSpec = tween(145, easing = FastOutSlowInEasing)),
-            sizeTransform = SizeTransform(clip = false)
-        )
-    }
+    fun directionalPageTransition(forward: Boolean): ContentTransform =
+        horizontalGlideTransition(forward = forward)
 
-    fun crossfadeTransition(): ContentTransform {
-        return ContentTransform(
-            targetContentEnter = fadeIn(animationSpec = tween(170, easing = FastOutSlowInEasing)),
-            initialContentExit = fadeOut(animationSpec = tween(140, easing = FastOutSlowInEasing)),
-            sizeTransform = SizeTransform(clip = false)
-        )
-    }
+    fun drillTransition(forward: Boolean): ContentTransform =
+        horizontalGlideTransition(forward = forward, enterFraction = 0.042f, exitFraction = 0.030f)
+
+    fun crossfadeTransition(): ContentTransform = ContentTransform(
+        targetContentEnter = fadeIn(animationSpec = tween(210, easing = GentleEase)),
+        initialContentExit = fadeOut(animationSpec = tween(165, easing = GentleEase)),
+        sizeTransform = SizeTransform(clip = false)
+    )
 
     fun screenSwapTransition(): ContentTransform {
-        val duration = 240
-        val animSpec = tween<Float>(durationMillis = duration, easing = FastOutSlowInEasing)
+        val animSpec = tween<Float>(durationMillis = 260, easing = EmphasizedEase)
         return ContentTransform(
             targetContentEnter = fadeIn(animationSpec = animSpec) +
-                scaleIn(initialScale = 0.94f, animationSpec = animSpec),
+                scaleIn(initialScale = 0.95f, animationSpec = animSpec),
             initialContentExit = fadeOut(animationSpec = animSpec) +
-                scaleOut(targetScale = 0.96f, animationSpec = animSpec),
+                scaleOut(targetScale = 0.97f, animationSpec = animSpec),
             sizeTransform = SizeTransform(clip = false)
         )
     }
 
-    fun modalEnterTransition(): EnterTransition {
-        return fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing)) +
-            scaleIn(
-                initialScale = 0.96f,
-                animationSpec = ContainerSpring
-            )
-    }
+    fun drawerEnterFromLeft(): EnterTransition =
+        slideInHorizontally(animationSpec = DrawerSlideSpring) { -it } +
+            fadeIn(animationSpec = tween(190, easing = GentleEase))
 
-    fun modalExitTransition(): ExitTransition {
-        return fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 0.97f, animationSpec = tween(150, easing = FastOutSlowInEasing))
-    }
+    fun drawerExitToLeft(): ExitTransition =
+        slideOutHorizontally(animationSpec = tween(200, easing = EmphasizedEase)) { -it } +
+            fadeOut(animationSpec = tween(165, easing = GentleEase))
+
+    fun drawerEnterFromRight(): EnterTransition =
+        slideInHorizontally(animationSpec = DrawerSlideSpring) { it } +
+            fadeIn(animationSpec = tween(190, easing = GentleEase))
+
+    fun drawerExitToRight(): ExitTransition =
+        slideOutHorizontally(animationSpec = tween(200, easing = EmphasizedEase)) { it } +
+            fadeOut(animationSpec = tween(165, easing = GentleEase))
+
+    fun modalEnterTransition(): EnterTransition =
+        fadeIn(animationSpec = tween(210, easing = GentleEase)) +
+            scaleIn(initialScale = 0.965f, animationSpec = ContainerSpring)
+
+    fun modalExitTransition(): ExitTransition =
+        fadeOut(animationSpec = tween(175, easing = GentleEase)) +
+            scaleOut(targetScale = 0.975f, animationSpec = tween(175, easing = EmphasizedEase))
 
     fun backdropEnterTransition(): EnterTransition =
-        fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing))
+        fadeIn(animationSpec = tween(210, easing = GentleEase))
 
     fun backdropExitTransition(): ExitTransition =
-        fadeOut(animationSpec = tween(150, easing = FastOutSlowInEasing))
+        fadeOut(animationSpec = tween(175, easing = GentleEase))
 
-    fun sheetSlideEnterTransition(): EnterTransition {
-        return slideInVertically(animationSpec = IntOffsetSpring) { (it * 0.24f).toInt() } +
-            fadeIn(animationSpec = tween(175, easing = FastOutSlowInEasing))
-    }
+    fun sheetSlideEnterTransition(): EnterTransition =
+        slideInVertically(animationSpec = IntOffsetSpring) { (it * 0.22f).toInt() } +
+            fadeIn(animationSpec = tween(210, easing = GentleEase))
 
-    fun sheetSlideExitTransition(): ExitTransition {
-        return slideOutVertically(animationSpec = tween(160, easing = FastOutSlowInEasing)) { (it * 0.20f).toInt() } +
-            fadeOut(animationSpec = tween(145, easing = FastOutSlowInEasing))
+    fun sheetSlideExitTransition(): ExitTransition =
+        slideOutVertically(animationSpec = tween(190, easing = EmphasizedEase)) { (it * 0.18f).toInt() } +
+            fadeOut(animationSpec = tween(165, easing = GentleEase))
+}
+
+private fun computeSmartCenterScrollDelta(
+    itemStart: Int,
+    itemSize: Int,
+    effectiveStart: Int,
+    effectiveEnd: Int,
+    beforeContentPadding: Int,
+    afterContentPadding: Int,
+    isFirst: Boolean,
+    isLast: Boolean,
+    centerDeadzoneFraction: Float
+): Float {
+    val viewportLength = (effectiveEnd - effectiveStart).coerceAtLeast(1)
+    val viewportCenter = effectiveStart + viewportLength / 2
+    val focusMargin = (itemSize * 0.12f).toInt().coerceAtLeast(24)
+    val itemEnd = itemStart + itemSize
+    val centerDelta = (itemStart + itemSize / 2 - viewportCenter).toFloat()
+
+    return when {
+        isLast && itemEnd + focusMargin > effectiveEnd ->
+            maxOf(centerDelta, (itemEnd + focusMargin - effectiveEnd + afterContentPadding).toFloat())
+        isFirst && itemStart - focusMargin < effectiveStart ->
+            minOf(centerDelta, (itemStart - focusMargin - effectiveStart - beforeContentPadding).toFloat())
+        itemEnd + focusMargin > effectiveEnd ->
+            maxOf(centerDelta, (itemEnd + focusMargin - effectiveEnd).toFloat())
+        itemStart - focusMargin < effectiveStart ->
+            minOf(centerDelta, (itemStart - focusMargin - effectiveStart).toFloat())
+        abs(centerDelta) > viewportLength * centerDeadzoneFraction -> centerDelta
+        else -> 0f
     }
+}
+
+private fun computeSettledOverflowDelta(
+    itemEnd: Int,
+    itemSize: Int,
+    viewportStart: Int,
+    viewportEnd: Int,
+    afterContentPadding: Int,
+    includeEndPadding: Boolean
+): Float {
+    val settledEffectiveEnd = (viewportEnd - afterContentPadding).coerceAtLeast(viewportStart + 1)
+    val focusMargin = (itemSize * 0.12f).toInt().coerceAtLeast(24)
+    val overflow = (itemEnd + focusMargin - settledEffectiveEnd) +
+        if (includeEndPadding) afterContentPadding else 0
+    return if (overflow > 1) overflow.toFloat() else 0f
 }
 
 suspend fun LazyListState.smartCenterScrollToItem(
@@ -190,46 +260,23 @@ suspend fun LazyListState.smartCenterScrollToItem(
     if (totalCount <= 0) return
     val clamped = targetIndex.coerceIn(0, totalCount - 1)
     val visible = layoutInfo.visibleItemsInfo
-    val viewportStart = layoutInfo.viewportStartOffset
-    val viewportEnd = layoutInfo.viewportEndOffset
-    val effectiveStart = viewportStart + layoutInfo.beforeContentPadding
-    val effectiveEnd = (viewportEnd - layoutInfo.afterContentPadding).coerceAtLeast(effectiveStart + 1)
-    val viewportLength = (effectiveEnd - effectiveStart).coerceAtLeast(1)
-    val viewportCenter = effectiveStart + viewportLength / 2
+    val effectiveStart = layoutInfo.viewportStartOffset + layoutInfo.beforeContentPadding
+    val effectiveEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+        .coerceAtLeast(effectiveStart + 1)
 
-    val visibleItem = visible.firstOrNull { it.index == clamped }
-    if (visibleItem != null) {
-        val focusMargin = (visibleItem.size * 0.12f).toInt().coerceAtLeast(24)
-        val itemStart = visibleItem.offset
-        val itemEnd = visibleItem.offset + visibleItem.size
-        val itemCenter = itemStart + visibleItem.size / 2
-        val centerDelta = (itemCenter - viewportCenter).toFloat()
-        val isLastItem = clamped >= totalCount - 1
-        val isFirstItem = clamped == 0
-
-        val scrollDelta = when {
-            isLastItem && (itemEnd + focusMargin > effectiveEnd || itemEnd > effectiveEnd) -> {
-                // Ensure the full bottom of the last item + afterContentPadding + focus halo clears the viewport edge.
-                maxOf(centerDelta, (itemEnd + focusMargin - effectiveEnd + layoutInfo.afterContentPadding).toFloat())
-            }
-            isFirstItem && (itemStart - focusMargin < effectiveStart || itemStart < effectiveStart) -> {
-                minOf(centerDelta, (itemStart - focusMargin - effectiveStart - layoutInfo.beforeContentPadding).toFloat())
-            }
-            itemEnd + focusMargin > effectiveEnd -> {
-                maxOf(centerDelta, (itemEnd + focusMargin - effectiveEnd).toFloat())
-            }
-            itemStart - focusMargin < effectiveStart -> {
-                minOf(centerDelta, (itemStart - focusMargin - effectiveStart).toFloat())
-            }
-            abs(centerDelta) > viewportLength * centerDeadzoneFraction -> centerDelta
-            else -> 0f
-        }
-
-        if (abs(scrollDelta) > 1f) {
-            runCatching {
-                animateScrollBy(scrollDelta, animationSpec = ConsoleMotion.ScrollSpring)
-            }
-        }
+    visible.firstOrNull { it.index == clamped }?.let { item ->
+        val delta = computeSmartCenterScrollDelta(
+            itemStart = item.offset,
+            itemSize = item.size,
+            effectiveStart = effectiveStart,
+            effectiveEnd = effectiveEnd,
+            beforeContentPadding = layoutInfo.beforeContentPadding,
+            afterContentPadding = layoutInfo.afterContentPadding,
+            isFirst = clamped == 0,
+            isLast = clamped >= totalCount - 1,
+            centerDeadzoneFraction = centerDeadzoneFraction
+        )
+        if (abs(delta) > 1f) runCatching { animateScrollBy(delta, ConsoleMotion.ScrollSpring) }
         return
     }
 
@@ -240,38 +287,23 @@ suspend fun LazyListState.smartCenterScrollToItem(
         clamped > lastVisible -> clamped - lastVisible
         else -> 0
     }
-    val avgSize = visible.takeIf { it.isNotEmpty() }
-        ?.map { it.size }
-        ?.average()
-        ?.toFloat()
-        ?.coerceAtLeast(1f)
-        ?: 120f
+    val viewportLength = (effectiveEnd - effectiveStart).coerceAtLeast(1)
+    val avgSize = visible.takeIf { it.isNotEmpty() }?.map { it.size }?.average()?.toFloat()?.coerceAtLeast(1f) ?: 120f
     val itemsBeforeCenter = ((viewportLength * 0.42f) / avgSize).toInt().coerceAtLeast(0)
-    val scrollTarget = if (clamped >= totalCount - 1) {
-        clamped
-    } else {
-        (clamped - itemsBeforeCenter).coerceIn(0, totalCount - 1)
-    }
-    if (distance > snapDistanceThreshold || isScrollInProgress) {
-        scrollToItem(scrollTarget)
-    } else {
-        animateScrollToItem(scrollTarget)
-    }
+    val scrollTarget = if (clamped >= totalCount - 1) clamped else (clamped - itemsBeforeCenter).coerceIn(0, totalCount - 1)
 
-    // Follow-up clearance pass after jump so the final item is never clipped at the bottom edge.
-    val settledItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }
-    if (settledItem != null) {
-        val settledEnd = settledItem.offset + settledItem.size
-        val settledEffectiveEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
-            .coerceAtLeast(layoutInfo.viewportStartOffset + 1)
-        val focusMargin = (settledItem.size * 0.12f).toInt().coerceAtLeast(24)
-        val overflow = (settledEnd + focusMargin - settledEffectiveEnd) +
-            if (clamped >= totalCount - 1) layoutInfo.afterContentPadding else 0
-        if (overflow > 1) {
-            runCatching {
-                animateScrollBy(overflow.toFloat(), animationSpec = ConsoleMotion.ScrollSpring)
-            }
-        }
+    if (distance > snapDistanceThreshold || isScrollInProgress) scrollToItem(scrollTarget) else animateScrollToItem(scrollTarget)
+
+    layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }?.let { settled ->
+        val overflow = computeSettledOverflowDelta(
+            itemEnd = settled.offset + settled.size,
+            itemSize = settled.size,
+            viewportStart = layoutInfo.viewportStartOffset,
+            viewportEnd = layoutInfo.viewportEndOffset,
+            afterContentPadding = layoutInfo.afterContentPadding,
+            includeEndPadding = clamped >= totalCount - 1
+        )
+        if (overflow > 0f) runCatching { animateScrollBy(overflow, ConsoleMotion.ScrollSpring) }
     }
 }
 
@@ -284,47 +316,26 @@ suspend fun LazyGridState.smartCenterScrollToItem(
     if (totalCount <= 0) return
     val clamped = targetIndex.coerceIn(0, totalCount - 1)
     val visible = layoutInfo.visibleItemsInfo
-    val viewportStart = layoutInfo.viewportStartOffset
-    val viewportEnd = layoutInfo.viewportEndOffset
-    val effectiveStart = viewportStart + layoutInfo.beforeContentPadding
-    val effectiveEnd = (viewportEnd - layoutInfo.afterContentPadding).coerceAtLeast(effectiveStart + 1)
-    val viewportLength = (effectiveEnd - effectiveStart).coerceAtLeast(1)
-    val viewportCenter = effectiveStart + viewportLength / 2
+    val effectiveStart = layoutInfo.viewportStartOffset + layoutInfo.beforeContentPadding
+    val effectiveEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
+        .coerceAtLeast(effectiveStart + 1)
 
-    val visibleItem = visible.firstOrNull { it.index == clamped }
-    if (visibleItem != null) {
-        val itemTop = visibleItem.offset.y
-        val itemHeight = visibleItem.size.height
-        val itemBottom = itemTop + itemHeight
-        val focusMargin = (itemHeight * 0.12f).toInt().coerceAtLeast(24)
-        val itemCenter = itemTop + itemHeight / 2
-        val centerDelta = (itemCenter - viewportCenter).toFloat()
-        val maxRow = visible.maxOfOrNull { it.row } ?: visibleItem.row
-        val isNearEnd = clamped >= totalCount - 1 || (visible.lastOrNull()?.index == totalCount - 1 && visibleItem.row == maxRow)
-        val isFirstRow = visibleItem.row == 0
-
-        val scrollDelta = when {
-            isNearEnd && (itemBottom + focusMargin > effectiveEnd || itemBottom > effectiveEnd) -> {
-                maxOf(centerDelta, (itemBottom + focusMargin - effectiveEnd + layoutInfo.afterContentPadding).toFloat())
-            }
-            isFirstRow && (itemTop - focusMargin < effectiveStart || itemTop < effectiveStart) -> {
-                minOf(centerDelta, (itemTop - focusMargin - effectiveStart - layoutInfo.beforeContentPadding).toFloat())
-            }
-            itemBottom + focusMargin > effectiveEnd -> {
-                maxOf(centerDelta, (itemBottom + focusMargin - effectiveEnd).toFloat())
-            }
-            itemTop - focusMargin < effectiveStart -> {
-                minOf(centerDelta, (itemTop - focusMargin - effectiveStart).toFloat())
-            }
-            abs(centerDelta) > viewportLength * centerDeadzoneFraction -> centerDelta
-            else -> 0f
-        }
-
-        if (abs(scrollDelta) > 1f) {
-            runCatching {
-                animateScrollBy(scrollDelta, animationSpec = ConsoleMotion.ScrollSpring)
-            }
-        }
+    visible.firstOrNull { it.index == clamped }?.let { item ->
+        val maxRow = visible.maxOfOrNull { it.row } ?: item.row
+        val isNearEnd = clamped >= totalCount - 1 ||
+            (visible.lastOrNull()?.index == totalCount - 1 && item.row == maxRow)
+        val delta = computeSmartCenterScrollDelta(
+            itemStart = item.offset.y,
+            itemSize = item.size.height,
+            effectiveStart = effectiveStart,
+            effectiveEnd = effectiveEnd,
+            beforeContentPadding = layoutInfo.beforeContentPadding,
+            afterContentPadding = layoutInfo.afterContentPadding,
+            isFirst = item.row == 0,
+            isLast = isNearEnd,
+            centerDeadzoneFraction = centerDeadzoneFraction
+        )
+        if (abs(delta) > 1f) runCatching { animateScrollBy(delta, ConsoleMotion.ScrollSpring) }
         return
     }
 
@@ -335,25 +346,17 @@ suspend fun LazyGridState.smartCenterScrollToItem(
         clamped > lastVisible -> clamped - lastVisible
         else -> 0
     }
-    if (distance > snapDistanceThreshold || isScrollInProgress) {
-        scrollToItem(clamped)
-    } else {
-        animateScrollToItem(clamped)
-    }
+    if (distance > snapDistanceThreshold || isScrollInProgress) scrollToItem(clamped) else animateScrollToItem(clamped)
 
-    // Follow-up clearance pass so final-row grid tiles never clip at the bottom edge.
-    val settledItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }
-    if (settledItem != null) {
-        val settledBottom = settledItem.offset.y + settledItem.size.height
-        val settledEffectiveEnd = (layoutInfo.viewportEndOffset - layoutInfo.afterContentPadding)
-            .coerceAtLeast(layoutInfo.viewportStartOffset + 1)
-        val focusMargin = (settledItem.size.height * 0.12f).toInt().coerceAtLeast(24)
-        val overflow = (settledBottom + focusMargin - settledEffectiveEnd) +
-            if (clamped >= totalCount - 4) layoutInfo.afterContentPadding else 0
-        if (overflow > 1) {
-            runCatching {
-                animateScrollBy(overflow.toFloat(), animationSpec = ConsoleMotion.ScrollSpring)
-            }
-        }
+    layoutInfo.visibleItemsInfo.firstOrNull { it.index == clamped }?.let { settled ->
+        val overflow = computeSettledOverflowDelta(
+            itemEnd = settled.offset.y + settled.size.height,
+            itemSize = settled.size.height,
+            viewportStart = layoutInfo.viewportStartOffset,
+            viewportEnd = layoutInfo.viewportEndOffset,
+            afterContentPadding = layoutInfo.afterContentPadding,
+            includeEndPadding = clamped >= totalCount - 4
+        )
+        if (overflow > 0f) runCatching { animateScrollBy(overflow, ConsoleMotion.ScrollSpring) }
     }
 }

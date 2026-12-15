@@ -363,8 +363,10 @@ fun SecondaryCompanionHost(
                     val showOverlayDock = isDockRevealed || coord.isBottomDockEditMode
                     androidx.compose.animation.AnimatedVisibility(
                         visible = showOverlayDock,
-                        enter = slideInVertically { it } + fadeIn(tween(150)),
-                        exit = slideOutVertically { it } + fadeOut(tween(120)),
+                        enter = slideInVertically(animationSpec = ConsoleMotion.IntOffsetSpring) { it } +
+                            fadeIn(tween(180, easing = ConsoleMotion.GentleEase)),
+                        exit = slideOutVertically(animationSpec = tween(180, easing = ConsoleMotion.EmphasizedEase)) { it } +
+                            fadeOut(tween(150, easing = ConsoleMotion.GentleEase)),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .zIndex(2f)
@@ -374,8 +376,8 @@ fun SecondaryCompanionHost(
 
                     androidx.compose.animation.AnimatedVisibility(
                         visible = !showOverlayDock,
-                        enter = fadeIn(tween(160)),
-                        exit = fadeOut(tween(100)),
+                        enter = fadeIn(tween(180, easing = ConsoleMotion.GentleEase)),
+                        exit = fadeOut(tween(130, easing = ConsoleMotion.GentleEase)),
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
@@ -462,7 +464,7 @@ fun SecondaryCompanionHost(
                             )
                             Text(
                                 text = "Apps",
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = InfinityColors.TextPrimary
                             )
@@ -740,7 +742,7 @@ private fun CompanionGameDetailInspector(
                     text = "${platform?.shortName ?: game.platformId.uppercase()} · COMPANION INSPECTOR",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.8.sp
                     ),
                     fontWeight = FontWeight.Bold,
@@ -750,7 +752,7 @@ private fun CompanionGameDetailInspector(
                     text = game.title,
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = 19.sp
+                        fontSize = 21.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
@@ -827,7 +829,7 @@ private fun CompanionGameDetailInspector(
                 )
                 Text(
                     text = readinessWarning,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = InfinityColors.Warning,
                     maxLines = 1,
@@ -869,7 +871,7 @@ private fun CompanionGameDetailInspector(
                             text = "RETROACHIEVEMENTS MASTERY",
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = InfinityMonoFont,
-                                fontSize = 9.5.sp,
+                                fontSize = 11.sp,
                                 letterSpacing = 0.8.sp
                             ),
                             fontWeight = FontWeight.Bold,
@@ -877,7 +879,7 @@ private fun CompanionGameDetailInspector(
                         )
                         Text(
                             text = "${matchedRa.bestEarnedCount} of ${matchedRa.maxPossible} trophies unlocked • Tap to view trophy list",
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = InfinityColors.TextSecondary
                         )
                         ThinGlowingProgressBar(
@@ -897,7 +899,7 @@ private fun CompanionGameDetailInspector(
                     text = "PERSONAL NOTES & FILE",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.8.sp
                     ),
                     fontWeight = FontWeight.SemiBold,
@@ -909,7 +911,10 @@ private fun CompanionGameDetailInspector(
                     } else {
                         "No personal notes saved for this title yet. Notes added during gameplay appear here automatically."
                     },
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    ),
                     color = if (game.notes.isNotBlank()) InfinityColors.TextPrimary else InfinityColors.TextSecondary
                 )
                 Row(
@@ -921,13 +926,13 @@ private fun CompanionGameDetailInspector(
                         imageVector = if (readinessWarning == null) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
                         contentDescription = null,
                         tint = if (readinessWarning == null) InfinityColors.DownloadsSecondary else InfinityColors.Warning,
-                        modifier = Modifier.size(13.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                     Text(
                         text = game.fileName,
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 10.5.sp
+                            fontSize = 12.sp
                         ),
                         color = InfinityColors.TextMuted,
                         maxLines = 1,
@@ -1050,7 +1055,7 @@ private fun CompanionLocalGameShowcase(
                         text = "${(mediaIndex % screenshotGallery.size) + 1}/${screenshotGallery.size}",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             fontFeatureSettings = "tnum"
                         ),
                         color = InfinityColors.TextSecondary,
@@ -1096,7 +1101,7 @@ private fun CompanionLocalGameShowcase(
                     text = eyebrow,
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.9.sp
                     ),
                     fontWeight = FontWeight.Bold,
@@ -1106,8 +1111,8 @@ private fun CompanionLocalGameShowcase(
                     text = game.title,
                     style = MaterialTheme.typography.headlineSmall.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = 21.sp,
-                        lineHeight = 25.sp
+                        fontSize = 23.sp,
+                        lineHeight = 27.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
@@ -1162,7 +1167,7 @@ private fun CompanionLocalGameShowcase(
                 )
                 Text(
                     text = readinessWarning,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = InfinityColors.Warning,
                     maxLines = 1,
@@ -1189,9 +1194,9 @@ private fun CompanionLocalGameShowcase(
             if (synopsisText != null) {
                 Text(
                     text = synopsisText,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 19.5.sp
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 21.5.sp
                     ),
                     color = InfinityColors.TextPrimary.copy(alpha = 0.90f),
                     maxLines = if (isSynopsisExpanded) Int.MAX_VALUE else 3,
@@ -1216,7 +1221,7 @@ private fun CompanionLocalGameShowcase(
                         text = if (isSynopsisExpanded) "TAP TO COLLAPSE" else "TAP TO READ MORE",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 9.5.sp,
+                            fontSize = 11.sp,
                             letterSpacing = 0.8.sp
                         ),
                         fontWeight = FontWeight.SemiBold,
@@ -1226,7 +1231,10 @@ private fun CompanionLocalGameShowcase(
             } else {
                 Text(
                     text = "No synopsis saved yet. Open Full Details to scrape artwork and game description.",
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.5.sp,
+                        lineHeight = 21.sp
+                    ),
                     color = InfinityColors.TextMuted
                 )
             }
@@ -1237,7 +1245,7 @@ private fun CompanionLocalGameShowcase(
                     text = "NOTES",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 9.5.sp,
+                        fontSize = 11.sp,
                         letterSpacing = 0.8.sp
                     ),
                     fontWeight = FontWeight.SemiBold,
@@ -1245,7 +1253,10 @@ private fun CompanionLocalGameShowcase(
                 )
                 Text(
                     text = game.notes,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp,
+                        lineHeight = 20.sp
+                    ),
                     color = InfinityColors.TextSecondary
                 )
             }
@@ -1282,7 +1293,7 @@ private fun CompanionGlassActionIconPill(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = InfinityMonoFont,
-                    fontSize = 10.5.sp,
+                    fontSize = 12.sp,
                     fontFeatureSettings = "tnum"
                 ),
                 fontWeight = FontWeight.Bold,
@@ -1380,7 +1391,7 @@ private fun CompanionPageDrawerPreviewCard(
                         text = if (section == null) "BOTTOM LAUNCHER" else "NAVIGATION PREVIEW",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = InfinityMonoFont,
-                            fontSize = 10.sp,
+                            fontSize = 11.5.sp,
                             letterSpacing = 1.0.sp
                         ),
                         fontWeight = FontWeight.Bold,
@@ -1392,7 +1403,7 @@ private fun CompanionPageDrawerPreviewCard(
                     text = itemTitle,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = 26.sp
+                        fontSize = 28.sp
                     ),
                     fontWeight = FontWeight.Bold,
                     color = InfinityColors.TextPrimary,
@@ -1402,7 +1413,10 @@ private fun CompanionPageDrawerPreviewCard(
 
                 Text(
                     text = itemTagline,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 20.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 22.sp
+                    ),
                     color = InfinityColors.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -1414,7 +1428,7 @@ private fun CompanionPageDrawerPreviewCard(
                     text = itemStat,
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = InfinityMonoFont,
-                        fontSize = 11.5.sp,
+                        fontSize = 13.sp,
                         fontFeatureSettings = "tnum",
                         letterSpacing = 0.7.sp
                     ),

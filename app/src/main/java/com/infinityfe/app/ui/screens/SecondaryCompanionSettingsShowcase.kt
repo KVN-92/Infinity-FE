@@ -207,7 +207,7 @@ fun SettingsTopShowcasePane(
                                 text = breadcrumb,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = InfinityMonoFont,
-                                    fontSize = 10.sp,
+                                    fontSize = 11.5.sp,
                                     letterSpacing = 0.9.sp
                                 ),
                                 fontWeight = FontWeight.SemiBold,
@@ -219,8 +219,8 @@ fun SettingsTopShowcasePane(
                                 text = guide.headline.ifBlank { focusedCategory.label },
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontFamily = InfinityDisplayFont,
-                                    fontSize = 21.sp,
-                                    lineHeight = 25.sp
+                                    fontSize = 23.sp,
+                                    lineHeight = 27.sp
                                 ),
                                 fontWeight = FontWeight.Bold,
                                 color = InfinityColors.TextPrimary,
@@ -262,7 +262,7 @@ fun SettingsTopShowcasePane(
                                     text = livePillText,
                                     style = MaterialTheme.typography.labelMedium.copy(
                                         fontFamily = InfinityMonoFont,
-                                        fontSize = 11.5.sp,
+                                        fontSize = 13.sp,
                                         fontFeatureSettings = "tnum"
                                     ),
                                     fontWeight = FontWeight.Bold,
@@ -286,8 +286,8 @@ fun SettingsTopShowcasePane(
                         Text(
                             text = guide.explanation,
                             style = MaterialTheme.typography.bodyLarge.copy(
-                                fontSize = 16.sp,
-                                lineHeight = 23.sp
+                                fontSize = 17.5.sp,
+                                lineHeight = 25.sp
                             ),
                             color = InfinityColors.TextPrimary.copy(alpha = 0.95f)
                         )
@@ -315,13 +315,13 @@ fun SettingsTopShowcasePane(
                                     tint = guideAccent,
                                     modifier = Modifier
                                         .padding(top = 2.dp)
-                                        .size(16.dp)
+                                        .size(17.dp)
                                 )
                                 Text(
                                     text = "Why it helps: $whyHelps",
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 14.sp,
-                                        lineHeight = 20.sp
+                                        fontSize = 15.5.sp,
+                                        lineHeight = 22.sp
                                     ),
                                     color = InfinityColors.TextSecondary,
                                     modifier = Modifier.weight(1f)
@@ -343,13 +343,13 @@ fun SettingsTopShowcasePane(
                                     tint = guideAccent,
                                     modifier = Modifier
                                         .padding(top = 2.dp)
-                                        .size(16.dp)
+                                        .size(17.dp)
                                 )
                                 Text(
                                     text = tipLine,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 19.5.sp
+                                        fontSize = 15.sp,
+                                        lineHeight = 21.sp
                                     ),
                                     color = InfinityColors.TextMuted,
                                     modifier = Modifier.weight(1f)

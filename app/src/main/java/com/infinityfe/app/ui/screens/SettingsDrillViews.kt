@@ -2,7 +2,6 @@ package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -85,7 +84,7 @@ internal fun SettingsLeftCategoryRail(
     val metrics = LocalThorDisplayMetrics.current
     val coord = uiState.coordinator
     val isControllerMode = coord.inputMode == InputMode.CONTROLLER
-    val railWidth = if (metrics.isCompactDisplay) 156.dp else 184.dp
+    val railWidth = if (metrics.isCompactDisplay) 198.dp else 228.dp
     val activeAccent = settingsCategoryAccentColor(activeCategory)
 
     Column(
@@ -106,7 +105,7 @@ internal fun SettingsLeftCategoryRail(
                 )
             )
             .padding(
-                horizontal = if (metrics.isCompactDisplay) 8.dp else 10.dp,
+                horizontal = if (metrics.isCompactDisplay) 6.dp else 8.dp,
                 vertical = if (metrics.isCompactHeight) 10.dp else 14.dp
             )
             .testTag("settings_left_category_rail"),
@@ -212,13 +211,13 @@ private fun SettingsFlushRailRow(
             isSelected -> 15.dp
             else -> 0.dp
         },
-        animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
+        animationSpec = ConsoleMotion.DpFocusSpring,
         label = "settingsRailRowBar"
     )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(11.dp),
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = if (compact) 38.dp else 42.dp)
@@ -234,7 +233,7 @@ private fun SettingsFlushRailRow(
             .testTag(testTag)
             .padding(
                 start = 6.dp,
-                end = 10.dp,
+                end = 8.dp,
                 top = if (compact) 5.dp else 7.dp,
                 bottom = if (compact) 5.dp else 7.dp
             )
@@ -264,7 +263,7 @@ private fun SettingsFlushRailRow(
             text = label,
             style = MaterialTheme.typography.labelLarge.copy(
                 fontFamily = InfinityDisplayFont,
-                fontSize = 14.sp
+                fontSize = if (compact) 13.5.sp else 14.sp
             ),
             fontWeight = if (highlighted) FontWeight.Bold else FontWeight.Medium,
             color = if (highlighted) InfinityColors.TextPrimary else InfinityColors.TextSecondary,

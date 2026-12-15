@@ -260,14 +260,14 @@ fun CompanionHardwareTelemetryBar(
                             imageVector = slot.icon,
                             contentDescription = slot.label,
                             tint = sensorColor,
-                            modifier = Modifier.size(10.dp)
+                            modifier = Modifier.size(11.dp)
                         )
                         Text(
                             text = slot.label,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = InfinityMonoFont,
-                                fontSize = 8.sp,
-                                lineHeight = 9.5.sp,
+                                fontSize = 9.5.sp,
+                                lineHeight = 11.sp,
                                 letterSpacing = 0.5.sp
                             ),
                             fontWeight = FontWeight.SemiBold,
@@ -280,8 +280,8 @@ fun CompanionHardwareTelemetryBar(
                     Text(
                         text = slot.valueText,
                         style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 11.5.sp,
-                            lineHeight = 13.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 14.5.sp,
                             letterSpacing = (-0.2).sp,
                             fontFeatureSettings = "tnum"
                         ),

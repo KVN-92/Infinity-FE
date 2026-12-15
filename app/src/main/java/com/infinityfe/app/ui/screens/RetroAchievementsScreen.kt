@@ -313,7 +313,10 @@ fun RaNavigatorPane(
                                             modifier = Modifier.weight(1f)
                                         )
 
-                                        val glyphs = buttonGlyphsFor(uiState.settings.resolvedGlyphGeneration)
+                                        val glyphs = buttonGlyphsFor(
+                                            generation = uiState.settings.resolvedGlyphGeneration,
+                                            swapConfirmBack = uiState.settings.swapConfirmBackButtons
+                                        )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)

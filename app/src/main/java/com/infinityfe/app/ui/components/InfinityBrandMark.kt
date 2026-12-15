@@ -170,7 +170,6 @@ fun InfinityStylizedWordmark(
     modifier: Modifier = Modifier,
     letterHeight: Dp = 12.dp,
     color: Color = Color.White,
-    @Suppress("UNUSED_PARAMETER") glowColor: Color = InfinityColors.SteamWhite,
     contentDescriptionText: String? = "Infinity Launcher"
 ) {
     val density = LocalDensity.current
@@ -221,8 +220,7 @@ fun InfinityBrandWordmark(
         )
         if (showWordmark) {
             InfinityStylizedWordmark(
-                letterHeight = if (compact) 10.5.dp else 11.5.dp,
-                glowColor = accent
+                letterHeight = if (compact) 10.5.dp else 11.5.dp
             )
         }
     }

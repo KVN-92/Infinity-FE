@@ -4,10 +4,11 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -20,10 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.border
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,8 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -56,6 +54,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -71,9 +70,208 @@ import com.infinityfe.app.ui.theme.InfinityDisplayFont
 import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
-import kotlin.math.abs
+
+/**
+ * Shared 3D Coverflow stage backing both Local Library and RomM Server game shelves.
+ * Uses drawWithCache outlines/brushes and locked platform case ratios so scrolling stays
+ * locked at full frame rate with zero mid-scroll card resizing or per-frame allocations.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun <T : Any> UnifiedCoverflowStage(
+    items: List<T>,
+    activeIndex: Int,
+    itemKey: (T) -> Any,
+    itemTitle: (T) -> String,
+    itemPlatformKey: (T) -> String,
+    stageTestTag: String,
+    pagerTestTag: String,
+    activeTitleTestTag: String,
+    hasPendingPagination: Boolean,
+    accent: Color,
+    secondaryAccent: Color,
+    onSelectIndex: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+    titleTrailingContent: (@Composable (T) -> Unit)? = null,
+    cardContent: @Composable (
+        render: CylindricalItemRenderState<T>,
+        heroSlotWidth: Dp,
+        maxBoxHeight: Dp,
+        compactHeight: Boolean
+    ) -> Unit
+) {
+    if (items.isEmpty()) return
+    val safeActiveIndex = activeIndex.coerceIn(0, items.lastIndex)
+    val selectedItem = items[safeActiveIndex]
+    val pagerKey = remember(items) { items.joinToString(",") { itemKey(it).toString() } }
+    val dominantAspect = remember(items) {
+        items.take(24)
+            .map { resolveBoxArtAspectRatio(itemPlatformKey(it)) }
+            .maxOrNull()
+            ?.coerceIn(0.62f, 1.42f)
+            ?: 0.71f
+    }
+
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxSize()
+            .clipToBounds()
+            .testTag(stageTestTag)
+    ) {
+        val stageMaxWidth = maxWidth
+        val compactHeight = maxHeight < 280.dp
+        val titleReserve = if (compactHeight) 26.dp else 32.dp
+        val shadowReserve = if (compactHeight) 22.dp else 36.dp
+        val shadowGap = if (compactHeight) 2.dp else 4.dp
+        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
+        val maxBoxHeight = (maxHeight * 0.75f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
+            .coerceIn(124.dp, 412.dp)
+        val heroSlotWidth = computeMaxHeroSlotWidthDp(
+            stageMaxWidth = stageMaxWidth,
+            maxHeroHeight = maxBoxHeight,
+            dominantAspect = dominantAspect
+        )
+
+        key(pagerKey) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Cylindrical3DBoxCarouselStage(
+                        items = items,
+                        activeIndex = safeActiveIndex,
+                        itemKey = itemKey,
+                        stageMaxWidth = stageMaxWidth,
+                        maxCardHeight = maxBoxHeight,
+                        heroSlotWidth = heroSlotWidth,
+                        shadowHeight = shadowReserve,
+                        shadowGap = shadowGap,
+                        hasPendingPagination = hasPendingPagination,
+                        spotlightPrimaryColor = accent,
+                        spotlightSecondaryColor = secondaryAccent,
+                        pagerTestTag = pagerTestTag,
+                        onSelectIndex = onSelectIndex,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                    ) { render ->
+                        cardContent(render, heroSlotWidth, maxBoxHeight, compactHeight)
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 28.dp, vertical = if (compactHeight) 4.dp else 8.dp)
+                    ) {
+                        Text(
+                            text = itemTitle(selectedItem),
+                            style = (if (compactHeight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
+                                fontFamily = InfinityDisplayFont
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = InfinityColors.TextPrimary,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    initialDelayMillis = 1_000,
+                                    repeatDelayMillis = 1_400
+                                )
+                                .testTag(activeTitleTestTag)
+                        )
+                        titleTrailingContent?.invoke(selectedItem)
+                    }
+                }
+
+                FastScrollLetterPillOverlay(
+                    activeIndex = safeActiveIndex,
+                    itemCount = items.size,
+                    activeLabel = itemTitle(selectedItem),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 22.dp, bottom = 44.dp)
+                )
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun CoverflowCardFrame(
+    boxWidth: Dp,
+    boxHeight: Dp,
+    compactHeight: Boolean,
+    isCentered: Boolean,
+    enableTilt: Boolean,
+    accent: Color,
+    secondaryAccent: Color,
+    projectionProvider: () -> CylindricalSlotProjection,
+    testTag: String,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val density = LocalDensity.current
+    val cardShape = remember(compactHeight) { RoundedCornerShape(if (compactHeight) 10.dp else 12.dp) }
+    val tiltModifier = if (enableTilt) {
+        Modifier.handheldFocusTilt(isFocused = isCentered, maxTiltDeg = 2.0f)
+    } else {
+        Modifier
+    }
+
+    Box(
+        modifier = Modifier
+            .width(boxWidth)
+            .height(boxHeight)
+            .then(tiltModifier)
+            .graphicsLayer {
+                val p = projectionProvider()
+                cameraDistance = 14f * density.density
+                scaleX = p.scale
+                scaleY = p.scale
+                alpha = p.alpha
+                rotationY = p.rotationYDeg
+            }
+            .drawWithCache {
+                val outline = cardShape.createOutline(size, layoutDirection, this)
+                val haloBrush = Brush.linearGradient(
+                    listOf(accent.copy(alpha = 0.32f), secondaryAccent.copy(alpha = 0.22f))
+                )
+                val haloStroke = Stroke(width = 5.5.dp.toPx())
+                val borderBrush = if (isCentered) {
+                    Brush.linearGradient(listOf(accent, secondaryAccent.copy(alpha = 0.94f)))
+                } else {
+                    Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+                }
+                val borderStroke = Stroke(width = if (isCentered) 2.2.dp.toPx() else 0.85.dp.toPx())
+
+                onDrawWithContent {
+                    if (isCentered) {
+                        drawOutline(outline = outline, brush = haloBrush, style = haloStroke)
+                    }
+                    drawContent()
+                    val dim = projectionProvider().dimAlpha
+                    if (dim > 0.005f) {
+                        drawRect(Color(0xFF080A0E).copy(alpha = dim))
+                    }
+                    drawOutline(outline = outline, brush = borderBrush, style = borderStroke)
+                }
+            }
+            .clip(cardShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF161B25), Color(0xFF0E1118))))
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .testTag(testTag),
+        content = content
+    )
+}
+
 @Composable
 fun HolographicGameCoverflowStage(
     games: List<GameEntity>,
@@ -100,272 +298,94 @@ fun HolographicGameCoverflowStage(
     val activeIndex = remember(games, selectedGameId) {
         games.indexOfFirst { it.id == selectedGameId }.coerceAtLeast(0)
     }
-    val selectedGame = games[activeIndex]
     val context = LocalContext.current
+    val latestSelectedId by rememberUpdatedState(selectedGameId)
 
-    val pagerKey = remember(games) { games.joinToString(",") { it.id.toString() } }
-    val dominantAspect = remember(games) {
-        val sample = games.take(24).map { resolveBoxArtAspectRatio(it.platformId) }
-        sample.maxOrNull()?.coerceIn(0.62f, 1.42f) ?: 0.71f
-    }
-
-    BoxWithConstraints(
+    UnifiedCoverflowStage(
+        items = games,
+        activeIndex = activeIndex,
+        itemKey = { it.id },
+        itemTitle = { it.title },
+        itemPlatformKey = { it.platformId },
+        stageTestTag = "game_coverflow_stage",
+        pagerTestTag = "game_coverflow_pager",
+        activeTitleTestTag = "game_coverflow_active_title",
+        hasPendingPagination = false,
+        accent = accent,
+        secondaryAccent = secondaryAccent,
+        onSelectIndex = { idx ->
+            games.getOrNull(idx)?.let { g ->
+                if (g.id != latestSelectedId) onSelectGame(g.id)
+            }
+        },
         modifier = modifier
-            .fillMaxSize()
-            .clipToBounds()
-            .testTag("game_coverflow_stage")
-    ) {
-        val stageMaxWidth = maxWidth
-        val compactHeight = maxHeight < 280.dp
-        val titleReserve = if (compactHeight) 26.dp else 32.dp
-        val shadowReserve = if (compactHeight) 24.dp else 44.dp
-        val shadowGap = if (compactHeight) 2.dp else 4.dp
-        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
-        val maxBoxHeight = (maxHeight * 0.74f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
-            .coerceIn(124.dp, 412.dp)
-        val heroSlotWidth = computeMaxHeroSlotWidthDp(
-            stageMaxWidth = stageMaxWidth,
-            maxHeroHeight = maxBoxHeight,
-            dominantAspect = dominantAspect
-        )
+    ) { render, heroSlotWidth, maxBoxHeight, compactHeight ->
+        val game = render.item
+        val platform = platformsById[game.platformId]
+        val artPath = remember(game.coverArtPath, game.screenshotPath, game.heroArtPath) {
+            resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
+        }
+        val coverModel = remember(artPath, context) { artworkImageRequest(context, artPath, 384, 384) }
+        val knownRatio = remember(game.platformId) { resolvePlatformBoxArtAspectRatio(game.platformId) }
+        var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
+        var loadFailed by remember(artPath) { mutableStateOf(false) }
+        val boxAspect = remember(game.platformId, knownRatio, imageNaturalAspect) {
+            resolveBoxArtAspectRatio(game.platformId, if (knownRatio == null) imageNaturalAspect else null)
+        }
+        val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
+        val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
+        val cartridgeColor = remember(game.platformId, platform?.accentHex, accent) {
+            resolvePlatformSignatureColor(game.platformId, platform?.accentHex, accent)
+        }
 
-        val density = LocalDensity.current
-        val latestSelectedId by rememberUpdatedState(selectedGameId)
-
-        key(pagerKey) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Cylindrical3DBoxCarouselStage(
-                        items = games,
-                        activeIndex = activeIndex,
-                        itemKey = { it.id },
-                        stageMaxWidth = stageMaxWidth,
-                        maxCardHeight = maxBoxHeight,
-                        heroSlotWidth = heroSlotWidth,
-                        shadowHeight = shadowReserve,
-                        shadowGap = shadowGap,
-                        hasPendingPagination = false,
-                        spotlightPrimaryColor = accent,
-                        spotlightSecondaryColor = secondaryAccent,
-                        pagerTestTag = "game_coverflow_pager",
-                        onSelectIndex = { idx ->
-                            val g = games.getOrNull(idx)
-                            if (g != null && g.id != latestSelectedId) {
-                                onSelectGame(g.id)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        heroReflectionContent = { render ->
-                            val game = render.item
-                            val platform = platformsById[game.platformId]
-                            val artPath = remember(game.coverArtPath, game.screenshotPath, game.heroArtPath) {
-                                resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
-                            }
-                            val coverModel = remember(artPath, context) {
-                                artworkImageRequest(context, artPath, 256, 256)
-                            }
-                            var reflectionFailed by remember(artPath) { mutableStateOf(false) }
-                            val boxAspect = remember(game.platformId) {
-                                resolveBoxArtAspectRatio(game.platformId)
-                            }
-                            val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
-                            val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
-                            val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
-                            val centerCalm = (1f - abs(render.projection.signedOffset) * 1.9f).coerceIn(0f, 1f)
-                            val cartridgeColor = remember(game.platformId, platform?.accentHex, accent) {
-                                resolvePlatformSignatureColor(game.platformId, platform?.accentHex, accent)
-                            }
-
-                            OledHeroFloorReflection(
-                                cardWidth = boxWidth,
-                                fullCardHeight = boxHeight,
-                                reflectionHeight = minOf(shadowReserve, boxHeight * 0.30f),
-                                cardShape = cardShape,
-                                reflectionFadeProgress = centerCalm
-                            ) {
-                                if (coverModel != null && !reflectionFailed) {
-                                    AsyncImage(
-                                        model = coverModel,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        onError = { reflectionFailed = true },
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    CartridgeFallbackCover(
-                                        title = game.title,
-                                        platformShortName = platform?.shortName ?: game.platformId.uppercase(),
-                                        consoleColor = cartridgeColor,
-                                        compact = compactHeight
-                                    )
-                                }
+        CoverflowCardFrame(
+            boxWidth = boxWidth,
+            boxHeight = boxHeight,
+            compactHeight = compactHeight,
+            isCentered = render.isCentered,
+            enableTilt = true,
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            projectionProvider = render.projectionProvider,
+            testTag = "game_coverflow_card_${game.id}",
+            onClick = { render.requestCenterOrActivate { onLaunchGame(game) } },
+            onLongClick = { onOpenDetails(game.id) }
+        ) {
+            if (coverModel != null && !loadFailed) {
+                AsyncImage(
+                    model = coverModel,
+                    contentDescription = game.title,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { state ->
+                        loadFailed = false
+                        if (knownRatio == null) {
+                            val d = state.result.drawable
+                            if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                             }
                         }
-                    ) { render ->
-                        val game = render.item
-                        val isCentered = render.isCentered
-                        val projectionProvider = render.projectionProvider
-                        val requestCenterOrActivate = render.requestCenterOrActivate
-                        val platform = platformsById[game.platformId]
-                        val artPath = remember(game.coverArtPath, game.screenshotPath, game.heroArtPath) {
-                            resolveValidArtworkPath(game.coverArtPath, game.screenshotPath, game.heroArtPath)
-                        }
-                        val coverModel = remember(artPath, context) {
-                            artworkImageRequest(context, artPath, 384, 384)
-                        }
-                        var imageNaturalAspect by remember(artPath) { mutableStateOf<Float?>(null) }
-                        var loadFailed by remember(artPath) { mutableStateOf(false) }
-                        val boxAspect = remember(game.platformId, imageNaturalAspect) {
-                            resolveBoxArtAspectRatio(game.platformId, imageNaturalAspect)
-                        }
-                        val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
-                        val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
-                        val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
-                        val cartridgeColor = remember(game.platformId, platform?.accentHex, accent) {
-                            resolvePlatformSignatureColor(game.platformId, platform?.accentHex, accent)
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .width(boxWidth)
-                                .height(boxHeight)
-                                .handheldFocusTilt(isFocused = isCentered, maxTiltDeg = 2.0f)
-                                .graphicsLayer {
-                                    val p = projectionProvider()
-                                    cameraDistance = 14f * density.density
-                                    scaleX = p.scale
-                                    scaleY = p.scale
-                                    alpha = p.alpha
-                                    rotationY = p.rotationYDeg
-                                }
-                                .drawBehind {
-                                    if (isCentered) {
-                                        val outline = cardShape.createOutline(size, layoutDirection, this)
-                                        drawOutline(
-                                            outline = outline,
-                                            brush = Brush.linearGradient(
-                                                listOf(
-                                                    accent.copy(alpha = 0.32f),
-                                                    secondaryAccent.copy(alpha = 0.22f)
-                                                )
-                                            ),
-                                            style = Stroke(width = 5.5.dp.toPx())
-                                        )
-                                    }
-                                }
-                                .clip(cardShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFF161B25), Color(0xFF0E1118))
-                                    )
-                                )
-                                .drawWithContent {
-                                    drawContent()
-                                    val d = projectionProvider().dimAlpha
-                                    if (d > 0.005f) {
-                                        drawRect(Color(0xFF080A0E).copy(alpha = d))
-                                    }
-                                    val outline = cardShape.createOutline(size, layoutDirection, this)
-                                    drawOutline(
-                                        outline = outline,
-                                        brush = if (isCentered) {
-                                            Brush.linearGradient(
-                                                listOf(accent, secondaryAccent.copy(alpha = 0.94f))
-                                            )
-                                        } else {
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    InfinityColors.HairlineTopRim,
-                                                    InfinityColors.HairlineBottomRim
-                                                )
-                                            )
-                                        },
-                                        style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 0.85.dp.toPx())
-                                    )
-                                }
-                                .combinedClickable(
-                                    onClick = {
-                                        requestCenterOrActivate {
-                                            onLaunchGame(game)
-                                        }
-                                    },
-                                    onLongClick = { onOpenDetails(game.id) }
-                                )
-                                .testTag("game_coverflow_card_${game.id}")
-                        ) {
-                            if (coverModel != null && !loadFailed) {
-                                AsyncImage(
-                                    model = coverModel,
-                                    contentDescription = game.title,
-                                    contentScale = ContentScale.Crop,
-                                    onSuccess = { state ->
-                                        loadFailed = false
-                                        val d = state.result.drawable
-                                        if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
-                                            imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
-                                        }
-                                    },
-                                    onError = { loadFailed = true },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                CartridgeFallbackCover(
-                                    title = game.title,
-                                    platformShortName = platform?.shortName ?: game.platformId.uppercase(),
-                                    consoleColor = cartridgeColor,
-                                    compact = compactHeight
-                                )
-                            }
-                            FocusedGameCoverBadges(
-                                game = game,
-                                isFocused = isCentered,
-                                compact = compactHeight,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-                    }
-
-                    Text(
-                        text = selectedGame.title,
-                        style = (if (compactHeight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
-                            fontFamily = InfinityDisplayFont
-                        ),
-                        fontWeight = FontWeight.SemiBold,
-                        color = InfinityColors.TextPrimary,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 28.dp, vertical = if (compactHeight) 4.dp else 8.dp)
-                            .basicMarquee(
-                                iterations = Int.MAX_VALUE,
-                                initialDelayMillis = 1_000,
-                                repeatDelayMillis = 1_400
-                            )
-                            .testTag("game_coverflow_active_title")
-                    )
-                }
-
-                FastScrollLetterPillOverlay(
-                    activeIndex = activeIndex,
-                    itemCount = games.size,
-                    activeLabel = selectedGame.title,
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 22.dp, bottom = 44.dp)
+                    },
+                    onError = { loadFailed = true },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                CartridgeFallbackCover(
+                    title = game.title,
+                    platformShortName = platform?.shortName ?: game.platformId.uppercase(),
+                    consoleColor = cartridgeColor,
+                    compact = compactHeight
                 )
             }
+            FocusedGameCoverBadges(
+                game = game,
+                isFocused = render.isCentered,
+                compact = compactHeight,
+                modifier = Modifier.fillMaxSize()
+            )
         }
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun HolographicRommCoverflowStage(
     roms: List<RommRom>,
@@ -388,8 +408,8 @@ fun HolographicRommCoverflowStage(
     val activeIndex = remember(roms, selectedRomId) {
         roms.indexOfFirst { it.id == selectedRomId }.coerceAtLeast(0)
     }
-    val selectedRom = roms[activeIndex]
     val context = LocalContext.current
+    val latestSelectedId by rememberUpdatedState(selectedRomId)
 
     LaunchedEffect(activeIndex, roms.size, canLoadMore, isLoadingMore) {
         if (canLoadMore && !isLoadingMore && activeIndex >= roms.lastIndex - 3) {
@@ -397,276 +417,104 @@ fun HolographicRommCoverflowStage(
         }
     }
 
-    val pagerKey = remember(roms) { roms.joinToString(",") { it.id.toString() } }
-    val dominantAspect = remember(roms) {
-        val sample = roms.take(24).map { resolveBoxArtAspectRatio(it.platformSlug) }
-        sample.maxOrNull()?.coerceIn(0.62f, 1.42f) ?: 0.71f
-    }
+    UnifiedCoverflowStage(
+        items = roms,
+        activeIndex = activeIndex,
+        itemKey = { it.id },
+        itemTitle = { it.name },
+        itemPlatformKey = { it.platformSlug },
+        stageTestTag = "romm_coverflow_stage",
+        pagerTestTag = "romm_coverflow_pager",
+        activeTitleTestTag = "romm_coverflow_active_title",
+        hasPendingPagination = canLoadMore,
+        accent = accent,
+        secondaryAccent = secondaryAccent,
+        onSelectIndex = { idx ->
+            roms.getOrNull(idx)?.let { rom ->
+                if (rom.id != latestSelectedId) onSelectRom(rom.id)
+            }
+        },
+        modifier = modifier,
+        titleTrailingContent = { selectedRom ->
+            val activeDl = downloadsByRomId[selectedRom.id]?.takeIf {
+                it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
+            }
+            if (activeDl != null) {
+                Text(
+                    text = "${(activeDl.fraction * 100f).toInt()}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = InfinityMonoFont,
+                    color = accent
+                )
+            } else if (isLoadingMore) {
+                CircularProgressIndicator(
+                    color = accent,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+    ) { render, heroSlotWidth, maxBoxHeight, compactHeight ->
+        val rom = render.item
+        val localMatch = matchedLocalGameByRomId[rom.id]
+        val coverModel = remember(rom.coverUrl, authHeader, context) {
+            rommImageRequest(context, rom.coverUrl, authHeader, 384, 384)
+        }
+        val knownRatio = remember(rom.platformSlug) { resolvePlatformBoxArtAspectRatio(rom.platformSlug) }
+        var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
+        val boxAspect = remember(rom.platformSlug, knownRatio, imageNaturalAspect) {
+            resolveBoxArtAspectRatio(rom.platformSlug, if (knownRatio == null) imageNaturalAspect else null)
+        }
+        val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
+        val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
+        val cartridgeColor = remember(rom.platformSlug, accent) {
+            resolvePlatformSignatureColor(rom.platformSlug, null, accent)
+        }
 
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .clipToBounds()
-            .testTag("romm_coverflow_stage")
-    ) {
-        val stageMaxWidth = maxWidth
-        val compactHeight = maxHeight < 280.dp
-        val titleReserve = if (compactHeight) 26.dp else 32.dp
-        val shadowReserve = if (compactHeight) 24.dp else 44.dp
-        val shadowGap = if (compactHeight) 2.dp else 4.dp
-        val stageHeight = (maxHeight - titleReserve).coerceAtLeast(148.dp)
-        val maxBoxHeight = (maxHeight * 0.74f).coerceAtMost(stageHeight - shadowReserve - shadowGap)
-            .coerceIn(124.dp, 412.dp)
-        val heroSlotWidth = computeMaxHeroSlotWidthDp(
-            stageMaxWidth = stageMaxWidth,
-            maxHeroHeight = maxBoxHeight,
-            dominantAspect = dominantAspect
-        )
-
-        val density = LocalDensity.current
-        val latestSelectedId by rememberUpdatedState(selectedRomId)
-
-        key(pagerKey) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Cylindrical3DBoxCarouselStage(
-                        items = roms,
-                        activeIndex = activeIndex,
-                        itemKey = { it.id },
-                        stageMaxWidth = stageMaxWidth,
-                        maxCardHeight = maxBoxHeight,
-                        heroSlotWidth = heroSlotWidth,
-                        shadowHeight = shadowReserve,
-                        shadowGap = shadowGap,
-                        hasPendingPagination = canLoadMore,
-                        spotlightPrimaryColor = accent,
-                        spotlightSecondaryColor = secondaryAccent,
-                        pagerTestTag = "romm_coverflow_pager",
-                        onSelectIndex = { idx ->
-                            val rom = roms.getOrNull(idx)
-                            if (rom != null && rom.id != latestSelectedId) {
-                                onSelectRom(rom.id)
-                            }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        heroReflectionContent = { render ->
-                            val rom = render.item
-                            val coverModel = remember(rom.coverUrl, authHeader, context) {
-                                rommImageRequest(context, rom.coverUrl, authHeader, 256, 256)
-                            }
-                            val boxAspect = remember(rom.platformSlug) {
-                                resolveBoxArtAspectRatio(rom.platformSlug)
-                            }
-                            val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
-                            val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
-                            val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
-                            val centerCalm = (1f - abs(render.projection.signedOffset) * 1.9f).coerceIn(0f, 1f)
-                            val cartridgeColor = remember(rom.platformSlug, accent) {
-                                resolvePlatformSignatureColor(rom.platformSlug, null, accent)
-                            }
-
-                            OledHeroFloorReflection(
-                                cardWidth = boxWidth,
-                                fullCardHeight = boxHeight,
-                                reflectionHeight = minOf(shadowReserve, boxHeight * 0.30f),
-                                cardShape = cardShape,
-                                reflectionFadeProgress = centerCalm
-                            ) {
-                                if (coverModel != null) {
-                                    AsyncImage(
-                                        model = coverModel,
-                                        contentDescription = null,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    CartridgeFallbackCover(
-                                        title = rom.name,
-                                        platformShortName = rom.platformSlug.uppercase(),
-                                        consoleColor = cartridgeColor,
-                                        compact = compactHeight
-                                    )
-                                }
-                            }
-                        }
-                    ) { render ->
-                        val rom = render.item
-                        val isCentered = render.isCentered
-                        val projectionProvider = render.projectionProvider
-                        val requestCenterOrActivate = render.requestCenterOrActivate
-                        val localMatch = matchedLocalGameByRomId[rom.id]
-                        val coverModel = remember(rom.coverUrl, authHeader, context) {
-                            rommImageRequest(context, rom.coverUrl, authHeader, 384, 384)
-                        }
-                        var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
-                        val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {
-                            resolveBoxArtAspectRatio(rom.platformSlug, imageNaturalAspect)
-                        }
-                        val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
-                        val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
-                        val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
-                        val cartridgeColor = remember(rom.platformSlug, accent) {
-                            resolvePlatformSignatureColor(rom.platformSlug, null, accent)
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .width(boxWidth)
-                                .height(boxHeight)
-                                .graphicsLayer {
-                                    val p = projectionProvider()
-                                    cameraDistance = 14f * density.density
-                                    scaleX = p.scale
-                                    scaleY = p.scale
-                                    alpha = p.alpha
-                                    rotationY = p.rotationYDeg
-                                }
-                                .drawBehind {
-                                    if (isCentered) {
-                                        val outline = cardShape.createOutline(size, layoutDirection, this)
-                                        drawOutline(
-                                            outline = outline,
-                                            brush = Brush.linearGradient(
-                                                listOf(
-                                                    accent.copy(alpha = 0.32f),
-                                                    secondaryAccent.copy(alpha = 0.22f)
-                                                )
-                                            ),
-                                            style = Stroke(width = 5.5.dp.toPx())
-                                        )
-                                    }
-                                }
-                                .clip(cardShape)
-                                .background(
-                                    Brush.verticalGradient(
-                                        listOf(Color(0xFF161B25), Color(0xFF0E1118))
-                                    )
-                                )
-                                .drawWithContent {
-                                    drawContent()
-                                    val d = projectionProvider().dimAlpha
-                                    if (d > 0.005f) {
-                                        drawRect(Color(0xFF080A0E).copy(alpha = d))
-                                    }
-                                    val outline = cardShape.createOutline(size, layoutDirection, this)
-                                    drawOutline(
-                                        outline = outline,
-                                        brush = if (isCentered) {
-                                            Brush.linearGradient(
-                                                listOf(accent, secondaryAccent.copy(alpha = 0.94f))
-                                            )
-                                        } else {
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    InfinityColors.HairlineTopRim,
-                                                    InfinityColors.HairlineBottomRim
-                                                )
-                                            )
-                                        },
-                                        style = Stroke(width = if (isCentered) 2.2.dp.toPx() else 0.85.dp.toPx())
-                                    )
-                                }
-                                .clickable {
-                                    requestCenterOrActivate {
-                                        if (localMatch != null) {
-                                            onLaunchLocalGame(localMatch.id)
-                                        } else {
-                                            onDownloadRom(rom)
-                                        }
-                                    }
-                                }
-                                .testTag("romm_coverflow_card_${rom.id}")
-                        ) {
-                            if (coverModel != null) {
-                                AsyncImage(
-                                    model = coverModel,
-                                    contentDescription = rom.name,
-                                    contentScale = ContentScale.Crop,
-                                    onSuccess = { state ->
-                                        val d = state.result.drawable
-                                        if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
-                                            imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
-                                        }
-                                    },
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                CartridgeFallbackCover(
-                                    title = rom.name,
-                                    platformShortName = rom.platformSlug.uppercase(),
-                                    consoleColor = cartridgeColor,
-                                    compact = compactHeight
-                                )
-                            }
-                            if (localMatch != null) {
-                                RommInstalledMintPip(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    val activeDl = downloadsByRomId[selectedRom.id]?.takeIf {
-                        it.statusEnum == DownloadStatus.QUEUED || it.statusEnum == DownloadStatus.DOWNLOADING
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 28.dp, vertical = if (compactHeight) 4.dp else 8.dp)
-                    ) {
-                        Text(
-                            text = selectedRom.name,
-                            style = (if (compactHeight) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleMedium).copy(
-                                fontFamily = InfinityDisplayFont
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            color = InfinityColors.TextPrimary,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f, fill = false)
-                                .basicMarquee(
-                                    iterations = Int.MAX_VALUE,
-                                    initialDelayMillis = 1_000,
-                                    repeatDelayMillis = 1_400
-                                )
-                                .testTag("romm_coverflow_active_title")
-                        )
-                        if (activeDl != null) {
-                            Text(
-                                text = "${(activeDl.fraction * 100f).toInt()}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = InfinityMonoFont,
-                                color = accent
-                            )
-                        } else if (isLoadingMore) {
-                            CircularProgressIndicator(
-                                color = accent,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                    }
+        CoverflowCardFrame(
+            boxWidth = boxWidth,
+            boxHeight = boxHeight,
+            compactHeight = compactHeight,
+            isCentered = render.isCentered,
+            enableTilt = false,
+            accent = accent,
+            secondaryAccent = secondaryAccent,
+            projectionProvider = render.projectionProvider,
+            testTag = "romm_coverflow_card_${rom.id}",
+            onClick = {
+                render.requestCenterOrActivate {
+                    if (localMatch != null) onLaunchLocalGame(localMatch.id) else onDownloadRom(rom)
                 }
-
-                FastScrollLetterPillOverlay(
-                    activeIndex = activeIndex,
-                    itemCount = roms.size,
-                    activeLabel = selectedRom.name,
+            }
+        ) {
+            if (coverModel != null) {
+                AsyncImage(
+                    model = coverModel,
+                    contentDescription = rom.name,
+                    contentScale = ContentScale.Crop,
+                    onSuccess = { state ->
+                        if (knownRatio == null) {
+                            val d = state.result.drawable
+                            if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                CartridgeFallbackCover(
+                    title = rom.name,
+                    platformShortName = rom.platformSlug.uppercase(),
+                    consoleColor = cartridgeColor,
+                    compact = compactHeight
+                )
+            }
+            if (localMatch != null) {
+                RommInstalledMintPip(
                     modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(end = 22.dp, bottom = 44.dp)
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
                 )
             }
         }
@@ -693,8 +541,7 @@ fun HolographicGamePosterGrid(
         games.indexOfFirst { it.id == selectedGameId }.coerceAtLeast(0)
     }
     val isMixedPlatforms = remember(games) {
-        val distinctCount = games.asSequence().map { it.platformId }.distinct().take(2).count()
-        distinctCount > 1
+        games.asSequence().map { it.platformId }.distinct().take(2).count() > 1
     }
 
     LockedPagedGridStage(
@@ -710,9 +557,7 @@ fun HolographicGamePosterGrid(
         secondaryAccent = secondaryAccent,
         isControllerMode = isControllerMode,
         itemLabel = { it.title },
-        onSelectIndex = { idx ->
-            games.getOrNull(idx)?.let { onSelectGame(it.id) }
-        },
+        onSelectIndex = { idx -> games.getOrNull(idx)?.let { onSelectGame(it.id) } },
         modifier = modifier.fillMaxSize()
     ) { game, _ ->
         val plat = platformsById[game.platformId]
@@ -724,9 +569,7 @@ fun HolographicGamePosterGrid(
             centerInUniformCell = isMixedPlatforms,
             fillCellBounds = true,
             platformAccentHex = plat?.accentHex,
-            onClick = {
-                if (selected) onLaunchGame(game) else onSelectGame(game.id)
-            },
+            onClick = { if (selected) onLaunchGame(game) else onSelectGame(game.id) },
             onLongClick = { onOpenDetails(game.id) }
         )
     }
@@ -773,14 +616,8 @@ fun HolographicRommPosterGrid(
             secondaryAccent = secondaryAccent,
             isControllerMode = isControllerMode,
             itemLabel = { it.name },
-            onSelectIndex = { idx ->
-                roms.getOrNull(idx)?.let { onSelectRom(it.id) }
-            },
-            onNearEndPage = {
-                if (canLoadMore && !isLoadingMore) {
-                    onLoadMoreRoms?.invoke()
-                }
-            },
+            onSelectIndex = { idx -> roms.getOrNull(idx)?.let { onSelectRom(it.id) } },
+            onNearEndPage = { if (canLoadMore && !isLoadingMore) onLoadMoreRoms?.invoke() },
             modifier = Modifier.fillMaxSize()
         ) { rom, _ ->
             val selected = rom.id == selectedRomId
@@ -791,11 +628,12 @@ fun HolographicRommPosterGrid(
             val coverModel = remember(rom.coverUrl, authHeader, context) {
                 rommImageRequest(context, rom.coverUrl, authHeader, 240, 240)
             }
+            val knownRatio = remember(rom.platformSlug) { resolvePlatformBoxArtAspectRatio(rom.platformSlug) }
             var imageNaturalAspect by remember(rom.coverUrl) { mutableStateOf<Float?>(null) }
-            val boxAspect = remember(rom.platformSlug, imageNaturalAspect) {
-                resolveBoxArtAspectRatio(rom.platformSlug, imageNaturalAspect)
+            val boxAspect = remember(rom.platformSlug, knownRatio, imageNaturalAspect) {
+                resolveBoxArtAspectRatio(rom.platformSlug, if (knownRatio == null) imageNaturalAspect else null)
             }
-            val cardShape = RoundedCornerShape(12.dp)
+            val cardShape = remember { RoundedCornerShape(12.dp) }
             val cartridgeColor = remember(rom.platformSlug, accent) {
                 resolvePlatformSignatureColor(rom.platformSlug, null, accent)
             }
@@ -815,7 +653,7 @@ fun HolographicRommPosterGrid(
                     val trimmedMaxHeight = maxHeight * 0.96f
                     val targetW = minOf(maxWidth, trimmedMaxHeight * safeAspect)
                     val targetH = (targetW / safeAspect).coerceAtMost(trimmedMaxHeight)
-                    val romFocusPop by animateFloatAsState(
+                    val romFocusPopState = animateFloatAsState(
                         targetValue = if (selected) 1.055f else 1f,
                         animationSpec = ConsoleMotion.HandheldFocusPopSpring,
                         label = "rommCardPop"
@@ -826,73 +664,52 @@ fun HolographicRommPosterGrid(
                             .height(targetH)
                             .handheldFocusTilt(isFocused = selected, maxTiltDeg = 2.4f)
                             .graphicsLayer {
-                                scaleX = romFocusPop
-                                scaleY = romFocusPop
+                                val pop = romFocusPopState.value
+                                scaleX = pop
+                                scaleY = pop
                             }
-                            .drawBehind {
-                                if (selected) {
-                                    val poolWidth = size.width * 0.96f
-                                    val poolHeight = 16.dp.toPx()
-                                    val poolCenter = Offset(size.width * 0.5f, size.height + 2.dp.toPx())
-                                    drawOval(
-                                        brush = Brush.radialGradient(
-                                            colorStops = arrayOf(
-                                                0.0f to accent.copy(alpha = 0.34f),
-                                                0.52f to secondaryAccent.copy(alpha = 0.14f),
-                                                1.0f to Color.Transparent
-                                            ),
-                                            center = poolCenter,
-                                            radius = (poolWidth * 0.52f).coerceAtLeast(12f)
-                                        ),
-                                        topLeft = Offset(
-                                            x = (size.width - poolWidth) * 0.5f,
-                                            y = size.height - poolHeight * 0.36f
-                                        ),
-                                        size = Size(poolWidth, poolHeight)
-                                    )
-                                    val outline = cardShape.createOutline(size, layoutDirection, this)
-                                    drawOutline(
-                                        outline = outline,
-                                        brush = Brush.linearGradient(
-                                            listOf(
-                                                accent.copy(alpha = 0.30f),
-                                                secondaryAccent.copy(alpha = 0.22f)
-                                            )
-                                        ),
-                                        style = Stroke(width = 4.6.dp.toPx())
-                                    )
+                            .drawWithCache {
+                                val outline = cardShape.createOutline(size, layoutDirection, this)
+                                val poolWidth = size.width * 0.96f
+                                val poolHeight = 16.dp.toPx()
+                                val poolCenter = Offset(size.width * 0.5f, size.height + 2.dp.toPx())
+                                val poolBrush = Brush.radialGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to accent.copy(alpha = 0.34f),
+                                        0.52f to secondaryAccent.copy(alpha = 0.14f),
+                                        1.0f to Color.Transparent
+                                    ),
+                                    center = poolCenter,
+                                    radius = (poolWidth * 0.52f).coerceAtLeast(12f)
+                                )
+                                val poolTopLeft = Offset((size.width - poolWidth) * 0.5f, size.height - poolHeight * 0.36f)
+                                val poolSize = Size(poolWidth, poolHeight)
+                                val haloBrush = Brush.linearGradient(
+                                    listOf(accent.copy(alpha = 0.30f), secondaryAccent.copy(alpha = 0.22f))
+                                )
+                                val haloStroke = Stroke(width = 4.6.dp.toPx())
+                                val borderBrush = if (selected) {
+                                    Brush.linearGradient(listOf(accent, secondaryAccent.copy(alpha = 0.94f)))
+                                } else {
+                                    Brush.verticalGradient(listOf(InfinityColors.HairlineTopRim, InfinityColors.HairlineBottomRim))
+                                }
+                                val borderStroke = Stroke(width = if (selected) 2.1.dp.toPx() else 0.85.dp.toPx())
+
+                                onDrawWithContent {
+                                    if (selected) {
+                                        drawOval(brush = poolBrush, topLeft = poolTopLeft, size = poolSize)
+                                        drawOutline(outline = outline, brush = haloBrush, style = haloStroke)
+                                    }
+                                    drawContent()
+                                    drawOutline(outline = outline, brush = borderBrush, style = borderStroke)
                                 }
                             }
                             .clip(cardShape)
                             .background(Color(0xFF12161F))
-                            .drawWithContent {
-                                drawContent()
-                                val outline = cardShape.createOutline(size, layoutDirection, this)
-                                drawOutline(
-                                    outline = outline,
-                                    brush = if (selected) {
-                                        Brush.linearGradient(
-                                            listOf(accent, secondaryAccent.copy(alpha = 0.94f))
-                                        )
-                                    } else {
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                InfinityColors.HairlineTopRim,
-                                                InfinityColors.HairlineBottomRim
-                                            )
-                                        )
-                                    },
-                                    style = Stroke(width = if (selected) 2.1.dp.toPx() else 0.85.dp.toPx())
-                                )
-                            }
                             .combinedClickable(
                                 onClick = {
                                     if (selected) {
-                                        if (localMatch != null) {
-                                            onLaunchLocalGame(localMatch.id)
-                                        } else {
-                                            onDownloadRom(rom)
-                                        }
+                                        if (localMatch != null) onLaunchLocalGame(localMatch.id) else onDownloadRom(rom)
                                     } else {
                                         onSelectRom(rom.id)
                                     }
@@ -906,9 +723,11 @@ fun HolographicRommPosterGrid(
                                 contentDescription = rom.name,
                                 contentScale = ContentScale.Crop,
                                 onSuccess = { state ->
-                                    val d = state.result.drawable
-                                    if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
-                                        imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                                    if (knownRatio == null) {
+                                        val d = state.result.drawable
+                                        if (d.intrinsicWidth > 0 && d.intrinsicHeight > 0) {
+                                            imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
+                                        }
                                     }
                                 },
                                 modifier = Modifier.fillMaxSize()
@@ -948,21 +767,9 @@ fun HolographicRommPosterGrid(
                         }
                     }
                 }
-                val marqueeMod = if (selected) {
-                    Modifier.basicMarquee(
-                        iterations = Int.MAX_VALUE,
-                        initialDelayMillis = 1_000,
-                        repeatDelayMillis = 1_400
-                    )
-                } else {
-                    Modifier
-                }
                 Text(
                     text = rom.name,
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontSize = 10.5.sp,
-                        lineHeight = 12.5.sp
-                    ),
+                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp, lineHeight = 12.5.sp),
                     color = InfinityColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
@@ -973,7 +780,17 @@ fun HolographicRommPosterGrid(
                         .fillMaxWidth()
                         .padding(horizontal = 2.dp)
                         .graphicsLayer { alpha = if (selected) 1f else 0f }
-                        .then(marqueeMod)
+                        .then(
+                            if (selected) {
+                                Modifier.basicMarquee(
+                                    iterations = Int.MAX_VALUE,
+                                    initialDelayMillis = 1_000,
+                                    repeatDelayMillis = 1_400
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
                 )
             }
         }

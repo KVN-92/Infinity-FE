@@ -184,8 +184,7 @@ internal fun InfinityViewModel.executeGameSwitchPromptActionImpl(index: Int) {
                 switchAndLaunchNewGame(
                     previous = prompt.suspendedSession,
                     nextGame = nextGame,
-                    explicitProfileOverride = overrideProfile,
-                    openAppInfoIfBlocked = true
+                    explicitProfileOverride = overrideProfile
                 )
             } else {
                 viewModelScope.launch {
@@ -193,8 +192,7 @@ internal fun InfinityViewModel.executeGameSwitchPromptActionImpl(index: Int) {
                     switchAndLaunchNewGame(
                         previous = prompt.suspendedSession,
                         nextGame = loaded,
-                        explicitProfileOverride = overrideProfile,
-                        openAppInfoIfBlocked = true
+                        explicitProfileOverride = overrideProfile
                     )
                 }
             }
@@ -364,8 +362,7 @@ internal fun InfinityViewModel.launchGameImpl(
 private fun InfinityViewModel.switchAndLaunchNewGame(
     previous: SuspendedEmulatorSession,
     nextGame: GameEntity,
-    explicitProfileOverride: EmulatorProfile?,
-    openAppInfoIfBlocked: Boolean = false
+    explicitProfileOverride: EmulatorProfile?
 ) {
     val state = uiState.value
     val platform = state.rawUnfilteredPlatforms.firstOrNull { it.platform.id == nextGame.platformId }?.platform
@@ -383,54 +380,36 @@ private fun InfinityViewModel.switchAndLaunchNewGame(
     endActiveSession(closeRunningGame = false)
     coordinator.setSuspendedSession(null)
     viewModelScope.launch {
-        if (!container.isMainActivityResumed()) {
-            container.emulatorLauncher.bringLauncherToFrontOnDisplay(
-                context = container.appContext,
-                launcherActivityClass = com.infinityfe.app.MainActivity::class.java,
-                primaryDisplayId = primaryDisplayId
-            )
-            delay(160L)
-        }
-        val confirmedExited = if (packagesToKill.isNotEmpty()) {
-            withContext(Dispatchers.IO) {
+        withContext(Dispatchers.IO) {
+            if (previous.isRetroArch) {
+                container.emulatorLauncher.sendRetroArchCleanQuitUdp()
+                delay(90L)
+            }
+            if (!container.isMainActivityResumed()) {
+                container.emulatorLauncher.bringLauncherToFrontOnDisplay(
+                    context = container.resolveForegroundActivityOrAppContext(),
+                    launcherActivityClass = com.infinityfe.app.MainActivity::class.java,
+                    primaryDisplayId = primaryDisplayId,
+                    mainTaskId = container.getMainActivityTaskId()
+                )
+                var waitedMs = 0L
+                while (!container.isMainActivityResumed() && waitedMs < 450L) {
+                    delay(45L)
+                    waitedMs += 45L
+                }
+            }
+            if (packagesToKill.isNotEmpty()) {
+                delay(80L)
                 container.emulatorLauncher.killBackgroundEmulatorPackages(
                     context = container.appContext,
                     packageNames = packagesToKill
                 )
-                delay(180L)
-                container.emulatorLauncher.hasPackageExitedSince(
+                delay(120L)
+                container.emulatorLauncher.killBackgroundEmulatorPackages(
                     context = container.appContext,
-                    packageName = previous.packageName,
-                    sinceWallMs = previous.launchedAtWallMs,
-                    hasUsageStatsPermission = state.systemPermissions.usageStatsAccess
+                    packageNames = packagesToKill
                 )
             }
-        } else {
-            true
-        }
-        if (com.infinityfe.app.display.shouldOpenAppInfoForForceStop(
-                packageName = previous.packageName,
-                hasConfirmedExit = confirmedExited,
-                userRequestedClose = openAppInfoIfBlocked
-            )
-        ) {
-            pendingRetroArchSwitchRetry = null
-            pendingLaunchAfterForceStop = InfinityViewModel.PendingLaunchAfterForceStop(
-                gameId = nextGame.id,
-                explicitProfileOverrideId = explicitProfileOverride?.id,
-                closingPackageName = previous.packageName,
-                armedAtElapsedMs = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
-            )
-            coordinator.postStatus("Tap Force Stop to close ${previous.emulatorName}, then press Back to launch ${nextGame.title}")
-            val openedInfo = container.emulatorLauncher.openAppInfoForForceStop(
-                context = container.appContext,
-                packageName = previous.packageName,
-                targetDisplayId = primaryDisplayId
-            )
-            if (openedInfo) {
-                return@launch
-            }
-            pendingLaunchAfterForceStop = null
         }
 
         if (previous.isRetroArch && nextIsRetroArch) {
@@ -445,7 +424,8 @@ private fun InfinityViewModel.switchAndLaunchNewGame(
         performDirectGameLaunch(
             game = nextGame,
             explicitProfileOverride = explicitProfileOverride,
-            resumeExistingSession = false
+            resumeExistingSession = false,
+            replaceExistingSession = true
         )
     }
 }
@@ -472,7 +452,8 @@ private fun InfinityViewModel.resumeSuspendedGameSession(
         }
         return
     }
-    val platform = state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
+    val platform = state.rawUnfilteredPlatforms.firstOrNull { it.platform.id == game.platformId }?.platform
+        ?: state.platforms.firstOrNull { it.platform.id == game.platformId }?.platform
     if (!suspended.isRetroArch && suspended.packageName.isNotBlank() && platform != null) {
         val primaryDisplayId = state.topology.primaryDisplay?.id
         val (launchCtx, hostDisplayId) = container.resolveLaunchContext(preferredDisplayId = primaryDisplayId)
@@ -527,32 +508,6 @@ private fun InfinityViewModel.resumeSuspendedGameSession(
 
 internal fun InfinityViewModel.onHostResumedCheckRetroArchSwitchBounceImpl() {
     val nowElapsed = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
-    val pendingAfterStop = pendingLaunchAfterForceStop
-    if (pendingAfterStop != null) {
-        pendingLaunchAfterForceStop = null
-        val elapsed = nowElapsed - pendingAfterStop.armedAtElapsedMs
-        if (elapsed in 100L..60_000L) {
-            viewModelScope.launch {
-                delay(180L)
-                val latestState = uiState.value
-                if (coordinator.state.value.activeSession != null) return@launch
-                val game = latestState.rawUnfilteredGames.firstOrNull { it.id == pendingAfterStop.gameId }
-                    ?: latestState.allGames.firstOrNull { it.id == pendingAfterStop.gameId }
-                    ?: libraryRepo.getGameById(pendingAfterStop.gameId)
-                    ?: return@launch
-                val overrideProfile = pendingAfterStop.explicitProfileOverrideId?.let { id ->
-                    EmulatorCatalog.findById(id, latestState.customEmulators)
-                }
-                performDirectGameLaunch(
-                    game = game,
-                    explicitProfileOverride = overrideProfile,
-                    resumeExistingSession = false
-                )
-            }
-            return
-        }
-    }
-
     val pending = pendingRetroArchSwitchRetry ?: return
     pendingRetroArchSwitchRetry = null
     val elapsed = nowElapsed - pending.launchedAtElapsedMs
@@ -570,7 +525,8 @@ internal fun InfinityViewModel.onHostResumedCheckRetroArchSwitchBounceImpl() {
         performDirectGameLaunch(
             game = game,
             explicitProfileOverride = overrideProfile,
-            resumeExistingSession = false
+            resumeExistingSession = false,
+            replaceExistingSession = true
         )
     }
 }
@@ -578,7 +534,8 @@ internal fun InfinityViewModel.onHostResumedCheckRetroArchSwitchBounceImpl() {
 private fun InfinityViewModel.performDirectGameLaunch(
     game: GameEntity,
     explicitProfileOverride: EmulatorProfile?,
-    resumeExistingSession: Boolean
+    resumeExistingSession: Boolean,
+    replaceExistingSession: Boolean = false
 ) {
     val state = uiState.value
     val platform = state.rawUnfilteredPlatforms.firstOrNull { it.platform.id == game.platformId }?.platform
@@ -621,7 +578,8 @@ private fun InfinityViewModel.performDirectGameLaunch(
             trackedGameId = game.id,
             platform = platform,
             explicitProfileOverride = explicitProfileOverride,
-            resumeExistingSession = resumeExistingSession
+            resumeExistingSession = resumeExistingSession,
+            replaceExistingSession = replaceExistingSession
         )
     }
 }
@@ -631,7 +589,8 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
     trackedGameId: Long = game.id,
     platform: PlatformEntity,
     explicitProfileOverride: EmulatorProfile?,
-    resumeExistingSession: Boolean
+    resumeExistingSession: Boolean,
+    replaceExistingSession: Boolean = false
 ) {
     val state = uiState.value
     val primaryDisplayId = state.topology.primaryDisplay?.id
@@ -664,7 +623,8 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
         hostDisplayId = hostDisplayId,
         explicitProfileOverride = explicitProfileOverride,
         detectedCoreProfileIds = state.emulatorScanResult.detectedCoreProfileIds,
-        resumeExistingSession = resumeExistingSession
+        resumeExistingSession = resumeExistingSession,
+        replaceExistingSession = replaceExistingSession
     )
 
     when (result) {
@@ -756,6 +716,9 @@ private fun InfinityViewModel.executeImmediateGameLaunchNow(
             )
         }
         is LaunchResult.Failure -> {
+            if (launchOnBottom) {
+                coordinator.markUserDismissedSecondary(false)
+            }
             pendingRetroArchSwitchRetry = null
             val fallbackCandidates = container.emulatorLauncher.buildFallbackCandidates(
                 platform = platform,
@@ -879,6 +842,9 @@ internal fun InfinityViewModel.launchAndroidAppImpl(packageName: String, onBotto
             viewModelScope.launch { appsRepo.recordLaunch(packageName) }
         }
     } else {
+        if (onBottomScreen && state.isDualScreenActive && secondaryTargetId != null) {
+            coordinator.markUserDismissedSecondary(false)
+        }
         coordinator.postStatus("Unable to launch $packageName")
     }
 }

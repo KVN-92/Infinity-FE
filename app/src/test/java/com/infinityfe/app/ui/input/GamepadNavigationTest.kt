@@ -556,8 +556,16 @@ class GamepadNavigationTest {
         // Start at item 0 (row 1, col 0)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
-        // LEFT at edge of row stops (remains at item 0)
+        // LEFT at left edge of row (col 0) returns focus to the Left Category Rail
         assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertEquals(SettingsCategory.EMULATORS, coordinator.state.value.focusedSettingsCategory)
+
+        // RIGHT re-enters EMULATORS_TAB detail focus and restore grid positions for 2D navigation
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        coordinator.setSettingsDetailItemCount(8)
+        coordinator.setSettingsGridPositions(positions)
         assertEquals(0, coordinator.state.value.focusedSettingsItemIndex)
 
         // RIGHT moves horizontally within the same row
@@ -934,6 +942,59 @@ class GamepadNavigationTest {
                 sliceRange = 15..29
             )
         )
+    }
+
+    @Test
+    fun settingsDpadLeftExitsToCategoryRailWhilePreservingSteppersAndHorizontalNeighbors() {
+        val coordinator = DualScreenCoordinator()
+        coordinator.selectSection(FrontendSection.SETTINGS)
+        coordinator.selectSettingsCategory(SettingsCategory.DISPLAY)
+        coordinator.setSettingsDetailItemCount(4)
+
+        // 1. Standard toggle / action row -> LEFT exits detail pane back to Left Category Rail
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "disp_use_24h_clock",
+                title = "Use 24-Hour Clock",
+                kind = SettingsControlKind.TOGGLE
+            )
+        )
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertFalse(coordinator.state.value.settingsDetailFocused)
+        assertEquals(SettingsCategory.DISPLAY, coordinator.state.value.focusedSettingsCategory)
+
+        // Re-enter DISPLAY_TAB
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.RIGHT))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        coordinator.setSettingsDetailItemCount(4)
+
+        // 2. Stepper / Slider row -> LEFT adjusts value (-1) instead of exiting to rail
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "disp_accent_palette",
+                title = "Accent Color Theme",
+                kind = SettingsControlKind.STEPPER
+            )
+        )
+        val prevStepNonce = coordinator.state.value.settingsStepNonce
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(prevStepNonce + 1, coordinator.state.value.settingsStepNonce)
+        assertEquals(-1, coordinator.state.value.settingsStepDelta)
+
+        // 3. Right-hand card in a side-by-side 2-card row (hasHorizontalLeftNeighbor = true) -> LEFT steps to left card
+        coordinator.setFocusedSettingsItemMeta(
+            FocusedSettingsItemMeta(
+                key = "disp_screen_mode_single",
+                title = "Single Screen",
+                kind = SettingsControlKind.ACTION,
+                hasHorizontalLeftNeighbor = true
+            )
+        )
+        assertTrue(handleSettingsGamepadAction(coordinator, GamepadAction.LEFT))
+        assertTrue(coordinator.state.value.settingsDetailFocused)
+        assertEquals(prevStepNonce + 2, coordinator.state.value.settingsStepNonce)
+        assertEquals(-1, coordinator.state.value.settingsStepDelta)
     }
 }
 

@@ -249,7 +249,6 @@ data class InfinityUiState(
     val emulatorScanResult: SystemEmulatorScanResult = SystemEmulatorScanResult(),
     val isScanningEmulators: Boolean = false,
     val steamGridDbTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),
-    val screenScraperTestStatus: ServiceConnectionStatus = ServiceConnectionStatus(),
     val rawUnfilteredPlatforms: List<PlatformWithCount> = emptyList(),
     val rawUnfilteredGames: List<GameEntity> = emptyList(),
     val rawUnfilteredCollections: List<CollectionWithCount> = emptyList(),

@@ -9,6 +9,7 @@ import com.infinityfe.app.data.db.GameEntity
 import com.infinityfe.app.data.db.PlatformDao
 import com.infinityfe.app.data.db.PlatformEntity
 import com.infinityfe.app.data.prefs.AppSettings
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.SettingsRepository
 import com.infinityfe.app.diagnostics.DiagnosticsLogStore
 import com.infinityfe.app.diagnostics.LogCategory
@@ -115,7 +116,6 @@ class MetadataScraperManager(
 
     private val libretroScraper = LibretroThumbnailScraper(client)
     private val steamGridDbScraper = SteamGridDbScraper(client)
-    private val screenScraperClient = ScreenScraperClient(client)
     private val rommArtworkScraper = if (rommClient != null && rommRepository != null) {
         RommArtworkScraper(rommClient, rommRepository)
     } else {
@@ -172,6 +172,13 @@ class MetadataScraperManager(
                     )
                 } finally {
                     activeBatchJob = null
+                    if (_progress.value.isScraping) {
+                        _progress.value = _progress.value.copy(
+                            isScraping = false,
+                            currentTitle = "",
+                            currentPlatform = ""
+                        )
+                    }
                 }
             }
             return
@@ -221,11 +228,6 @@ class MetadataScraperManager(
     suspend fun verifySteamGridDbKey(apiKey: String): Result<String> = withContext(Dispatchers.IO) {
         steamGridDbScraper.verifyApiKey(apiKey)
     }
-
-    suspend fun verifyScreenScraperCredentials(username: String, password: String): Result<String> =
-        withContext(Dispatchers.IO) {
-            screenScraperClient.verifyCredentials(username, password)
-        }
 
     suspend fun scrapeSingleGame(
         game: GameEntity,
@@ -289,150 +291,124 @@ class MetadataScraperManager(
             var ageRating: String? = null
             val matchedSources = LinkedHashSet<String>()
 
-            // 1. Connected LAN RomM server (highest remote priority after local files)
-            if (rommArtworkScraper != null && settings.rommServerUrl.isNotBlank()) {
-                val rommMatch = runCatching {
-                    rommArtworkScraper.scrapeGame(
-                        game = game,
-                        platform = platform,
-                        settings = settings,
-                        allLocalPlatforms = allPlatforms,
-                        customQuery = customQuery,
-                        batchSession = rommBatchSession
+            suspend fun tryLibretro() {
+                if (coverUrl == null || snapUrl == null) {
+                    val lr = libretroScraper.scrape(
+                        libretroSystemName = platform.libretroSystemName,
+                        rawStem = if (customQuery.isNullOrBlank()) parsed.rawStem else queryTitle,
+                        cleanTitle = queryTitle
                     )
-                }.getOrNull()
-                if (rommMatch != null) {
-                    val rs = rommMatch.scrapeResult
-                    var usedRomm = false
-                    if (rs.coverUrl != null) {
-                        coverUrl = rs.coverUrl
-                        coverAuthHeader = rommMatch.authHeader
-                        usedRomm = true
-                    }
-                    if (rs.synopsis != null) {
-                        synopsis = rs.synopsis
-                        usedRomm = true
-                    }
-                    if (rs.developer != null) {
-                        developer = rs.developer
-                        usedRomm = true
-                    }
-                    if (rs.publisher != null) {
-                        publisher = rs.publisher
-                        usedRomm = true
-                    }
-                    if (rs.releaseDate != null) {
-                        releaseDate = rs.releaseDate
-                        usedRomm = true
-                    }
-                    if (rs.genre != null) {
-                        genre = rs.genre
-                        usedRomm = true
-                    }
-                    if (rs.ageRating != null) {
-                        ageRating = rs.ageRating
-                        usedRomm = true
-                    }
-                    if (usedRomm) {
-                        matchedSources += "RomM"
+                    if (lr != null) {
+                        var usedLibretro = false
+                        if (coverUrl == null && lr.coverUrl != null) {
+                            coverUrl = lr.coverUrl
+                            coverAuthHeader = null
+                            usedLibretro = true
+                        }
+                        if (snapUrl == null && lr.screenshotUrl != null) {
+                            snapUrl = lr.screenshotUrl
+                            usedLibretro = true
+                        }
+                        if (usedLibretro) {
+                            matchedSources += "Libretro"
+                        }
                     }
                 }
             }
 
-            // 2. ScreenScraper for rich metadata & authentic retail box/screenshot art
-            if (settings.screenScraperUser.isNotBlank() &&
-                settings.screenScraperPassword.isNotBlank() &&
-                (coverUrl == null || snapUrl == null || synopsis == null)
-            ) {
-                val ss = screenScraperClient.scrape(
-                    systemId = platform.screenScraperSystemId,
-                    romFileName = game.fileName,
-                    username = settings.screenScraperUser,
-                    password = settings.screenScraperPassword
-                )
-                if (ss != null) {
-                    var usedSs = false
-                    if (coverUrl == null && ss.coverUrl != null) {
-                        coverUrl = ss.coverUrl
-                        coverAuthHeader = null
-                        usedSs = true
-                    }
-                    if (heroUrl == null && ss.heroUrl != null) {
-                        heroUrl = ss.heroUrl
-                        usedSs = true
-                    }
-                    if (logoUrl == null && ss.logoUrl != null) {
-                        logoUrl = ss.logoUrl
-                        usedSs = true
-                    }
-                    if (snapUrl == null && ss.screenshotUrl != null) {
-                        snapUrl = ss.screenshotUrl
-                        usedSs = true
-                    }
-                    if (synopsis == null && ss.synopsis != null) {
-                        synopsis = ss.synopsis
-                        usedSs = true
-                    }
-                    developer = developer ?: ss.developer
-                    publisher = publisher ?: ss.publisher
-                    releaseDate = releaseDate ?: ss.releaseDate
-                    genre = genre ?: ss.genre
-                    players = players ?: ss.players
-                    rating = rating ?: ss.rating
-                    ageRating = ageRating ?: ss.ageRating
-                    if (usedSs || ss.developer != null || ss.genre != null) {
-                        matchedSources += "ScreenScraper"
-                    }
-                }
-            }
-
-            // 3. SteamGridDB for crisp covers, 16:9 heroes, and transparent logos
-            if (settings.steamGridDbApiKey.isNotBlank() &&
-                (coverUrl == null || heroUrl == null || logoUrl == null)
-            ) {
-                val sgdb = steamGridDbScraper.scrape(queryTitle, settings.steamGridDbApiKey)
-                if (sgdb != null) {
-                    var usedSgdb = false
-                    if (coverUrl == null && sgdb.coverUrl != null) {
-                        coverUrl = sgdb.coverUrl
-                        coverAuthHeader = null
-                        usedSgdb = true
-                    }
-                    if (heroUrl == null && sgdb.heroUrl != null) {
-                        heroUrl = sgdb.heroUrl
-                        usedSgdb = true
-                    }
-                    if (logoUrl == null && sgdb.logoUrl != null) {
-                        logoUrl = sgdb.logoUrl
-                        usedSgdb = true
-                    }
-                    if (usedSgdb) {
-                        matchedSources += "SteamGridDB"
+            suspend fun tryRomm() {
+                if (rommArtworkScraper != null && settings.rommServerUrl.isNotBlank()) {
+                    val rommMatch = runCatching {
+                        rommArtworkScraper.scrapeGame(
+                            game = game,
+                            platform = platform,
+                            settings = settings,
+                            allLocalPlatforms = allPlatforms,
+                            customQuery = customQuery,
+                            batchSession = rommBatchSession
+                        )
+                    }.getOrNull()
+                    if (rommMatch != null) {
+                        val rs = rommMatch.scrapeResult
+                        var usedRomm = false
+                        if (coverUrl == null && rs.coverUrl != null) {
+                            coverUrl = rs.coverUrl
+                            coverAuthHeader = rommMatch.authHeader
+                            usedRomm = true
+                        }
+                        if (synopsis == null && rs.synopsis != null) {
+                            synopsis = rs.synopsis
+                            usedRomm = true
+                        }
+                        if (developer == null && rs.developer != null) {
+                            developer = rs.developer
+                            usedRomm = true
+                        }
+                        if (publisher == null && rs.publisher != null) {
+                            publisher = rs.publisher
+                            usedRomm = true
+                        }
+                        if (releaseDate == null && rs.releaseDate != null) {
+                            releaseDate = rs.releaseDate
+                            usedRomm = true
+                        }
+                        if (genre == null && rs.genre != null) {
+                            genre = rs.genre
+                            usedRomm = true
+                        }
+                        if (ageRating == null && rs.ageRating != null) {
+                            ageRating = rs.ageRating
+                            usedRomm = true
+                        }
+                        if (usedRomm) {
+                            matchedSources += "RomM"
+                        }
                     }
                 }
             }
 
-            // 4. Always-available zero-auth Libretro Thumbnails fallback
-            if (coverUrl == null || snapUrl == null) {
-                val lr = libretroScraper.scrape(
-                    libretroSystemName = platform.libretroSystemName,
-                    rawStem = if (customQuery.isNullOrBlank()) parsed.rawStem else queryTitle,
-                    cleanTitle = queryTitle
-                )
-                if (lr != null) {
-                    var usedLibretro = false
-                    if (coverUrl == null && lr.coverUrl != null) {
-                        coverUrl = lr.coverUrl
-                        coverAuthHeader = null
-                        usedLibretro = true
+            suspend fun trySteamGridDb() {
+                if (settings.steamGridDbApiKey.isNotBlank() &&
+                    (coverUrl == null || heroUrl == null || logoUrl == null)
+                ) {
+                    val sgdb = steamGridDbScraper.scrape(queryTitle, settings.steamGridDbApiKey)
+                    if (sgdb != null) {
+                        var usedSgdb = false
+                        if (coverUrl == null && sgdb.coverUrl != null) {
+                            coverUrl = sgdb.coverUrl
+                            coverAuthHeader = null
+                            usedSgdb = true
+                        }
+                        if (heroUrl == null && sgdb.heroUrl != null) {
+                            heroUrl = sgdb.heroUrl
+                            usedSgdb = true
+                        }
+                        if (logoUrl == null && sgdb.logoUrl != null) {
+                            logoUrl = sgdb.logoUrl
+                            usedSgdb = true
+                        }
+                        if (usedSgdb) {
+                            matchedSources += "SteamGridDB"
+                        }
                     }
-                    if (snapUrl == null && lr.screenshotUrl != null) {
-                        snapUrl = lr.screenshotUrl
-                        usedLibretro = true
-                    }
-                    if (usedLibretro) {
-                        matchedSources += "Libretro"
-                    }
+                }
+            }
+
+            when (settings.primaryArtworkScraper) {
+                PrimaryArtworkScraper.LIBRETRO -> {
+                    tryLibretro()
+                    tryRomm()
+                    trySteamGridDb()
+                }
+                PrimaryArtworkScraper.ROMM -> {
+                    tryRomm()
+                    tryLibretro()
+                    trySteamGridDb()
+                }
+                PrimaryArtworkScraper.STEAMGRIDDB -> {
+                    trySteamGridDb()
+                    tryLibretro()
+                    tryRomm()
                 }
             }
 
@@ -492,10 +468,13 @@ class MetadataScraperManager(
             )
         }
 
+        val failedErr = resultOutcome.exceptionOrNull()
+        if (failedErr is kotlinx.coroutines.CancellationException) {
+            throw failedErr
+        }
         val outcome = resultOutcome.getOrNull() ?: SingleScrapeOutcome(updated = false, sourceLabel = "")
         val ok = outcome.updated
         val sourceLabel = outcome.sourceLabel
-        val failedErr = resultOutcome.exceptionOrNull()
 
         if (trackInProgress) {
             val status = when {
@@ -574,8 +553,7 @@ class MetadataScraperManager(
         _progress.value = startState
         onProgress?.invoke(startState)
 
-        val usesCredentialedApi = settings.steamGridDbApiKey.isNotBlank() ||
-            (settings.screenScraperUser.isNotBlank() && settings.screenScraperPassword.isNotBlank())
+        val usesCredentialedApi = settings.steamGridDbApiKey.isNotBlank()
         val rommSession = if (rommArtworkScraper != null && settings.rommServerUrl.isNotBlank()) {
             runCatching {
                 rommArtworkScraper.openBatchSession(settings, platformsById.values)
@@ -778,7 +756,9 @@ class MetadataScraperManager(
     ): String? {
         if (!isValidImageBytes(bytes)) return null
         val safeStem = sanitizeMediaStem(romStem).ifBlank { "$gameId" }
-        val fileName = "$safeStem.$ext"
+        val normalizedExt = ext.lowercase().ifBlank { "png" }
+        val fileName = "$safeStem.$normalizedExt"
+        val siblingExts = listOf("png", "jpg", "jpeg", "webp", "gif").filter { it != normalizedExt }
 
         // 1. Try POSIX Scraped Media folder (<mediaRoot>/<platformId>/<bucket>/<stem>.<ext>)
         val mediaPosixRoot = settings.mediaRootPath?.takeIf { it.isNotBlank() }
@@ -789,8 +769,24 @@ class MetadataScraperManager(
                 if (!targetDir.exists()) targetDir.mkdirs()
                 if (targetDir.isDirectory && targetDir.canWrite()) {
                     val outFile = File(targetDir, fileName)
-                    outFile.writeBytes(bytes)
-                    if (outFile.length() > 0L) outFile.absolutePath else null
+                    val tmpFile = File(targetDir, "$fileName.tmp")
+                    tmpFile.writeBytes(bytes)
+                    val committed = if (tmpFile.renameTo(outFile)) {
+                        true
+                    } else {
+                        outFile.writeBytes(bytes)
+                        tmpFile.delete()
+                        true
+                    }
+                    if (committed && outFile.length() > 0L) {
+                        siblingExts.forEach { oldExt ->
+                            runCatching { File(targetDir, "$safeStem.$oldExt").takeIf { it.exists() }?.delete() }
+                        }
+                        outFile.absolutePath
+                    } else {
+                        tmpFile.delete()
+                        null
+                    }
                 } else null
             }.getOrNull()
             if (written != null) return written
@@ -809,8 +805,8 @@ class MetadataScraperManager(
                     ?: platDir.createDirectory(mediaBucket)
                     ?: return@runCatching null
                 bucketDir.findFile(fileName)?.delete()
-                bucketDir.findFile("$fileName.$ext")?.delete()
-                val mime = when (ext.lowercase()) {
+                bucketDir.findFile("$fileName.$normalizedExt")?.delete()
+                val mime = when (normalizedExt) {
                     "jpg", "jpeg" -> "image/jpeg"
                     "webp" -> "image/webp"
                     "gif" -> "image/gif"
@@ -822,6 +818,9 @@ class MetadataScraperManager(
                     output.write(bytes)
                     output.flush()
                 } ?: return@runCatching null
+                siblingExts.forEach { oldExt ->
+                    runCatching { bucketDir.findFile("$safeStem.$oldExt")?.delete() }
+                }
                 created.uri.toString()
             }.getOrNull()
             if (safPath != null) return safPath
@@ -830,9 +829,22 @@ class MetadataScraperManager(
         // 3. Fallback to app-private artwork directory
         return runCatching {
             val artDir = File(context.filesDir, "artwork/$platformId").apply { mkdirs() }
-            val fallbackFile = File(artDir, "${gameId}_$fallbackKind.$ext")
-            fallbackFile.writeBytes(bytes)
-            fallbackFile.absolutePath
+            val fallbackStem = "${gameId}_$fallbackKind"
+            val fallbackFile = File(artDir, "$fallbackStem.$normalizedExt")
+            val tmpFile = File(artDir, "$fallbackStem.$normalizedExt.tmp")
+            tmpFile.writeBytes(bytes)
+            if (!tmpFile.renameTo(fallbackFile)) {
+                fallbackFile.writeBytes(bytes)
+                tmpFile.delete()
+            }
+            if (fallbackFile.length() > 0L) {
+                siblingExts.forEach { oldExt ->
+                    runCatching { File(artDir, "$fallbackStem.$oldExt").takeIf { it.exists() }?.delete() }
+                }
+                fallbackFile.absolutePath
+            } else {
+                null
+            }
         }.getOrNull()
     }
 

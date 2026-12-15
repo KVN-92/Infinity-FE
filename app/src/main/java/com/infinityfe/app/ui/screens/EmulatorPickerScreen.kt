@@ -195,7 +195,10 @@ fun EmulatorPickerScreen(
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = glyphGeneration,
+        swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    )
     val gridState = rememberLazyGridState()
     val searchFieldId = "emulator_picker_search"
     val narrowLayout = metrics.widthDp < 520
@@ -928,8 +931,10 @@ fun EmulatorPickerScreen(
                     // Expandable Search Input Overlay toggled by pressing [Y] or tapping the search trigger
                     AnimatedVisibility(
                         visible = isSearchOpen,
-                        enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) + fadeIn(tween(110)),
-                        exit = shrinkVertically(animationSpec = tween(90)) + fadeOut(tween(90))
+                        enter = expandVertically(animationSpec = ConsoleMotion.IntSizeSpring) +
+                            fadeIn(tween(160, easing = ConsoleMotion.GentleEase)),
+                        exit = shrinkVertically(animationSpec = tween(160, easing = ConsoleMotion.EmphasizedEase)) +
+                            fadeOut(tween(130, easing = ConsoleMotion.GentleEase))
                     ) {
                         Row(
                             modifier = Modifier

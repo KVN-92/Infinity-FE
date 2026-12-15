@@ -192,7 +192,7 @@ class DiagnosticsLogStore(
         private val URL_CREDS_REGEX = Regex("""(https?://[^:/@\s]+:)([^@/\s]+)(@)""", RegexOption.IGNORE_CASE)
         private val AUTH_HEADER_REGEX = Regex("""(?i)\b(Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*""")
         private val KEY_VALUE_SECRET_REGEX = Regex(
-            """(?i)(\b(?:password|passwd|devpassword|token|access_token|refresh_token|api_key|apikey|raWebApiKey|steamGridDbApiKey|rommPassword|rommApiToken|rommAccessToken|rommRefreshToken|screenScraperPassword)\b\s*[:=]\s*)(?:"([^"]*)"|'([^']*)'|([^\s,&;]+))"""
+            """(?i)(\b(?:password|passwd|devpassword|token|access_token|refresh_token|api_key|apikey|raWebApiKey|steamGridDbApiKey|rommPassword|rommApiToken|rommAccessToken|rommRefreshToken)\b\s*[:=]\s*)(?:"([^"]*)"|'([^']*)'|([^\s,&;]+))"""
         )
         private val JSON_SECRET_REGEX = Regex(
             """(?i)("(?:password|devpassword|token|access_token|refresh_token|api_key|apikey|secret)"\s*:\s*")([^"]*)(")"""

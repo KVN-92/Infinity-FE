@@ -2,7 +2,6 @@ package com.infinityfe.app.ui.screens
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
@@ -525,12 +524,12 @@ fun SingleScreenHomeScreen(
                                             ) {
                                                 AnimatedVisibility(
                                                     visible = shouldPeekSingleScreenInfo && uiState.rommState.selectedRom != null,
-                                                    enter = fadeIn(tween(180)) + expandHorizontally(
-                                                        animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                                                    enter = fadeIn(tween(180, easing = ConsoleMotion.GentleEase)) + expandHorizontally(
+                                                        animationSpec = ConsoleMotion.IntSizeSpring,
                                                         expandFrom = Alignment.Start
                                                     ),
-                                                    exit = fadeOut(tween(130)) + shrinkHorizontally(
-                                                        animationSpec = tween(150),
+                                                    exit = fadeOut(tween(150, easing = ConsoleMotion.GentleEase)) + shrinkHorizontally(
+                                                        animationSpec = tween(190, easing = ConsoleMotion.EmphasizedEase),
                                                         shrinkTowards = Alignment.Start
                                                     )
                                                 ) {
@@ -960,12 +959,12 @@ fun SingleScreenHomeScreen(
                                         ) {
                                             AnimatedVisibility(
                                                 visible = shouldPeekSingleScreenInfo && selectedGame != null,
-                                                enter = fadeIn(tween(180)) + expandHorizontally(
-                                                    animationSpec = spring(dampingRatio = 0.88f, stiffness = 420f),
+                                                enter = fadeIn(tween(180, easing = ConsoleMotion.GentleEase)) + expandHorizontally(
+                                                    animationSpec = ConsoleMotion.IntSizeSpring,
                                                     expandFrom = Alignment.Start
                                                 ),
-                                                exit = fadeOut(tween(130)) + shrinkHorizontally(
-                                                    animationSpec = tween(150),
+                                                exit = fadeOut(tween(150, easing = ConsoleMotion.GentleEase)) + shrinkHorizontally(
+                                                    animationSpec = tween(190, easing = ConsoleMotion.EmphasizedEase),
                                                     shrinkTowards = Alignment.Start
                                                 )
                                             ) {

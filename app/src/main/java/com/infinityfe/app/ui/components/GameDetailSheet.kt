@@ -856,7 +856,10 @@ private fun DetailConfigBody(
     } else {
         ButtonGlyphGeneration.defaultFor(buttonGlyphStyle)
     }
-    val glyphs = buttonGlyphsFor(glyphGeneration)
+    val glyphs = buttonGlyphsFor(
+        generation = glyphGeneration,
+        swapConfirmBack = com.infinityfe.app.ui.theme.LocalSwapConfirmBackButtons.current
+    )
 
     if (includeSynopsisAndNotes && !game.synopsis.isNullOrBlank()) {
         Text(

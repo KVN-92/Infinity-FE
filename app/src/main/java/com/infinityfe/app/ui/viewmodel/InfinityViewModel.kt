@@ -22,6 +22,7 @@ import com.infinityfe.app.data.prefs.ButtonGlyphGeneration
 import com.infinityfe.app.data.prefs.ButtonGlyphStyle
 import com.infinityfe.app.data.prefs.GameCompletionStatus
 import com.infinityfe.app.data.prefs.MAX_CHILD_PROFILES
+import com.infinityfe.app.data.prefs.PrimaryArtworkScraper
 import com.infinityfe.app.data.prefs.RommAuthMode
 import com.infinityfe.app.data.prefs.ScreenMode
 import com.infinityfe.app.data.prefs.UiSoundProfile
@@ -181,8 +182,7 @@ private data class AuxUiBundle(
     val scrapeRateHistory: List<Int>,
     val emulatorScanResult: SystemEmulatorScanResult,
     val isScanningEmulators: Boolean,
-    val steamGridDbTestStatus: ServiceConnectionStatus,
-    val screenScraperTestStatus: ServiceConnectionStatus
+    val steamGridDbTestStatus: ServiceConnectionStatus
 )
 
 private data class PowerUiBundle(
@@ -231,15 +231,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         val launchedAtElapsedMs: Long
     )
 
-    internal data class PendingLaunchAfterForceStop(
-        val gameId: Long,
-        val explicitProfileOverrideId: String?,
-        val closingPackageName: String,
-        val armedAtElapsedMs: Long
-    )
-
     internal var pendingRetroArchSwitchRetry: PendingRetroArchSwitchRetry? = null
-    internal var pendingLaunchAfterForceStop: PendingLaunchAfterForceStop? = null
     internal var favoriteCompletionClearJob: Job? = null
     internal var favoriteCompletionSeq: Int = 0
     internal val quickSliderHoldAccelerator = QuickSliderHoldAccelerator()
@@ -652,12 +644,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             message = "Saves right away and checks your SteamGridDB key"
         )
     )
-    internal val _screenScraperTestStatus = MutableStateFlow(
-        ServiceConnectionStatus(
-            phase = ConnectionTestPhase.IDLE,
-            message = "Saves right away and tests your ScreenScraper login"
-        )
-    )
     internal val _globalSearchRommResults = MutableStateFlow<List<RommRom>>(emptyList())
     internal var verifyRomJob: Job? = null
     internal var downloadToastClearJob: Job? = null
@@ -670,10 +656,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     private val emulatorScanAndScraperPairFlow = combine(
         container.emulatorScanResult,
         container.isScanningEmulators,
-        _steamGridDbTestStatus,
-        _screenScraperTestStatus
-    ) { scanResult, scanning, steamStatus, ssStatus ->
-        Pair(scanResult to scanning, steamStatus to ssStatus)
+        _steamGridDbTestStatus
+    ) { scanResult, scanning, steamStatus ->
+        Pair(scanResult to scanning, steamStatus)
     }
 
     private val auxStateFlow = combine(
@@ -683,7 +668,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
         telemetryHistoryPairFlow,
         emulatorScanAndScraperPairFlow
     ) { report, verifying, permissions, historyPair, pairs ->
-        val (scanPair, scraperPair) = pairs
+        val (scanPair, steamStatus) = pairs
         AuxUiBundle(
             detailRomVerification = report,
             isVerifyingDetailRom = verifying,
@@ -692,8 +677,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             scrapeRateHistory = historyPair.second,
             emulatorScanResult = scanPair.first,
             isScanningEmulators = scanPair.second,
-            steamGridDbTestStatus = scraperPair.first,
-            screenScraperTestStatus = scraperPair.second
+            steamGridDbTestStatus = steamStatus
         )
     }
 
@@ -1315,7 +1299,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
             emulatorScanResult = aux.emulatorScanResult,
             isScanningEmulators = aux.isScanningEmulators,
             steamGridDbTestStatus = aux.steamGridDbTestStatus,
-            screenScraperTestStatus = aux.screenScraperTestStatus,
             rawUnfilteredPlatforms = snap.rawPlatforms,
             rawUnfilteredGames = snap.rawGames,
             rawUnfilteredCollections = snap.rawCollections,
@@ -1350,8 +1333,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 scrapeRateHistory = _scrapeRateHistory.value,
                 emulatorScanResult = container.emulatorScanResult.value,
                 isScanningEmulators = container.isScanningEmulators.value,
-                steamGridDbTestStatus = _steamGridDbTestStatus.value,
-                screenScraperTestStatus = _screenScraperTestStatus.value
+                steamGridDbTestStatus = _steamGridDbTestStatus.value
             )
         )
 
@@ -2169,7 +2151,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
         if (closeRunningGame) {
             pendingRetroArchSwitchRetry = null
-            pendingLaunchAfterForceStop = null
             coordinator.setSuspendedSession(null)
 
             val targetPkg = suspendedBeforeEnd?.packageName?.takeIf { it.isNotBlank() }
@@ -2180,59 +2161,63 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                 ?: "running game"
             val isRetroArch = suspendedBeforeEnd?.isRetroArch == true ||
                 targetPkg in com.infinityfe.app.emulator.EmulatorLauncher.RETROARCH_PACKAGES
-            val sinceWallMs = suspendedBeforeEnd?.launchedAtWallMs
-                ?: activeBeforeEnd?.startedAtMs
-                ?: 0L
             val primaryDisplayId = stateBeforeEnd.topology.primaryDisplay?.id
                 ?: android.view.Display.DEFAULT_DISPLAY
 
-            // 1. Immediately bring Infinity's Top Screen launcher forward so the game leaves Display 0
+            // 1. Immediately bring Infinity's Top Screen launcher forward using any foreground Activity
+            //    (e.g. SecondaryDisplayActivity on Display 1) + moveTaskToFront so Display 0 swaps instantly.
             container.emulatorLauncher.bringLauncherToFrontOnDisplay(
-                context = container.appContext,
+                context = container.resolveForegroundActivityOrAppContext(),
                 launcherActivityClass = com.infinityfe.app.MainActivity::class.java,
-                primaryDisplayId = primaryDisplayId
+                primaryDisplayId = primaryDisplayId,
+                mainTaskId = container.getMainActivityTaskId()
             )
 
-            // 2. Try closing the emulator process directly; if Android blocks silent termination,
-            //    open Android App Info on Display 0 for 1-tap Force Stop.
-            if (!targetPkg.isNullOrBlank()) {
-                val packagesToKill = buildSet {
-                    add(targetPkg)
-                    if (isRetroArch) {
-                        addAll(com.infinityfe.app.emulator.EmulatorLauncher.RETROARCH_PACKAGES)
-                    }
+            // 2. Request RetroArch clean UDP QUIT if applicable, wait until MainActivity resumes on
+            //    Display 0 so the emulator demotes to background/cached state, then run a multi-pass
+            //    background process sweep — never opening Android Settings.
+            val packagesToKill = buildSet {
+                if (!targetPkg.isNullOrBlank()) add(targetPkg)
+                if (isRetroArch) {
+                    addAll(com.infinityfe.app.emulator.EmulatorLauncher.RETROARCH_PACKAGES)
                 }
+            }
+            if (packagesToKill.isNotEmpty() || isRetroArch) {
                 viewModelScope.launch {
-                    val confirmedExited = withContext(Dispatchers.IO) {
-                        delay(180L)
-                        container.emulatorLauncher.killBackgroundEmulatorPackages(
-                            context = container.appContext,
-                            packageNames = packagesToKill
-                        )
-                        delay(180L)
-                        container.emulatorLauncher.hasPackageExitedSince(
-                            context = container.appContext,
-                            packageName = targetPkg,
-                            sinceWallMs = sinceWallMs,
-                            hasUsageStatsPermission = stateBeforeEnd.systemPermissions.usageStatsAccess
-                        )
+                    withContext(Dispatchers.IO) {
+                        if (isRetroArch) {
+                            container.emulatorLauncher.sendRetroArchCleanQuitUdp()
+                            delay(90L)
+                        }
+                        var waitedMs = 0L
+                        var retriedFront = false
+                        while (!container.isMainActivityResumed() && waitedMs < 900L) {
+                            delay(45L)
+                            waitedMs += 45L
+                            if (!retriedFront && waitedMs >= 225L && !container.isMainActivityResumed()) {
+                                retriedFront = true
+                                container.emulatorLauncher.bringLauncherToFrontOnDisplay(
+                                    context = container.resolveForegroundActivityOrAppContext(),
+                                    launcherActivityClass = com.infinityfe.app.MainActivity::class.java,
+                                    primaryDisplayId = primaryDisplayId,
+                                    mainTaskId = container.getMainActivityTaskId()
+                                )
+                            }
+                        }
+                        if (packagesToKill.isNotEmpty()) {
+                            for (passDelayMs in listOf(120L, 120L, 150L)) {
+                                delay(passDelayMs)
+                                container.emulatorLauncher.killBackgroundEmulatorPackages(
+                                    context = container.appContext,
+                                    packageNames = packagesToKill
+                                )
+                            }
+                        }
                     }
-                    if (com.infinityfe.app.display.shouldOpenAppInfoForForceStop(
-                            packageName = targetPkg,
-                            hasConfirmedExit = confirmedExited,
-                            userRequestedClose = true
-                        )
-                    ) {
-                        coordinator.postStatus("Tap Force Stop to finish closing $targetName")
-                        container.emulatorLauncher.openAppInfoForForceStop(
-                            context = container.appContext,
-                            packageName = targetPkg,
-                            targetDisplayId = primaryDisplayId
-                        )
-                    } else {
-                        coordinator.postStatus("Closed $targetName")
-                    }
+                    coordinator.postStatus("Closed $targetName")
                 }
+            } else {
+                coordinator.postStatus("Closed $targetName")
             }
         }
 
@@ -2301,7 +2286,6 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
 
     fun onHomeButtonPressed() {
         pendingRetroArchSwitchRetry = null
-        pendingLaunchAfterForceStop = null
         container.displayTopologyManager.refresh()
         val hadActiveSession = coordinator.state.value.activeSession != null
         endActiveSession(closeRunningGame = false)
@@ -2467,12 +2451,12 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun cancelBatchScrape() = container.metadataScraperManager.cancelBatch()
     fun clearScrapeHistory() = container.metadataScraperManager.clearHistory()
 
-    fun saveScraperCredentials(steamGridKey: String, ssUser: String, ssPass: String) =
-        saveScraperCredentialsImpl(steamGridKey, ssUser, ssPass)
-    fun testAndSaveSteamGridDb(steamGridKey: String, ssUser: String, ssPass: String) =
-        testAndSaveSteamGridDbImpl(steamGridKey, ssUser, ssPass)
-    fun testAndSaveScreenScraper(steamGridKey: String, ssUser: String, ssPass: String) =
-        testAndSaveScreenScraperImpl(steamGridKey, ssUser, ssPass)
+    fun setPrimaryArtworkScraper(scraper: PrimaryArtworkScraper) =
+        setPrimaryArtworkScraperImpl(scraper)
+    fun saveScraperCredentials(steamGridKey: String) =
+        saveScraperCredentialsImpl(steamGridKey)
+    fun testAndSaveSteamGridDb(steamGridKey: String) =
+        testAndSaveSteamGridDbImpl(steamGridKey)
 
     fun connectRomm(
         serverUrl: String,

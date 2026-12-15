@@ -163,14 +163,27 @@ class AppContainer(val appContext: Context) {
     private val activityLock = Any()
     private var resumedMainActivityRef: WeakReference<Activity>? = null
     private var resumedSecondaryActivityRef: WeakReference<Activity>? = null
+    @Volatile
+    private var mainActivityTaskId: Int? = null
 
     private val lastInstalledRefreshElapsedMs = AtomicLong(0L)
     private val installedRefreshMinIntervalMs = 15_000L
 
+    fun registerActivityCreated(activity: Activity) {
+        if (activity is MainActivity && activity.taskId > 0) {
+            mainActivityTaskId = activity.taskId
+        }
+    }
+
     fun updateResumedActivity(activity: Activity) {
         synchronized(activityLock) {
             when (activity) {
-                is MainActivity -> resumedMainActivityRef = WeakReference(activity)
+                is MainActivity -> {
+                    resumedMainActivityRef = WeakReference(activity)
+                    if (activity.taskId > 0) {
+                        mainActivityTaskId = activity.taskId
+                    }
+                }
                 is SecondaryDisplayActivity -> resumedSecondaryActivityRef = WeakReference(activity)
             }
         }
@@ -178,6 +191,15 @@ class AppContainer(val appContext: Context) {
             primaryResumed = isMainActivityResumed(),
             secondaryResumed = isSecondaryActivityResumed()
         )
+    }
+
+    fun registerActivityDestroyed(activity: Activity) {
+        if (activity is MainActivity && !activity.isChangingConfigurations) {
+            if (mainActivityTaskId == activity.taskId) {
+                mainActivityTaskId = null
+            }
+        }
+        clearResumedActivity(activity)
     }
 
     fun clearResumedActivity(activity: Activity) {
@@ -224,6 +246,16 @@ class AppContainer(val appContext: Context) {
     fun isSecondaryActivityResumed(): Boolean = synchronized(activityLock) {
         val secondary = resumedSecondaryActivityRef?.get()
         secondary != null && !secondary.isFinishing && !secondary.isDestroyed
+    }
+
+    fun getMainActivityTaskId(): Int? = mainActivityTaskId?.takeIf { it > 0 }
+
+    fun resolveForegroundActivityOrAppContext(): Context {
+        val (secondary, main) = synchronized(activityLock) {
+            resumedSecondaryActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed } to
+                resumedMainActivityRef?.get()?.takeIf { !it.isFinishing && !it.isDestroyed }
+        }
+        return secondary ?: main ?: appContext
     }
 
     fun resolveLaunchContext(preferredDisplayId: Int? = null): Pair<Context, Int> {
