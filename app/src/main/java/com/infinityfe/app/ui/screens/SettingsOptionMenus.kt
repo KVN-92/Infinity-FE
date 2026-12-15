@@ -2409,7 +2409,7 @@ internal fun SettingsHandheldModeOptionCard(
             ) {
                 AynHandheldModeIllustration(
                     isDualThor = isDualThor,
-                    isActiveOrFocused = isSelected || activeFocus,
+                    isActiveOrFocused = isSelected,
                     accentColor = InfinityColors.SteamCoolBlue,
                     modifier = Modifier.fillMaxSize()
                 )

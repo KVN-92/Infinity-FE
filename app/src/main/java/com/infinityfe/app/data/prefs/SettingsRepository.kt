@@ -27,7 +27,7 @@ const val BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
 const val MIN_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MIN_DOCK_SLOTS
 const val MAX_BOTTOM_DOCK_SLOT_COUNT = UiTokens.MAX_DOCK_SLOTS
 const val DEFAULT_BOTTOM_DOCK_SLOT_COUNT = UiTokens.DEFAULT_DOCK_SLOTS
-const val DEFAULT_UI_SOUND_VOLUME = 0.55f
+const val DEFAULT_UI_SOUND_VOLUME = 0.36f
 const val DEFAULT_HAPTIC_VIBRATION_STRENGTH = 0.70f
 const val DEFAULT_MUSIC_VOLUME = 0.45f
 const val DEFAULT_KID_MUSIC_ENABLED = true
@@ -229,7 +229,7 @@ data class AppSettings(
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
-    val uiSoundProfile: UiSoundProfile = UiSoundProfile.SWITCH_CRISP,
+    val uiSoundProfile: UiSoundProfile = UiSoundProfile.AIRY_SWEEP,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
@@ -1243,7 +1243,7 @@ class SettingsRepository(
             prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
             prefs[Keys.BUTTON_GLYPH_STYLE] = ButtonGlyphStyle.GENERIC.name
             prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.GENERIC_NEUTRAL.name
-            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.SWITCH_CRISP.name
+            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.AIRY_SWEEP.name
             prefs[Keys.FIXED_ACCENT_HEX] = DEFAULT_STEAM_ACCENT_HEX
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true

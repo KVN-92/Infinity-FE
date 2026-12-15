@@ -59,7 +59,7 @@ import com.infinityfe.app.ui.components.FramelessHairlineFocusRow
 import com.infinityfe.app.ui.components.FramelessIllustratedEmptyState
 import com.infinityfe.app.ui.components.FramelessTabItem
 import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
-import com.infinityfe.app.ui.components.HudGlowingInfinityMark
+import com.infinityfe.app.ui.components.HudPageNameCornerLabel
 import com.infinityfe.app.ui.components.LazyLayoutKeys
 import com.infinityfe.app.ui.components.formatBytes
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -159,16 +159,9 @@ fun DownloadsNavigatorPane(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                HudGlowingInfinityMark(accent = accent)
-                Text(
-                    text = "Downloads",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = InfinityDisplayFont,
-                        fontSize = 18.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1
+                HudPageNameCornerLabel(
+                    pageName = "Downloads",
+                    accent = accent
                 )
                 FramelessUnderlineTabBar(
                     tabs = tabItems,

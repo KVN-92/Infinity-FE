@@ -18,35 +18,205 @@ import com.infinityfe.app.display.FAVORITES_FOLDER_ID
 import com.infinityfe.app.display.RECENT_FOLDER_ID
 
 /**
- * Maps console platforms to one of the 5 moody low-key photorealistic dark-studio hardware renders
- * bundled in `res/drawable/`, and maps virtual smart folders to clean monochrome Material icons.
+ * Maps every console platform to an accurate photorealistic dark-studio console photograph
+ * bundled in `res/drawable/`, and maps virtual smart folders to fallback icons.
  */
 object ConsoleStudioArtCatalog {
 
-    private val opticalConsoleIds = setOf(
-        "ps1", "psx", "ps2", "ps3", "ps4",
-        "gc", "ngc", "gamecube", "wii", "wiiu",
-        "dreamcast", "dc", "saturn", "segacd", "megacd",
-        "pcenginecd", "tg16cd", "3do", "cdi", "jaguarcd", "neogeocd",
-        "xbox", "xbox360"
-    )
+    private val perSystemDrawableMap: Map<String, Int> = mapOf(
+        // Nintendo Home & Hybrid Consoles
+        "nes" to R.drawable.img_console_nes,
+        "famicom" to R.drawable.img_console_nes,
+        "fc" to R.drawable.img_console_nes,
+        "fds" to R.drawable.img_console_nes,
 
-    private val retroHandheldIds = setOf(
-        "gb", "gbc", "gba", "gamegear", "gg",
-        "ngp", "ngpc", "wonderswan", "wonderswancolor",
-        "atarilynx", "lynx", "pokemini", "watara", "supervision", "virtualboy"
-    )
+        "snes" to R.drawable.img_console_snes,
+        "sfc" to R.drawable.img_console_snes,
+        "superfamicom" to R.drawable.img_console_snes,
+        "snesmsu1" to R.drawable.img_console_snes,
+        "satellaview" to R.drawable.img_console_snes,
+        "sufami" to R.drawable.img_console_snes,
 
-    private val modernHandheldIds = setOf(
-        "nds", "ds", "dsi", "n3ds", "3ds",
-        "psp", "psvita", "vita", "switch", "nsw", "ngage"
-    )
+        "n64" to R.drawable.img_console_n64,
+        "nintendo64" to R.drawable.img_console_n64,
+        "n64dd" to R.drawable.img_console_n64,
 
-    private val arcadeAndComputerIds = setOf(
-        "arcade", "mame", "fbneo", "fba", "cps", "cps1", "cps2", "cps3",
-        "neogeo", "naomi", "atomiswave", "daphne", "model2", "model3",
-        "dos", "scummvm", "amiga", "c64", "atarist", "msx", "msx2",
-        "zxspectrum", "x68000", "pico8", "tic80", "openbor", "ports"
+        "gc" to R.drawable.img_console_gc,
+        "ngc" to R.drawable.img_console_gc,
+        "gamecube" to R.drawable.img_console_gc,
+
+        "wii" to R.drawable.img_console_wii,
+        "nintendowii" to R.drawable.img_console_wii,
+
+        "wiiu" to R.drawable.img_console_wiiu,
+        "wii-u" to R.drawable.img_console_wiiu,
+
+        "switch" to R.drawable.img_console_switch,
+        "ns" to R.drawable.img_console_switch,
+        "nsw" to R.drawable.img_console_switch,
+
+        // Nintendo Handhelds
+        "gb" to R.drawable.img_console_gb,
+        "gameboy" to R.drawable.img_console_gb,
+
+        "gbc" to R.drawable.img_console_gbc,
+        "gameboycolor" to R.drawable.img_console_gbc,
+
+        "gba" to R.drawable.img_console_gba,
+        "gameboyadvance" to R.drawable.img_console_gba,
+
+        "nds" to R.drawable.img_console_nds,
+        "ds" to R.drawable.img_console_nds,
+        "dsi" to R.drawable.img_console_nds,
+        "nintendods" to R.drawable.img_console_nds,
+
+        "n3ds" to R.drawable.img_console_n3ds,
+        "3ds" to R.drawable.img_console_n3ds,
+        "nintendo3ds" to R.drawable.img_console_n3ds,
+
+        // Sony PlayStation Consoles & Handhelds
+        "psx" to R.drawable.img_console_psx,
+        "ps1" to R.drawable.img_console_psx,
+        "playstation" to R.drawable.img_console_psx,
+        "psone" to R.drawable.img_console_psx,
+
+        "ps2" to R.drawable.img_console_ps2,
+        "playstation2" to R.drawable.img_console_ps2,
+
+        "ps3" to R.drawable.img_console_ps3,
+        "playstation3" to R.drawable.img_console_ps3,
+        "ps4" to R.drawable.img_console_ps3,
+        "ps5" to R.drawable.img_console_ps3,
+
+        "psp" to R.drawable.img_console_psp,
+        "playstationportable" to R.drawable.img_console_psp,
+
+        "psvita" to R.drawable.img_console_psvita,
+        "vita" to R.drawable.img_console_psvita,
+
+        // Sega Consoles & Handhelds
+        "sg-1000" to R.drawable.img_console_mastersystem,
+        "sg1000" to R.drawable.img_console_mastersystem,
+        "mastersystem" to R.drawable.img_console_mastersystem,
+        "sms" to R.drawable.img_console_mastersystem,
+        "ms" to R.drawable.img_console_mastersystem,
+
+        "gamegear" to R.drawable.img_console_gamegear,
+        "gg" to R.drawable.img_console_gamegear,
+
+        "megadrive" to R.drawable.img_console_genesis,
+        "genesis" to R.drawable.img_console_genesis,
+        "md" to R.drawable.img_console_genesis,
+        "gen" to R.drawable.img_console_genesis,
+        "segacd" to R.drawable.img_console_genesis,
+        "megacd" to R.drawable.img_console_genesis,
+        "scd" to R.drawable.img_console_genesis,
+        "sega32x" to R.drawable.img_console_genesis,
+        "32x" to R.drawable.img_console_genesis,
+
+        "saturn" to R.drawable.img_console_saturn,
+        "segasaturn" to R.drawable.img_console_saturn,
+
+        "dreamcast" to R.drawable.img_console_dreamcast,
+        "dc" to R.drawable.img_console_dreamcast,
+
+        // Microsoft Xbox
+        "xbox" to R.drawable.img_console_xbox,
+        "xbox360" to R.drawable.img_console_xbox,
+
+        // Atari Consoles
+        "atari2600" to R.drawable.img_console_atari2600,
+        "a2600" to R.drawable.img_console_atari2600,
+        "atari5200" to R.drawable.img_console_atari2600,
+        "a5200" to R.drawable.img_console_atari2600,
+        "atari7800" to R.drawable.img_console_atari2600,
+        "a7800" to R.drawable.img_console_atari2600,
+        "atari800" to R.drawable.img_console_atari2600,
+        "atari8bit" to R.drawable.img_console_atari2600,
+        "atarixe" to R.drawable.img_console_atari2600,
+        "atarijaguar" to R.drawable.img_console_atari2600,
+        "jaguar" to R.drawable.img_console_atari2600,
+        "atarijaguarcd" to R.drawable.img_console_atari2600,
+        "jaguarcd" to R.drawable.img_console_atari2600,
+
+        // NEC TurboGrafx / PC Engine
+        "pcengine" to R.drawable.img_console_tg16,
+        "tg16" to R.drawable.img_console_tg16,
+        "turbografx" to R.drawable.img_console_tg16,
+        "pce" to R.drawable.img_console_tg16,
+        "tg-cd" to R.drawable.img_console_tg16,
+        "pcenginecd" to R.drawable.img_console_tg16,
+        "tg16cd" to R.drawable.img_console_tg16,
+        "pcecd" to R.drawable.img_console_tg16,
+        "supergrafx" to R.drawable.img_console_tg16,
+        "sgx" to R.drawable.img_console_tg16,
+        "pcfx" to R.drawable.img_console_tg16,
+
+        // SNK Neo Geo Home Systems
+        "neogeo" to R.drawable.img_console_neogeo,
+        "neogeocd" to R.drawable.img_console_neogeo,
+        "ngcd" to R.drawable.img_console_neogeo,
+
+        // Arcade Cabinets
+        "arcade" to R.drawable.img_studio_arcade_cabinet,
+        "mame" to R.drawable.img_studio_arcade_cabinet,
+        "fbneo" to R.drawable.img_studio_arcade_cabinet,
+        "fba" to R.drawable.img_studio_arcade_cabinet,
+        "cps" to R.drawable.img_studio_arcade_cabinet,
+        "cps1" to R.drawable.img_studio_arcade_cabinet,
+        "cps2" to R.drawable.img_studio_arcade_cabinet,
+        "cps3" to R.drawable.img_studio_arcade_cabinet,
+        "daphne" to R.drawable.img_studio_arcade_cabinet,
+        "model2" to R.drawable.img_studio_arcade_cabinet,
+        "model3" to R.drawable.img_studio_arcade_cabinet,
+        "naomi" to R.drawable.img_studio_arcade_cabinet,
+        "atomiswave" to R.drawable.img_studio_arcade_cabinet,
+        "openbor" to R.drawable.img_studio_arcade_cabinet,
+
+        // Retro Computers & Fantasy Consoles
+        "dos" to R.drawable.img_console_retro_computer,
+        "pc" to R.drawable.img_console_retro_computer,
+        "scummvm" to R.drawable.img_console_retro_computer,
+        "amiga" to R.drawable.img_console_retro_computer,
+        "amiga1200" to R.drawable.img_console_retro_computer,
+        "amigacd32" to R.drawable.img_console_retro_computer,
+        "amstradcpc" to R.drawable.img_console_retro_computer,
+        "cpc" to R.drawable.img_console_retro_computer,
+        "apple2" to R.drawable.img_console_retro_computer,
+        "c64" to R.drawable.img_console_retro_computer,
+        "vic20" to R.drawable.img_console_retro_computer,
+        "msx" to R.drawable.img_console_retro_computer,
+        "msx1" to R.drawable.img_console_retro_computer,
+        "msx2" to R.drawable.img_console_retro_computer,
+        "zxspectrum" to R.drawable.img_console_retro_computer,
+        "x68000" to R.drawable.img_console_retro_computer,
+        "atarist" to R.drawable.img_console_retro_computer,
+        "pico8" to R.drawable.img_console_retro_computer,
+        "pico-8" to R.drawable.img_console_retro_computer,
+        "tic80" to R.drawable.img_console_retro_computer,
+        "ports" to R.drawable.img_console_retro_computer,
+
+        // Secondary Handhelds & Niche Systems
+        "atarilynx" to R.drawable.img_studio_retro_handheld,
+        "lynx" to R.drawable.img_studio_retro_handheld,
+        "wonderswan" to R.drawable.img_studio_retro_handheld,
+        "wonderswancolor" to R.drawable.img_studio_retro_handheld,
+        "ngp" to R.drawable.img_studio_retro_handheld,
+        "ngpc" to R.drawable.img_studio_retro_handheld,
+        "pokemini" to R.drawable.img_studio_retro_handheld,
+        "virtualboy" to R.drawable.img_studio_retro_handheld,
+        "watara" to R.drawable.img_studio_retro_handheld,
+        "supervision" to R.drawable.img_studio_retro_handheld,
+        "ngage" to R.drawable.img_studio_modern_handheld,
+
+        "3do" to R.drawable.img_studio_optical_console,
+        "cdi" to R.drawable.img_studio_optical_console,
+
+        "channelf" to R.drawable.img_studio_cartridge_console,
+        "colecovision" to R.drawable.img_studio_cartridge_console,
+        "intellivision" to R.drawable.img_studio_cartridge_console,
+        "odyssey2" to R.drawable.img_studio_cartridge_console,
+        "vectrex" to R.drawable.img_studio_cartridge_console
     )
 
     @DrawableRes
@@ -54,17 +224,47 @@ object ConsoleStudioArtCatalog {
         val raw = (platformId?.takeIf { it.isNotBlank() } ?: silhouetteId)?.trim()?.lowercase()
             ?: return null
         if (isSmartOrAndroidFolder(raw)) return null
+
+        // 1. Exact per-system match first (platformId, then silhouetteId)
+        perSystemDrawableMap[raw]?.let { return it }
+        val sil = silhouetteId?.trim()?.lowercase()
+        if (!sil.isNullOrBlank()) {
+            perSystemDrawableMap[sil]?.let { return it }
+        }
+
+        // 2. Fuzzy substring match for custom RomM/ES-DE slugs
         return when {
-            raw in modernHandheldIds || raw.contains("3ds") || raw.contains("vita") || raw.contains("switch") || raw.contains("psp") ->
-                R.drawable.img_studio_modern_handheld
-            raw in retroHandheldIds || raw.startsWith("gb") || raw.contains("lynx") || raw.contains("wonderswan") ->
-                R.drawable.img_studio_retro_handheld
-            raw in opticalConsoleIds || raw.startsWith("ps") || raw.contains("cd") || raw.contains("dreamcast") || raw.contains("gamecube") || raw.contains("saturn") || raw.contains("wii") ->
-                R.drawable.img_studio_optical_console
-            raw in arcadeAndComputerIds || raw.contains("arcade") || raw.contains("mame") || raw.contains("neogeo") ->
-                R.drawable.img_studio_arcade_cabinet
-            else ->
-                R.drawable.img_studio_cartridge_console
+            raw.contains("switch") -> R.drawable.img_console_switch
+            raw.contains("3ds") -> R.drawable.img_console_n3ds
+            raw.contains("nds") || raw.contains("nintendods") -> R.drawable.img_console_nds
+            raw.contains("wiiu") || raw.contains("wii-u") -> R.drawable.img_console_wiiu
+            raw.contains("wii") -> R.drawable.img_console_wii
+            raw.contains("gamecube") || raw.contains("ngc") -> R.drawable.img_console_gc
+            raw.contains("n64") -> R.drawable.img_console_n64
+            raw.contains("snes") || raw.contains("superfamicom") -> R.drawable.img_console_snes
+            raw.contains("nes") || raw.contains("famicom") -> R.drawable.img_console_nes
+            raw.contains("gba") -> R.drawable.img_console_gba
+            raw.contains("gbc") -> R.drawable.img_console_gbc
+            raw.startsWith("gb") || raw.contains("gameboy") -> R.drawable.img_console_gb
+            raw.contains("vita") -> R.drawable.img_console_psvita
+            raw.contains("psp") -> R.drawable.img_console_psp
+            raw.contains("ps3") || raw.contains("ps4") -> R.drawable.img_console_ps3
+            raw.contains("ps2") -> R.drawable.img_console_ps2
+            raw.contains("ps1") || raw.contains("psx") || raw.contains("playstation") -> R.drawable.img_console_psx
+            raw.contains("dreamcast") -> R.drawable.img_console_dreamcast
+            raw.contains("saturn") -> R.drawable.img_console_saturn
+            raw.contains("gamegear") -> R.drawable.img_console_gamegear
+            raw.contains("mastersystem") -> R.drawable.img_console_mastersystem
+            raw.contains("genesis") || raw.contains("megadrive") || raw.contains("sega") -> R.drawable.img_console_genesis
+            raw.contains("xbox") -> R.drawable.img_console_xbox
+            raw.contains("atari") || raw.contains("jaguar") -> R.drawable.img_console_atari2600
+            raw.contains("turbografx") || raw.contains("pcengine") || raw.contains("tg16") -> R.drawable.img_console_tg16
+            raw.contains("neogeo") -> R.drawable.img_console_neogeo
+            raw.contains("arcade") || raw.contains("mame") || raw.contains("fbneo") -> R.drawable.img_studio_arcade_cabinet
+            raw.contains("lynx") || raw.contains("wonderswan") -> R.drawable.img_studio_retro_handheld
+            raw.contains("dos") || raw.contains("amiga") || raw.contains("c64") || raw.contains("msx") -> R.drawable.img_console_retro_computer
+            raw.contains("cd") -> R.drawable.img_studio_optical_console
+            else -> R.drawable.img_studio_cartridge_console
         }
     }
 
@@ -117,5 +317,3 @@ fun resolveConsoleStudioArt(platformId: String?, silhouetteId: String? = null): 
 
 fun retailCoverAspectRatioForPlatform(platformId: String?): Float =
     ConsoleStudioArtCatalog.boxAspectRatioForPlatform(platformId)
-
-

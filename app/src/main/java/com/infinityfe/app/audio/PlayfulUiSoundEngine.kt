@@ -124,9 +124,9 @@ class FastScrollAudioGovernor {
         }
 
         val minIntervalMs = when {
-            rapidStreak >= 5 -> 86L
-            rapidStreak >= 2 -> 68L
-            else -> 46L
+            rapidStreak >= 5 -> 98L
+            rapidStreak >= 2 -> 78L
+            else -> 56L
         }
 
         val sinceAccepted = nowMs - lastAcceptedMoveMs
@@ -136,9 +136,9 @@ class FastScrollAudioGovernor {
         lastAcceptedMoveMs = nowMs
 
         val gain = when {
-            rapidStreak >= 6 -> 0.36f
-            rapidStreak >= 3 -> 0.50f
-            rapidStreak >= 1 -> 0.72f
+            rapidStreak >= 6 -> 0.28f
+            rapidStreak >= 3 -> 0.44f
+            rapidStreak >= 1 -> 0.68f
             else -> 1.0f
         }
         return MoveTriggerDecision(shouldPlay = true, gainMultiplier = gain, rateMultiplier = 1.0f)
@@ -170,7 +170,217 @@ object PlayfulUiSoundSynthesizer {
     )
 
     // -------------------------------------------------------------------------
-    // 0. Switch Crisp Profile (Default Handheld Console Profile)
+    // 0A. Airy Breeze Sweep Profile (Default — Calm PlayStation 5-Inspired Swooshes)
+    // -------------------------------------------------------------------------
+
+    private class VelvetAirNoise(seed: Int) {
+        private var state: Int = if (seed == 0) 0x5A17D3 else seed
+        private var b0 = 0f
+        private var b1 = 0f
+        private var b2 = 0f
+
+        fun nextSample(): Float {
+            var x = state
+            x = x xor (x shl 13)
+            x = x xor (x ushr 17)
+            x = x xor (x shl 5)
+            state = x
+            val white = ((x and 0xFFFF) / 32768f) - 1f
+            // Soft 3-pole pinking filter removes harsh metallic treble hiss
+            b0 = 0.996f * b0 + white * 0.055f
+            b1 = 0.985f * b1 + white * 0.085f
+            b2 = 0.940f * b2 + white * 0.140f
+            return (b0 + b1 + b2 + white * 0.06f).coerceIn(-1.2f, 1.2f)
+        }
+    }
+
+    private class SmoothBandpassFilter {
+        private var low = 0f
+        private var band = 0f
+
+        fun process(input: Float, cutoffHz: Float, q: Float): Float {
+            val f = (2f * sin(PI * cutoffHz.coerceIn(80f, 7_500f) / SAMPLE_RATE)).toFloat()
+            val damp = (1f / q.coerceIn(0.6f, 6f))
+            low += f * band
+            val high = input - low - damp * band
+            band += f * high
+            return band
+        }
+    }
+
+    fun buildAirySweepDirectionalWav(tone: MoveDirectionTone): ByteArray {
+        val (airStartHz, airEndHz, bodyStartHz, bodyEndHz, seed) = when (tone) {
+            MoveDirectionTone.UP -> AirSweepSpec(440f, 820f, 220f, 295f, 0x11A4F)
+            MoveDirectionTone.RIGHT -> AirSweepSpec(410f, 670f, 200f, 250f, 0x22B5E)
+            MoveDirectionTone.LEFT -> AirSweepSpec(590f, 385f, 245f, 195f, 0x33C6D)
+            MoveDirectionTone.DOWN -> AirSweepSpec(510f, 310f, 235f, 172f, 0x44D7C)
+        }
+        val durSec = 0.092f
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val pcm = ShortArray(frames)
+        val noise = VelvetAirNoise(seed)
+        val bp = SmoothBandpassFilter()
+        var bodyPhase = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+
+        for (i in 0 until frames) {
+            val u = i.toFloat() / frames.toFloat()
+            // Silk-smooth ease-out glide with zero percussive click transient
+            val eased = 1f - (1f - u) * (1f - u)
+            val airCutoff = airStartHz + (airEndHz - airStartHz) * eased
+            val bodyFreq = bodyStartHz + (bodyEndHz - bodyStartHz) * eased
+            bodyPhase += (2.0 * PI * bodyFreq) / SAMPLE_RATE
+
+            // Soft raised-cosine bloom (~20ms rise) + smooth feather tail
+            val bell = sin(PI * u.toDouble()).toFloat()
+            val env = bell * bell * exp(-u * 1.15f)
+            val airSample = bp.process(noise.nextSample(), airCutoff, q = 1.55f) * 1.18f
+            val velvetBody = sin(bodyPhase).toFloat() * 0.20f
+            val raw = (airSample + velvetBody) * env * tailFade(i, frames, 420) * 0.56f * REFERENCE_SFX_SCALE
+            lp1 += (raw - lp1) * 0.30f
+            lp2 += (lp1 - lp2) * 0.36f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildAirySweepConfirmWav(): ByteArray {
+        val durSec = 0.124f
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val pcm = ShortArray(frames)
+        val noise = VelvetAirNoise(0x77E1A)
+        val bp = SmoothBandpassFilter()
+        var p1 = 0.0
+        var p2 = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+
+        for (i in 0 until frames) {
+            val u = i.toFloat() / frames.toFloat()
+            val eased = 1f - (1f - u) * (1f - u)
+            val airCutoff = 390f + 620f * eased
+            val f1 = 360f + 163.25f * eased
+            val f2 = 540f + 244.0f * eased
+            p1 += (2.0 * PI * f1) / SAMPLE_RATE
+            p2 += (2.0 * PI * f2) / SAMPLE_RATE
+
+            val rise = sin(PI * u.toDouble()).toFloat()
+            val env = rise * exp(-u * 1.35f)
+            val air = bp.process(noise.nextSample(), airCutoff, q = 1.65f) * 0.92f
+            val warmGlow = (sin(p1).toFloat() * 0.24f + sin(p2).toFloat() * 0.14f) * exp(-u * 0.95f)
+            val raw = (air + warmGlow) * env * tailFade(i, frames, 520) * 0.62f * REFERENCE_SFX_SCALE
+            lp1 += (raw - lp1) * 0.34f
+            lp2 += (lp1 - lp2) * 0.40f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildAirySweepBackWav(): ByteArray {
+        val durSec = 0.112f
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val pcm = ShortArray(frames)
+        val noise = VelvetAirNoise(0x88F2B)
+        val bp = SmoothBandpassFilter()
+        var phase = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+
+        for (i in 0 until frames) {
+            val u = i.toFloat() / frames.toFloat()
+            val eased = 1f - (1f - u) * (1f - u)
+            val airCutoff = 760f - 460f * eased
+            val bodyFreq = 320f - 110f * eased
+            phase += (2.0 * PI * bodyFreq) / SAMPLE_RATE
+
+            val rise = sin(PI * u.toDouble()).toFloat()
+            val env = rise * exp(-u * 1.45f)
+            val air = bp.process(noise.nextSample(), airCutoff, q = 1.50f) * 1.02f
+            val breath = sin(phase).toFloat() * 0.20f
+            val raw = (air + breath) * env * tailFade(i, frames, 480) * 0.56f * REFERENCE_SFX_SCALE
+            lp1 += (raw - lp1) * 0.28f
+            lp2 += (lp1 - lp2) * 0.34f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildAirySweepTabSwitchWav(brightForward: Boolean): ByteArray {
+        val durSec = 0.132f
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val pcm = ShortArray(frames)
+        val noise = VelvetAirNoise(if (brightForward) 0x99A3C else 0xAAB4D)
+        val bp = SmoothBandpassFilter()
+        var phase = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+
+        for (i in 0 until frames) {
+            val u = i.toFloat() / frames.toFloat()
+            val eased = 1f - (1f - u) * (1f - u)
+            val airCutoff = if (brightForward) 350f + 640f * eased else 860f - 520f * eased
+            val bodyFreq = if (brightForward) 240f + 135f * eased else 360f - 130f * eased
+            phase += (2.0 * PI * bodyFreq) / SAMPLE_RATE
+
+            val rise = sin(PI * u.toDouble()).toFloat()
+            val env = rise * exp(-u * 1.25f)
+            val air = bp.process(noise.nextSample(), airCutoff, q = 1.60f) * 1.10f
+            val shimmer = sin(phase).toFloat() * 0.18f
+            val raw = (air + shimmer) * env * tailFade(i, frames, 560) * 0.58f * REFERENCE_SFX_SCALE
+            lp1 += (raw - lp1) * 0.32f
+            lp2 += (lp1 - lp2) * 0.38f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildAirySweepGameLaunchWav(): ByteArray {
+        val durSec = 0.32f
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val pcm = ShortArray(frames)
+        val noise = VelvetAirNoise(0xBBC5E)
+        val bp = SmoothBandpassFilter()
+        val chordNotes = floatArrayOf(261.63f, 392.00f, 523.25f, 659.25f)
+        val chordStarts = floatArrayOf(0.02f, 0.055f, 0.095f, 0.135f)
+        var lp1 = 0f
+        var lp2 = 0f
+
+        for (i in 0 until frames) {
+            val u = i.toFloat() / frames.toFloat()
+            val eased = 1f - (1f - u) * (1f - u)
+            val airCutoff = 320f + 1080f * eased
+            val airEnv = sin(PI * u.toDouble()).toFloat() * exp(-u * 1.55f)
+            var sample = bp.process(noise.nextSample(), airCutoff, q = 1.65f) * airEnv * 0.78f
+
+            for (n in chordNotes.indices) {
+                val startFrame = (chordStarts[n] * SAMPLE_RATE).toInt()
+                if (i >= startFrame) {
+                    val j = i - startFrame
+                    val tn = j.toFloat() / SAMPLE_RATE
+                    val att = raisedCosineAttack(j, 480)
+                    val w = (2.0 * PI * chordNotes[n] * tn).toFloat()
+                    sample += sin(w) * exp(-tn * 8.5f) * att * 0.18f
+                }
+            }
+            sample *= tailFade(i, frames, 1200) * 0.66f * REFERENCE_SFX_SCALE
+            lp1 += (sample - lp1) * 0.36f
+            lp2 += (lp1 - lp2) * 0.42f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    private data class AirSweepSpec(
+        val airStartHz: Float,
+        val airEndHz: Float,
+        val bodyStartHz: Float,
+        val bodyEndHz: Float,
+        val seed: Int
+    )
+
+    // -------------------------------------------------------------------------
+    // 0B. Switch Crisp Profile (Optional Handheld Clicks)
     // -------------------------------------------------------------------------
 
     fun buildSwitchCrispDirectionalClickWav(tone: MoveDirectionTone): ByteArray {
@@ -948,17 +1158,25 @@ class PlayfulUiSoundPlayer(
     private val fastScrollGovernor = FastScrollAudioGovernor()
 
     @Volatile
-    private var uiVolume: Float = 0.55f
+    private var uiVolume: Float = 0.36f
 
     @Volatile
-    private var soundProfile: UiSoundProfile = UiSoundProfile.SWITCH_CRISP
+    private var soundProfile: UiSoundProfile = UiSoundProfile.AIRY_SWEEP
 
     @Volatile
     private var kidBubblyMode: Boolean = false
 
     private var soundPool: SoundPool? = null
 
-    // Switch Crisp sound IDs (default)
+    // Airy Breeze Sweep sound IDs (default)
+    private val airyDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
+    private var airyConfirmSoundId: Int = 0
+    private var airyBackSoundId: Int = 0
+    private var airyTabPrevSoundId: Int = 0
+    private var airyTabNextSoundId: Int = 0
+    private var airyGameLaunchSoundId: Int = 0
+
+    // Switch Crisp sound IDs
     private val switchDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
     private var switchConfirmSoundId: Int = 0
     private var switchBackSoundId: Int = 0
@@ -1004,7 +1222,7 @@ class PlayfulUiSoundPlayer(
 
     fun initializeBank() {
         runCatching {
-            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v7").apply {
+            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v8").apply {
                 if (!exists()) mkdirs()
             }
             val pool = SoundPool.Builder()
@@ -1018,6 +1236,10 @@ class PlayfulUiSoundPlayer(
                 .build()
 
             for (tone in MoveDirectionTone.entries) {
+                val af = File(cacheDir, "move_airy_sweep_${tone.name.lowercase()}.wav")
+                af.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepDirectionalWav(tone))
+                airyDirectionalMoveSoundIds[tone.index] = pool.load(af.absolutePath, 1)
+
                 val sf = File(cacheDir, "move_switch_crisp_${tone.name.lowercase()}.wav")
                 sf.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispDirectionalClickWav(tone))
                 switchDirectionalMoveSoundIds[tone.index] = pool.load(sf.absolutePath, 1)
@@ -1034,6 +1256,26 @@ class PlayfulUiSoundPlayer(
                 kf.writeBytes(PlayfulUiSoundSynthesizer.buildKidDirectionalBubblePopWav(tone))
                 kidDirectionalMoveSoundIds[tone.index] = pool.load(kf.absolutePath, 1)
             }
+
+            airyConfirmSoundId = File(cacheDir, "confirm_airy_sweep.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepConfirmWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            airyBackSoundId = File(cacheDir, "back_airy_sweep.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepBackWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            airyTabPrevSoundId = File(cacheDir, "tab_prev_airy_sweep.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepTabSwitchWav(brightForward = false))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            airyTabNextSoundId = File(cacheDir, "tab_next_airy_sweep.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepTabSwitchWav(brightForward = true))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            airyGameLaunchSoundId = File(cacheDir, "launch_airy_sweep.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepGameLaunchWav())
+            }.let { pool.load(it.absolutePath, 1) }
 
             switchConfirmSoundId = File(cacheDir, "confirm_switch_crisp.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildSwitchCrispConfirmWav())
@@ -1160,8 +1402,12 @@ class PlayfulUiSoundPlayer(
 
     fun isKidBubblyMode(): Boolean = kidBubblyMode
 
-    fun play(kind: UiSoundKind, previewVolumeOverride: Float? = null) {
-        val baseVol = (previewVolumeOverride ?: uiVolume).coerceIn(0f, 1f)
+    fun play(
+        kind: UiSoundKind,
+        previewVolumeOverride: Float? = null,
+        channelGainMultiplier: Float = 1.0f
+    ) {
+        val baseVol = ((previewVolumeOverride ?: uiVolume) * channelGainMultiplier.coerceIn(0f, 1.2f)).coerceIn(0f, 1f)
         if (baseVol <= 0.005f || !soundsReady) return
 
         val nowMs = System.nanoTime() / 1_000_000L
@@ -1196,6 +1442,7 @@ class PlayfulUiSoundPlayer(
                 val tone = MoveDirectionTone.forSoundKind(kind)
                 soundId = when {
                     useBubbly -> kidDirectionalMoveSoundIds[tone.index]
+                    profile == UiSoundProfile.AIRY_SWEEP -> airyDirectionalMoveSoundIds[tone.index]
                     profile == UiSoundProfile.SWITCH_CRISP -> switchDirectionalMoveSoundIds[tone.index]
                     profile == UiSoundProfile.STEAM_MATTE -> matteDirectionalMoveSoundIds[tone.index]
                     else -> marimbaDirectionalMoveSoundIds[tone.index]
@@ -1206,30 +1453,35 @@ class PlayfulUiSoundPlayer(
                 soundId = when (kind) {
                     UiSoundKind.CONFIRM -> when {
                         useBubbly -> kidConfirmSoundId
+                        profile == UiSoundProfile.AIRY_SWEEP -> airyConfirmSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchConfirmSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteConfirmSoundId
                         else -> marimbaConfirmSoundId
                     }
                     UiSoundKind.BACK -> when {
                         useBubbly -> kidBackSoundId
+                        profile == UiSoundProfile.AIRY_SWEEP -> airyBackSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchBackSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteBackSoundId
                         else -> marimbaBackSoundId
                     }
                     UiSoundKind.TAB_PREV -> when {
                         useBubbly -> kidTabPrevSoundId
+                        profile == UiSoundProfile.AIRY_SWEEP -> airyTabPrevSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchTabPrevSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteTabPrevSoundId
                         else -> marimbaTabPrevSoundId
                     }
                     UiSoundKind.TAB_NEXT -> when {
                         useBubbly -> kidTabNextSoundId
+                        profile == UiSoundProfile.AIRY_SWEEP -> airyTabNextSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchTabNextSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteTabNextSoundId
                         else -> marimbaTabNextSoundId
                     }
                     UiSoundKind.BOUNDARY_BUMP -> boundaryBumpSoundId
                     UiSoundKind.GAME_LAUNCH -> when (profile) {
+                        UiSoundProfile.AIRY_SWEEP -> airyGameLaunchSoundId
                         UiSoundProfile.SWITCH_CRISP -> switchGameLaunchSoundId
                         UiSoundProfile.STEAM_MATTE -> matteGameLaunchSoundId
                         UiSoundProfile.PLAYFUL_MARIMBA -> marimbaGameLaunchSoundId
@@ -1240,6 +1492,7 @@ class PlayfulUiSoundPlayer(
                     UiSoundKind.CONSOLE_ENTER_MODERN -> consoleEnterModernSoundId
                     UiSoundKind.CONSOLE_ALERT -> consoleAlertSoundId
                     else -> when (profile) {
+                        UiSoundProfile.AIRY_SWEEP -> airyConfirmSoundId
                         UiSoundProfile.SWITCH_CRISP -> switchConfirmSoundId
                         UiSoundProfile.STEAM_MATTE -> matteConfirmSoundId
                         UiSoundProfile.PLAYFUL_MARIMBA -> marimbaConfirmSoundId

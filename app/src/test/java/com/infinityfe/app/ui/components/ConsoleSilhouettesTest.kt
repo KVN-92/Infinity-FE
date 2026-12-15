@@ -20,11 +20,38 @@ class ConsoleSilhouettesTest {
     @Test
     fun allDefaultPlatforms_resolveToPhotorealisticStudioHardwareRenders() {
         val validStudioRenders = setOf(
+            R.drawable.img_console_nes,
+            R.drawable.img_console_snes,
+            R.drawable.img_console_n64,
+            R.drawable.img_console_gc,
+            R.drawable.img_console_wii,
+            R.drawable.img_console_wiiu,
+            R.drawable.img_console_switch,
+            R.drawable.img_console_gb,
+            R.drawable.img_console_gbc,
+            R.drawable.img_console_gba,
+            R.drawable.img_console_nds,
+            R.drawable.img_console_n3ds,
+            R.drawable.img_console_psx,
+            R.drawable.img_console_ps2,
+            R.drawable.img_console_ps3,
+            R.drawable.img_console_psp,
+            R.drawable.img_console_psvita,
+            R.drawable.img_console_mastersystem,
+            R.drawable.img_console_genesis,
+            R.drawable.img_console_saturn,
+            R.drawable.img_console_dreamcast,
+            R.drawable.img_console_gamegear,
+            R.drawable.img_console_xbox,
+            R.drawable.img_console_atari2600,
+            R.drawable.img_console_tg16,
+            R.drawable.img_console_neogeo,
+            R.drawable.img_console_retro_computer,
+            R.drawable.img_studio_arcade_cabinet,
             R.drawable.img_studio_cartridge_console,
             R.drawable.img_studio_optical_console,
             R.drawable.img_studio_retro_handheld,
-            R.drawable.img_studio_modern_handheld,
-            R.drawable.img_studio_arcade_cabinet
+            R.drawable.img_studio_modern_handheld
         )
         for (platform in DefaultPlatforms.all) {
             if (ConsoleStudioArtCatalog.isSmartOrAndroidFolder(platform.id)) continue
@@ -42,17 +69,22 @@ class ConsoleSilhouettesTest {
 
     @Test
     fun consoleFamiliesAndSmartFolders_resolveExpectedStudioRendersAndMonochromeIcons() {
-        assertEquals(R.drawable.img_studio_cartridge_console, ConsoleStudioArtCatalog.studioBackdropResForPlatform("snes"))
-        assertEquals(R.drawable.img_studio_cartridge_console, ConsoleStudioArtCatalog.studioBackdropResForPlatform("n64"))
-        assertEquals(R.drawable.img_studio_optical_console, ConsoleStudioArtCatalog.studioBackdropResForPlatform("psx"))
-        assertEquals(R.drawable.img_studio_optical_console, ConsoleStudioArtCatalog.studioBackdropResForPlatform("ps2"))
-        assertEquals(R.drawable.img_studio_optical_console, ConsoleStudioArtCatalog.studioBackdropResForPlatform("gc"))
-        assertEquals(R.drawable.img_studio_retro_handheld, ConsoleStudioArtCatalog.studioBackdropResForPlatform("gba"))
-        assertEquals(R.drawable.img_studio_modern_handheld, ConsoleStudioArtCatalog.studioBackdropResForPlatform("switch"))
-        assertEquals(R.drawable.img_studio_modern_handheld, ConsoleStudioArtCatalog.studioBackdropResForPlatform("n3ds"))
+        assertEquals(R.drawable.img_console_nes, ConsoleStudioArtCatalog.studioBackdropResForPlatform("nes"))
+        assertEquals(R.drawable.img_console_snes, ConsoleStudioArtCatalog.studioBackdropResForPlatform("snes"))
+        assertEquals(R.drawable.img_console_n64, ConsoleStudioArtCatalog.studioBackdropResForPlatform("n64"))
+        assertEquals(R.drawable.img_console_psx, ConsoleStudioArtCatalog.studioBackdropResForPlatform("psx"))
+        assertEquals(R.drawable.img_console_ps2, ConsoleStudioArtCatalog.studioBackdropResForPlatform("ps2"))
+        assertEquals(R.drawable.img_console_gc, ConsoleStudioArtCatalog.studioBackdropResForPlatform("gc"))
+        assertEquals(R.drawable.img_console_gba, ConsoleStudioArtCatalog.studioBackdropResForPlatform("gba"))
+        assertEquals(R.drawable.img_console_switch, ConsoleStudioArtCatalog.studioBackdropResForPlatform("switch"))
+        assertEquals(R.drawable.img_console_n3ds, ConsoleStudioArtCatalog.studioBackdropResForPlatform("n3ds"))
+        assertEquals(R.drawable.img_console_nds, ConsoleStudioArtCatalog.studioBackdropResForPlatform("nds"))
+        assertEquals(R.drawable.img_console_dreamcast, ConsoleStudioArtCatalog.studioBackdropResForPlatform("dreamcast"))
+        assertEquals(R.drawable.img_console_psp, ConsoleStudioArtCatalog.studioBackdropResForPlatform("psp"))
+        assertEquals(R.drawable.img_console_psvita, ConsoleStudioArtCatalog.studioBackdropResForPlatform("psvita"))
         assertEquals(R.drawable.img_studio_arcade_cabinet, ConsoleStudioArtCatalog.studioBackdropResForPlatform("arcade"))
 
-        // Smart & Android folders use clean matte slate surfaces + monochrome Material icons without hardware renders
+        // Smart & Android folders use custom 2D vector emblems without console hardware photos
         assertTrue(ConsoleStudioArtCatalog.isSmartOrAndroidFolder(ALL_GAMES_FOLDER_ID))
         assertTrue(ConsoleStudioArtCatalog.isSmartOrAndroidFolder(FAVORITES_FOLDER_ID))
         assertTrue(ConsoleStudioArtCatalog.isSmartOrAndroidFolder(RECENT_FOLDER_ID))

@@ -44,6 +44,8 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Bluetooth
 import androidx.compose.material.icons.rounded.Brightness6
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.MusicOff
 import androidx.compose.material.icons.rounded.Tune
@@ -97,7 +99,11 @@ import kotlin.math.roundToInt
 
 enum class QuickControlItemId {
     BRIGHTNESS,
+    BRIGHTNESS_TOP,
+    BRIGHTNESS_BOTTOM,
     VOLUME,
+    VOLUME_TOP,
+    VOLUME_BOTTOM,
     MENU_MUSIC,
     NIGHT_DIM,
     SHELF_VIEW,
@@ -106,15 +112,43 @@ enum class QuickControlItemId {
     DIM_SCREENS;
 
     companion object {
-        val ALL_ITEMS: List<QuickControlItemId> = entries.toList()
+        val ALL_ITEMS: List<QuickControlItemId> = listOf(
+            BRIGHTNESS,
+            VOLUME,
+            MENU_MUSIC,
+            NIGHT_DIM,
+            SHELF_VIEW,
+            WIFI,
+            BLUETOOTH,
+            DIM_SCREENS
+        )
         val CHILD_SAFE_ITEMS: List<QuickControlItemId> = listOf(
             BRIGHTNESS,
             VOLUME,
             DIM_SCREENS
         )
 
-        fun visibleItems(isChildModeActive: Boolean): List<QuickControlItemId> =
-            if (isChildModeActive) CHILD_SAFE_ITEMS else ALL_ITEMS
+        fun visibleItems(
+            isChildModeActive: Boolean,
+            isDualScreenActive: Boolean = false,
+            brightnessExpanded: Boolean = false,
+            volumeExpanded: Boolean = false
+        ): List<QuickControlItemId> {
+            val base = if (isChildModeActive) CHILD_SAFE_ITEMS else ALL_ITEMS
+            if (!isDualScreenActive) return base
+            return buildList {
+                base.forEach { item ->
+                    add(item)
+                    if (item == BRIGHTNESS && brightnessExpanded) {
+                        add(BRIGHTNESS_TOP)
+                        add(BRIGHTNESS_BOTTOM)
+                    } else if (item == VOLUME && volumeExpanded) {
+                        add(VOLUME_TOP)
+                        add(VOLUME_BOTTOM)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -195,13 +229,31 @@ fun RightQuickControlsDrawerOverlay(
     onOpenBluetoothSettings: () -> Unit,
     onTriggerInstantDim: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isDualScreenActive: Boolean = false,
+    topBrightnessFraction: Float = brightnessFraction,
+    bottomBrightnessFraction: Float = brightnessFraction,
+    topVolumePercent: Int = systemVolumePercent,
+    bottomVolumePercent: Int = systemVolumePercent,
+    isBrightnessExpanded: Boolean = false,
+    isVolumeExpanded: Boolean = false,
+    onSetTopBrightness: (Float) -> Unit = {},
+    onSetBottomBrightness: (Float) -> Unit = {},
+    onSetTopVolumePercent: (Int) -> Unit = {},
+    onSetBottomVolumePercent: (Int) -> Unit = {},
+    onToggleBrightnessExpanded: () -> Unit = {},
+    onToggleVolumeExpanded: () -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val secondaryAccent = LocalSecondaryAccentColor.current
     val metrics = LocalThorDisplayMetrics.current
-    val visibleItems = remember(isChildModeActive) {
-        QuickControlItemId.visibleItems(isChildModeActive)
+    val visibleItems = remember(isChildModeActive, isDualScreenActive, isBrightnessExpanded, isVolumeExpanded) {
+        QuickControlItemId.visibleItems(
+            isChildModeActive = isChildModeActive,
+            isDualScreenActive = isDualScreenActive,
+            brightnessExpanded = isBrightnessExpanded,
+            volumeExpanded = isVolumeExpanded
+        )
     }
 
     AnimatedVisibility(
@@ -387,7 +439,7 @@ fun RightQuickControlsDrawerOverlay(
                                         val pct = (brightnessFraction.coerceIn(0.08f, 1f) * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
-                                            label = "Brightness",
+                                            label = if (isDualScreenActive) "Brightness · Both" else "Brightness",
                                             valueFraction = brightnessFraction.coerceIn(0.08f, 1f),
                                             valueText = "$pct%",
                                             rowAccent = accent,
@@ -396,14 +448,75 @@ fun RightQuickControlsDrawerOverlay(
                                             compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
-                                                val next = if (brightnessFraction >= 0.95f) 0.25f else (brightnessFraction + 0.15f).coerceAtMost(1f)
-                                                onSetBrightness(next)
+                                                if (isDualScreenActive) {
+                                                    onToggleBrightnessExpanded()
+                                                } else {
+                                                    val next = if (brightnessFraction >= 0.95f) 0.25f else (brightnessFraction + 0.15f).coerceAtMost(1f)
+                                                    onSetBrightness(next)
+                                                }
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
                                                 onSetBrightness(frac.coerceIn(0.08f, 1f))
                                             },
-                                            testTag = "quick_control_brightness"
+                                            testTag = "quick_control_brightness",
+                                            expandable = isDualScreenActive,
+                                            expanded = isBrightnessExpanded,
+                                            onToggleExpand = {
+                                                onFocusIndex(idx)
+                                                onToggleBrightnessExpanded()
+                                            },
+                                            expandButtonTestTag = "quick_control_brightness_expand"
+                                        )
+                                    }
+
+                                    QuickControlItemId.BRIGHTNESS_TOP -> {
+                                        val pct = (topBrightnessFraction.coerceIn(0.08f, 1f) * 100f).roundToInt()
+                                        QuickControlSliderRow(
+                                            icon = Icons.Rounded.Brightness6,
+                                            label = "Top Screen",
+                                            valueFraction = topBrightnessFraction.coerceIn(0.08f, 1f),
+                                            valueText = "$pct%",
+                                            rowAccent = accent,
+                                            rowSecondary = secondaryAccent,
+                                            isFocused = isRowFocused,
+                                            compact = true,
+                                            indented = true,
+                                            onClick = {
+                                                onFocusIndex(idx)
+                                                val next = if (topBrightnessFraction >= 0.95f) 0.25f else (topBrightnessFraction + 0.15f).coerceAtMost(1f)
+                                                onSetTopBrightness(next)
+                                            },
+                                            onDragFraction = { frac ->
+                                                onFocusIndex(idx)
+                                                onSetTopBrightness(frac.coerceIn(0.08f, 1f))
+                                            },
+                                            testTag = "quick_control_brightness_top"
+                                        )
+                                    }
+
+                                    QuickControlItemId.BRIGHTNESS_BOTTOM -> {
+                                        val pct = (bottomBrightnessFraction.coerceIn(0.08f, 1f) * 100f).roundToInt()
+                                        QuickControlSliderRow(
+                                            icon = Icons.Rounded.Brightness6,
+                                            label = "Bottom Screen",
+                                            valueFraction = bottomBrightnessFraction.coerceIn(0.08f, 1f),
+                                            valueText = "$pct%",
+                                            rowAccent = secondaryAccent,
+                                            rowSecondary = accent,
+                                            isFocused = isRowFocused,
+                                            compact = true,
+                                            indented = true,
+                                            onClick = {
+                                                onFocusIndex(idx)
+                                                val next = if (bottomBrightnessFraction >= 0.95f) 0.25f else (bottomBrightnessFraction + 0.15f).coerceAtMost(1f)
+                                                onSetBottomBrightness(next)
+                                            },
+                                            onDragFraction = { frac ->
+                                                onFocusIndex(idx)
+                                                onSetBottomBrightness(frac.coerceIn(0.08f, 1f))
+                                            },
+                                            testTag = "quick_control_brightness_bottom"
                                         )
                                     }
 
@@ -411,7 +524,7 @@ fun RightQuickControlsDrawerOverlay(
                                         val volFrac = (systemVolumePercent.coerceIn(0, 100) / 100f)
                                         QuickControlSliderRow(
                                             icon = if (systemVolumePercent <= 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                                            label = "Volume",
+                                            label = if (isDualScreenActive) "Volume · Both" else "Volume",
                                             valueFraction = volFrac,
                                             valueText = "$systemVolumePercent%",
                                             rowAccent = InfinityColors.Success,
@@ -420,14 +533,75 @@ fun RightQuickControlsDrawerOverlay(
                                             compact = tightHeight,
                                             onClick = {
                                                 onFocusIndex(idx)
-                                                val next = if (systemVolumePercent >= 95) 0 else (systemVolumePercent + 15).coerceAtMost(100)
-                                                onSetSystemVolumePercent(next)
+                                                if (isDualScreenActive) {
+                                                    onToggleVolumeExpanded()
+                                                } else {
+                                                    val next = if (systemVolumePercent >= 95) 0 else (systemVolumePercent + 15).coerceAtMost(100)
+                                                    onSetSystemVolumePercent(next)
+                                                }
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
                                                 onSetSystemVolumePercent((frac * 100f).roundToInt().coerceIn(0, 100))
                                             },
-                                            testTag = "quick_control_volume"
+                                            testTag = "quick_control_volume",
+                                            expandable = isDualScreenActive,
+                                            expanded = isVolumeExpanded,
+                                            onToggleExpand = {
+                                                onFocusIndex(idx)
+                                                onToggleVolumeExpanded()
+                                            },
+                                            expandButtonTestTag = "quick_control_volume_expand"
+                                        )
+                                    }
+
+                                    QuickControlItemId.VOLUME_TOP -> {
+                                        val volFrac = (topVolumePercent.coerceIn(0, 100) / 100f)
+                                        QuickControlSliderRow(
+                                            icon = if (topVolumePercent <= 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                            label = "Top Screen",
+                                            valueFraction = volFrac,
+                                            valueText = "$topVolumePercent%",
+                                            rowAccent = InfinityColors.Success,
+                                            rowSecondary = accent,
+                                            isFocused = isRowFocused,
+                                            compact = true,
+                                            indented = true,
+                                            onClick = {
+                                                onFocusIndex(idx)
+                                                val next = if (topVolumePercent >= 95) 0 else (topVolumePercent + 15).coerceAtMost(100)
+                                                onSetTopVolumePercent(next)
+                                            },
+                                            onDragFraction = { frac ->
+                                                onFocusIndex(idx)
+                                                onSetTopVolumePercent((frac * 100f).roundToInt().coerceIn(0, 100))
+                                            },
+                                            testTag = "quick_control_volume_top"
+                                        )
+                                    }
+
+                                    QuickControlItemId.VOLUME_BOTTOM -> {
+                                        val volFrac = (bottomVolumePercent.coerceIn(0, 100) / 100f)
+                                        QuickControlSliderRow(
+                                            icon = if (bottomVolumePercent <= 0) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
+                                            label = "Bottom Screen",
+                                            valueFraction = volFrac,
+                                            valueText = "$bottomVolumePercent%",
+                                            rowAccent = InfinityColors.Success,
+                                            rowSecondary = secondaryAccent,
+                                            isFocused = isRowFocused,
+                                            compact = true,
+                                            indented = true,
+                                            onClick = {
+                                                onFocusIndex(idx)
+                                                val next = if (bottomVolumePercent >= 95) 0 else (bottomVolumePercent + 15).coerceAtMost(100)
+                                                onSetBottomVolumePercent(next)
+                                            },
+                                            onDragFraction = { frac ->
+                                                onFocusIndex(idx)
+                                                onSetBottomVolumePercent((frac * 100f).roundToInt().coerceIn(0, 100))
+                                            },
+                                            testTag = "quick_control_volume_bottom"
                                         )
                                     }
 
@@ -574,29 +748,35 @@ private fun QuickControlSliderRow(
     compact: Boolean,
     onClick: () -> Unit,
     onDragFraction: (Float) -> Unit,
-    testTag: String
+    testTag: String,
+    indented: Boolean = false,
+    expandable: Boolean = false,
+    expanded: Boolean = false,
+    onToggleExpand: () -> Unit = {},
+    expandButtonTestTag: String? = null
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (isFocused) {
-            lerp(InfinityColors.GlassSurfaceFocusedTop, rowAccent, 0.18f).copy(alpha = 0.74f)
-        } else {
-            Color.Transparent
+        targetValue = when {
+            isFocused -> lerp(InfinityColors.GlassSurfaceFocusedTop, rowAccent, 0.18f).copy(alpha = 0.74f)
+            indented -> Color.White.copy(alpha = 0.035f)
+            else -> Color.Transparent
         },
         animationSpec = ConsoleMotion.MicroColorSpec,
         label = "qcSliderBg"
     )
     val barHeight by animateDpAsState(
-        targetValue = if (isFocused) (if (compact) 20.dp else 22.dp) else 0.dp,
+        targetValue = if (isFocused) (if (compact) 18.dp else 22.dp) else 0.dp,
         animationSpec = spring(dampingRatio = 0.78f, stiffness = 520f),
         label = "qcSliderAccentBar"
     )
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (indented) 6.dp else 8.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = if (compact) 36.dp else 42.dp)
+            .padding(start = if (indented) 14.dp else 0.dp)
+            .heightIn(min = if (indented) 32.dp else if (compact) 36.dp else 42.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(bgColor)
             .testTag(testTag)
@@ -606,7 +786,7 @@ private fun QuickControlSliderRow(
             }
             .focusProperties { canFocus = false }
             .clickable {
-                InfinityAudioBridge.playUiSound(UiSoundKind.MOVE_RIGHT)
+                InfinityAudioBridge.playUiSound(if (expandable) UiSoundKind.CONFIRM else UiSoundKind.MOVE_RIGHT)
                 onClick()
             }
             .padding(
@@ -618,7 +798,7 @@ private fun QuickControlSliderRow(
     ) {
         Box(
             modifier = Modifier
-                .width(3.dp)
+                .width(if (indented) 2.5.dp else 3.dp)
                 .height(barHeight)
                 .clip(RoundedCornerShape(999.dp))
                 .background(
@@ -636,20 +816,20 @@ private fun QuickControlSliderRow(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isFocused) rowAccent else rowAccent.copy(alpha = 0.84f),
-                    modifier = Modifier.size(if (compact) 15.dp else 16.dp)
+                    tint = if (isFocused) rowAccent else rowAccent.copy(alpha = if (indented) 0.72f else 0.84f),
+                    modifier = Modifier.size(if (indented) 13.dp else if (compact) 15.dp else 16.dp)
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = InfinityDisplayFont,
-                        fontSize = if (compact) 11.5.sp else 12.5.sp,
+                        fontSize = if (indented) 10.5.sp else if (compact) 11.5.sp else 12.5.sp,
                         letterSpacing = (-0.05).sp
                     ),
                     fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Medium,
@@ -661,7 +841,7 @@ private fun QuickControlSliderRow(
                 Text(
                     text = valueText,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (compact) 10.sp else 11.sp,
+                        fontSize = if (indented) 9.5.sp else if (compact) 10.sp else 11.sp,
                         fontFeatureSettings = "tnum"
                     ),
                     fontFamily = InfinityMonoFont,
@@ -669,6 +849,31 @@ private fun QuickControlSliderRow(
                     color = if (isFocused) rowAccent else InfinityColors.TextMuted,
                     maxLines = 1
                 )
+                if (expandable) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color.White.copy(alpha = if (expanded) 0.14f else 0.07f))
+                            .then(
+                                if (expandButtonTestTag != null) Modifier.testTag(expandButtonTestTag) else Modifier
+                            )
+                            .clickable {
+                                InfinityAudioBridge.playUiSound(
+                                    if (expanded) UiSoundKind.BACK else UiSoundKind.CONFIRM
+                                )
+                                onToggleExpand()
+                            }
+                    ) {
+                        Icon(
+                            imageVector = if (expanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = if (expanded) "Collapse $label" else "Expand $label",
+                            tint = if (expanded || isFocused) rowAccent else InfinityColors.TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
 
             // Thin glowing hairline track

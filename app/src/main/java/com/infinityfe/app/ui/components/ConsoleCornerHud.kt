@@ -59,8 +59,60 @@ import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 
 /**
- * Glowing ∞ Infinity-FE HUD mark anchored top-left across headers (tappable on touch to open
- * the floating [Start] navigation blade when provided).
+ * Minimal top-left page name indicator shown across the 5 main pages (replaces the removed
+ * top-left Infinity logo; the Infinity logo now lives exclusively in the left Pages menu).
+ */
+@Composable
+fun HudPageNameCornerLabel(
+    pageName: String,
+    modifier: Modifier = Modifier,
+    accent: Color = LocalAccentColor.current,
+    onClick: (() -> Unit)? = null
+) {
+    val metrics = LocalThorDisplayMetrics.current
+    val compact = metrics.isCompactDisplay || metrics.compactHud
+    val textShadow = Shadow(
+        color = Color.Black.copy(alpha = 0.80f),
+        offset = Offset(0f, 1.2f),
+        blurRadius = 5f
+    )
+    Box(
+        contentAlignment = Alignment.CenterStart,
+        modifier = modifier
+            .height(28.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .focusProperties { canFocus = false }
+            .then(
+                if (onClick != null) {
+                    Modifier.clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {
+                        InfinityAudioBridge.playUiSound(UiSoundKind.TAB_NEXT)
+                        onClick()
+                    }
+                } else Modifier
+            )
+            .padding(horizontal = 2.dp)
+            .testTag("hud_page_name_corner_label")
+    ) {
+        Text(
+            text = pageName.uppercase(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = com.infinityfe.app.ui.theme.InfinityDisplayFont,
+                fontSize = if (compact) 11.sp else 12.sp,
+                letterSpacing = 1.15.sp,
+                shadow = textShadow
+            ),
+            fontWeight = FontWeight.SemiBold,
+            color = lerp(InfinityColors.TextSecondary, Color.White, 0.58f),
+            maxLines = 1
+        )
+    }
+}
+
+/**
+ * Glowing ∞ Infinity-FE HUD mark kept for non-page chrome if referenced directly.
  */
 @Composable
 fun HudGlowingInfinityMark(

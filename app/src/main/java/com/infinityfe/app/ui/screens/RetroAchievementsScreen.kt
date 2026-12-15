@@ -68,7 +68,7 @@ import com.infinityfe.app.ui.components.FramelessIllustratedEmptyState
 import com.infinityfe.app.ui.components.FramelessPageHeader
 import com.infinityfe.app.ui.components.FramelessTabItem
 import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
-import com.infinityfe.app.ui.components.HudGlowingInfinityMark
+import com.infinityfe.app.ui.components.HudPageNameCornerLabel
 import com.infinityfe.app.ui.components.LazyLayoutKeys
 import com.infinityfe.app.ui.components.artworkImageRequest
 import com.infinityfe.app.ui.input.buttonGlyphsFor
@@ -157,7 +157,10 @@ fun RaNavigatorPane(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                HudGlowingInfinityMark(accent = accent)
+                                HudPageNameCornerLabel(
+                                    pageName = "Trophies",
+                                    accent = InfinityColors.TrophyGold
+                                )
                                 if (!isControllerMode) {
                                     ConsoleOsActionButton(
                                         label = "Back",
@@ -221,16 +224,9 @@ fun RaNavigatorPane(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            HudGlowingInfinityMark(accent = InfinityColors.TrophyGold)
-                            Text(
-                                text = "Trophies",
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = InfinityDisplayFont,
-                                    fontSize = 18.sp
-                                ),
-                                fontWeight = FontWeight.Bold,
-                                color = InfinityColors.TextPrimary,
-                                maxLines = 1
+                            HudPageNameCornerLabel(
+                                pageName = "Trophies",
+                                accent = InfinityColors.TrophyGold
                             )
                             FramelessUnderlineTabBar(
                                 tabs = subTabItems,

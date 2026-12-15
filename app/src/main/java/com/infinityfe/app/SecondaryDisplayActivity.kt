@@ -538,7 +538,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
                         backdropGlowColorArgb = coord.dynamicAccentColorArgb,
                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                         buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
-                        swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons
+                        swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
+                        isDualScreenActive = uiState.isDualSimulatedOrActive
                     ) {
                         ProvideThorDisplayMetrics {
                         val secondaryRootFocusRequester = remember { FocusRequester() }
@@ -552,10 +553,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
                             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
                         }
 
-                        LaunchedEffect(uiState.coordinator.quickBrightnessOverride) {
-                            val brightness = uiState.coordinator.quickBrightnessOverride
+                        val bottomWindowBrightness = uiState.coordinator.quickBottomBrightnessOverride
+                            ?: uiState.coordinator.quickBrightnessOverride
+                        LaunchedEffect(bottomWindowBrightness) {
                             val lp = window.attributes
-                            val target = brightness?.coerceIn(0.05f, 1.0f)
+                            val target = bottomWindowBrightness?.coerceIn(0.05f, 1.0f)
                                 ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                             if (lp.screenBrightness != target) {
                                 lp.screenBrightness = target

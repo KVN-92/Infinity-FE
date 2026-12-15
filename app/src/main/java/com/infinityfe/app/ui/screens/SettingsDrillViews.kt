@@ -52,7 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.infinityfe.app.display.InputMode
 import com.infinityfe.app.display.SettingsCategory
 import com.infinityfe.app.ui.components.FramelessHairlineDivider
-import com.infinityfe.app.ui.components.HudGlowingInfinityMark
+import com.infinityfe.app.ui.components.HudPageNameCornerLabel
 import com.infinityfe.app.ui.theme.ConsoleMotion
 import com.infinityfe.app.ui.theme.InfinityColors
 import com.infinityfe.app.ui.theme.InfinityDisplayFont
@@ -120,20 +120,11 @@ internal fun SettingsLeftCategoryRail(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                HudGlowingInfinityMark(accent = activeAccent)
-                Text(
-                    text = "SETTINGS",
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontFamily = InfinityDisplayFont,
-                        fontSize = 12.2.sp,
-                        letterSpacing = 0.85.sp
-                    ),
-                    fontWeight = FontWeight.Bold,
-                    color = InfinityColors.TextPrimary,
-                    maxLines = 1
+                HudPageNameCornerLabel(
+                    pageName = "Settings",
+                    accent = activeAccent
                 )
             }
 

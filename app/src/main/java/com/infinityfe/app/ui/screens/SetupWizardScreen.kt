@@ -1559,7 +1559,7 @@ private fun DisplayModeHairlinePanel(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (isDual) "6.0\" + 3.92\"" else "SINGLE DISPLAY",
+                    text = if (isDual) "AYN THOR · 6.0\" + 3.92\"" else "AYN ODIN 3 · SINGLE DISPLAY",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
                         fontSize = 10.sp,
@@ -1568,7 +1568,7 @@ private fun DisplayModeHairlinePanel(
                     color = InfinityColors.TextMuted
                 )
                 Text(
-                    text = if (active) "● ACTIVE" else "SELECT",
+                    text = if (active) "● SELECTED" else "SELECT",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = InfinityMonoFont,
                         fontSize = 10.5.sp,
@@ -1588,7 +1588,7 @@ private fun DisplayModeHairlinePanel(
             ) {
                 AynHandheldModeIllustration(
                     isDualThor = isDual,
-                    isActiveOrFocused = isLit,
+                    isActiveOrFocused = active,
                     accentColor = accent,
                     showDockPreview = false,
                     autoHideDockPreview = false,

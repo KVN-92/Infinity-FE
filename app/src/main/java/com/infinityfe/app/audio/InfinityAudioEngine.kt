@@ -50,8 +50,16 @@ object InfinityAudioBridge {
         engineRef?.playUiSound(action.toUiSoundKind())
     }
 
-    fun playUiSound(kind: UiSoundKind, previewVolumeOverride: Float? = null) {
-        engineRef?.playUiSound(kind, previewVolumeOverride)
+    fun playUiSound(
+        kind: UiSoundKind,
+        previewVolumeOverride: Float? = null,
+        fromBottomScreen: Boolean = false
+    ) {
+        engineRef?.playUiSound(kind, previewVolumeOverride, fromBottomScreen)
+    }
+
+    fun setPerScreenVolumeMultipliers(topPercent: Int, bottomPercent: Int) {
+        engineRef?.setPerScreenVolumeMultipliers(topPercent, bottomPercent)
     }
 
     fun onGameLaunching() {
@@ -88,6 +96,10 @@ class InfinityAudioEngine(
     private var anyActivityForeground: Boolean = false
     @Volatile
     private var idleFadeMultiplier: Float = 1.0f
+    @Volatile
+    private var topScreenGainMultiplier: Float = 1.0f
+    @Volatile
+    private var bottomScreenGainMultiplier: Float = 1.0f
 
     init {
         InfinityAudioBridge.attach(this)
@@ -143,12 +155,25 @@ class InfinityAudioEngine(
         syncMusicPlayer()
     }
 
-    fun playUiSound(kind: UiSoundKind, previewVolumeOverride: Float? = null) {
-        uiSoundPlayer.play(kind, previewVolumeOverride)
+    fun setPerScreenVolumeMultipliers(topPercent: Int, bottomPercent: Int) {
+        val maxChannel = maxOf(topPercent, bottomPercent).coerceAtLeast(1)
+        // Normalize relative to the louder channel because AudioManager.STREAM_MUSIC tracks maxChannel
+        topScreenGainMultiplier = if (topPercent <= 0) 0f else (topPercent.toFloat() / maxChannel.toFloat()).coerceIn(0f, 1f)
+        bottomScreenGainMultiplier = if (bottomPercent <= 0) 0f else (bottomPercent.toFloat() / maxChannel.toFloat()).coerceIn(0f, 1f)
+        syncMusicPlayer()
+    }
+
+    fun playUiSound(
+        kind: UiSoundKind,
+        previewVolumeOverride: Float? = null,
+        fromBottomScreen: Boolean = false
+    ) {
+        val channelGain = if (fromBottomScreen) bottomScreenGainMultiplier else topScreenGainMultiplier
+        uiSoundPlayer.play(kind, previewVolumeOverride, channelGainMultiplier = channelGain)
     }
 
     fun onGameLaunching() {
-        uiSoundPlayer.play(UiSoundKind.GAME_LAUNCH)
+        uiSoundPlayer.play(UiSoundKind.GAME_LAUNCH, channelGainMultiplier = topScreenGainMultiplier)
         ambientMusicPlayer.pauseImmediatelyForGameLaunch()
         customFolderMusicPlayer.pauseImmediatelyForGameLaunch()
     }
@@ -167,7 +192,8 @@ class InfinityAudioEngine(
         val fadedOutByIdle = fadeMult <= 0.005f
         val soften = coord.shouldSoftenHomeMusicToWarmPads()
         val customFolder = settings.customMusicFolderPath.orEmpty()
-        val baseHomeVol = (settings.musicVolume * fadeMult).coerceIn(0f, 1f)
+        val topGain = topScreenGainMultiplier.coerceIn(0f, 1f)
+        val baseHomeVol = (settings.musicVolume * fadeMult * topGain).coerceIn(0f, 1f)
         val useCustomFolder = !isChildMode &&
             isSettingsHydrated &&
             settings.onboardingComplete &&

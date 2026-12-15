@@ -509,7 +509,7 @@ internal fun InfinityViewModel.handleGamepadActionImpl(action: GamepadAction): B
 
     // 6c. Right Slide-Out Quick Controls Menu (opened via Start) pure 1D vertical navigation + L/R stepping
     if (state.coordinator.isQuickControlsOpen) {
-        val visibleItems = QuickControlItemId.visibleItems(state.settings.isChildModeActive)
+        val visibleItems = visibleQuickControlItems()
         val focusedItem = visibleItems.getOrNull(state.coordinator.quickControlsFocusIndex.coerceIn(0, visibleItems.lastIndex))
         return when (action) {
             GamepadAction.UP -> {

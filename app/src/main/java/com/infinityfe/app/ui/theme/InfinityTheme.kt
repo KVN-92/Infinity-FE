@@ -440,6 +440,7 @@ val LocalBackdropGlowColor = compositionLocalOf { InfinityColors.DefaultAccent }
 val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.GENERIC }
 val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.GENERIC_NEUTRAL }
 val LocalSwapConfirmBackButtons = compositionLocalOf { false }
+val LocalIsDualScreenActive = compositionLocalOf { false }
 val LocalFocusTravelDirection = compositionLocalOf<FocusTravelDirection?> { null }
 val LocalFocusMoveNonce = compositionLocalOf { 0 }
 
@@ -657,14 +658,12 @@ fun Modifier.neonAmbientBackdrop(
         LaunchedEffect(resolvedPrimary, resolvedSecondary) {
             val next = resolvedPrimary to resolvedSecondary
             if (next != currentPair) {
-                delay(140L)
-                UserInteractionThrottle.awaitIdleIfScrolling(maxWaitMs = 900L)
                 previousPair = currentPair
                 currentPair = next
                 crossfade.snapTo(0f)
                 crossfade.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
                 )
                 previousPair = null
             }
@@ -737,6 +736,7 @@ fun InfinityTheme(
     buttonGlyphStyle: ButtonGlyphStyle = ButtonGlyphStyle.GENERIC,
     buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     swapConfirmBackButtons: Boolean = false,
+    isDualScreenActive: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
@@ -774,7 +774,8 @@ fun InfinityTheme(
         LocalBackdropGlowColor provides targetBackdropGlow,
         LocalButtonGlyphStyle provides buttonGlyphStyle,
         LocalButtonGlyphGeneration provides resolvedGen,
-        LocalSwapConfirmBackButtons provides swapConfirmBackButtons
+        LocalSwapConfirmBackButtons provides swapConfirmBackButtons,
+        LocalIsDualScreenActive provides isDualScreenActive
     ) {
         MaterialTheme(
             colorScheme = scheme,

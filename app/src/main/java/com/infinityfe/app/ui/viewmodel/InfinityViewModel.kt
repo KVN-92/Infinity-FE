@@ -1498,7 +1498,7 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
                         state.coordinator.openedConsoleId == null
                     val artPath = when {
                         activeSection != FrontendSection.LOCAL_LIBRARY -> null
-                        onConsoleLevel1 -> state.highlightedConsole?.previewCovers?.firstOrNull()
+                        onConsoleLevel1 -> null
                         else -> state.selectedGame?.coverArtPath ?: state.selectedGame?.heroArtPath
                     }
                     val consoleSignatureHex = when {
@@ -2593,10 +2593,16 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     fun toggleQuickControls(fromController: Boolean = false): Boolean = toggleQuickControlsImpl(fromController)
     fun setQuickControlsFocusIndex(index: Int) = setQuickControlsFocusIndexImpl(index)
     fun setQuickBrightness(fraction: Float) = setQuickBrightnessImpl(fraction)
+    fun setQuickTopBrightness(fraction: Float) = setQuickTopBrightnessImpl(fraction)
+    fun setQuickBottomBrightness(fraction: Float) = setQuickBottomBrightnessImpl(fraction)
     fun stepQuickBrightness(delta: Int) = stepQuickBrightnessImpl(delta)
     fun refreshQuickSystemVolume() = refreshQuickSystemVolumeImpl()
     fun setQuickSystemVolumePercent(percent: Int) = setQuickSystemVolumePercentImpl(percent)
+    fun setQuickTopVolumePercent(percent: Int) = setQuickTopVolumePercentImpl(percent)
+    fun setQuickBottomVolumePercent(percent: Int) = setQuickBottomVolumePercentImpl(percent)
     fun stepQuickSystemVolume(delta: Int) = stepQuickSystemVolumeImpl(delta)
+    fun toggleQuickBrightnessExpanded() = toggleQuickBrightnessExpandedImpl()
+    fun toggleQuickVolumeExpanded() = toggleQuickVolumeExpandedImpl()
     fun toggleQuickMenuMusic() = toggleQuickMenuMusicImpl()
     fun toggleQuickNightDim() = toggleQuickNightDimImpl()
     fun cycleQuickShelfView(delta: Int = 1) = cycleQuickShelfViewImpl(delta)

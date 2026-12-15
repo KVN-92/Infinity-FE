@@ -76,7 +76,7 @@ import com.infinityfe.app.ui.components.FramelessHairlineFocusRow
 import com.infinityfe.app.ui.components.FramelessIllustratedEmptyState
 import com.infinityfe.app.ui.components.FramelessTabItem
 import com.infinityfe.app.ui.components.FramelessUnderlineTabBar
-import com.infinityfe.app.ui.components.HudGlowingInfinityMark
+import com.infinityfe.app.ui.components.HudPageNameCornerLabel
 import com.infinityfe.app.ui.components.LOCKED_LIST_ROWS
 import com.infinityfe.app.ui.components.LockedPagedListStage
 import com.infinityfe.app.ui.components.TieredConsolesCarouselView
@@ -195,6 +195,7 @@ fun LocalLibraryHeaderBar(
     brandFilterTiers: List<ConsoleTierGroup> = emptyList(),
     activeBrandFilterId: String? = null,
     onSelectBrandFilter: ((String?) -> Unit)? = null,
+    pageCornerName: String = "Library",
     filterContent: (@Composable () -> Unit)? = null
 ) {
     val metrics = LocalThorDisplayMetrics.current
@@ -225,7 +226,8 @@ fun LocalLibraryHeaderBar(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                HudGlowingInfinityMark(
+                HudPageNameCornerLabel(
+                    pageName = pageCornerName,
                     accent = accentColor,
                     onClick = onOpenPageActions
                 )

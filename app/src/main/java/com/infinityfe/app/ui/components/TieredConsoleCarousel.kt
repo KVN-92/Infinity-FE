@@ -564,11 +564,15 @@ private fun HolographicConsoleCompactList(
                         modifier = Modifier.fillMaxSize()
                     ) {
                         if (isSmartOrAndroid) {
-                            Icon(
-                                imageVector = ConsoleStudioArtCatalog.monochromeIconForFolder(console.id),
-                                contentDescription = console.displayName,
-                                tint = if (isSelected) brandPrimary else Color.White.copy(alpha = 0.68f),
-                                modifier = Modifier.size(20.dp)
+                            SmartFolderVectorEmblem(
+                                folderId = console.id,
+                                kind = console.kind,
+                                accent = brandPrimary,
+                                secondaryAccent = brandSecondary,
+                                focusProgress = if (isSelected) 1f else 0f,
+                                isFocused = isSelected,
+                                compact = true,
+                                modifier = Modifier.size(30.dp)
                             )
                         } else {
                             val resId = ConsoleStudioArtCatalog.studioBackdropResForPlatform(

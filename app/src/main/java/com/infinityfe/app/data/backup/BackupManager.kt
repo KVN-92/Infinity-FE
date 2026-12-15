@@ -61,7 +61,7 @@ data class BackupSettingsSnapshot(
     val buttonGlyphGeneration: String = "",
     val swapConfirmBackButtons: Boolean = false,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
-    val uiSoundProfile: String = UiSoundProfile.SWITCH_CRISP.name,
+    val uiSoundProfile: String = UiSoundProfile.AIRY_SWEEP.name,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,

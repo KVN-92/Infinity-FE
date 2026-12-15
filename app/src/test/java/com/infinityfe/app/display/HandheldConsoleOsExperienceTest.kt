@@ -50,6 +50,55 @@ class HandheldConsoleOsExperienceTest {
             kidItems
         )
 
+        // Single-screen mode never exposes Top/Bottom sub-rows even when expanded flags are true
+        val singleScreenExpanded = QuickControlItemId.visibleItems(
+            isChildModeActive = false,
+            isDualScreenActive = false,
+            brightnessExpanded = true,
+            volumeExpanded = true
+        )
+        assertEquals(fullItems, singleScreenExpanded)
+
+        // Dual-screen mode expands Top & Bottom Brightness and Volume sub-sliders cleanly
+        val dualExpanded = QuickControlItemId.visibleItems(
+            isChildModeActive = false,
+            isDualScreenActive = true,
+            brightnessExpanded = true,
+            volumeExpanded = true
+        )
+        assertEquals(12, dualExpanded.size)
+        assertEquals(
+            listOf(
+                QuickControlItemId.BRIGHTNESS,
+                QuickControlItemId.BRIGHTNESS_TOP,
+                QuickControlItemId.BRIGHTNESS_BOTTOM,
+                QuickControlItemId.VOLUME,
+                QuickControlItemId.VOLUME_TOP,
+                QuickControlItemId.VOLUME_BOTTOM
+            ),
+            dualExpanded.take(6)
+        )
+
+        // Coordinator syncs Both/Top/Bottom brightness & volume independently
+        coordinator.setQuickBrightnessOverride(0.70f)
+        assertEquals(0.70f, coordinator.state.value.quickBrightnessOverride ?: -1f, 0.001f)
+        assertEquals(0.70f, coordinator.state.value.quickTopBrightnessOverride ?: -1f, 0.001f)
+        assertEquals(0.70f, coordinator.state.value.quickBottomBrightnessOverride ?: -1f, 0.001f)
+        coordinator.setQuickTopBrightnessOverride(0.90f)
+        coordinator.setQuickBottomBrightnessOverride(0.30f)
+        assertEquals(0.90f, coordinator.state.value.quickTopBrightnessOverride ?: -1f, 0.001f)
+        assertEquals(0.30f, coordinator.state.value.quickBottomBrightnessOverride ?: -1f, 0.001f)
+        assertEquals(0.60f, coordinator.state.value.quickBrightnessOverride ?: -1f, 0.001f)
+
+        coordinator.setQuickSystemVolumePercent(80)
+        assertEquals(80, coordinator.state.value.quickTopVolumePercent)
+        assertEquals(80, coordinator.state.value.quickBottomVolumePercent)
+        coordinator.setQuickTopVolumePercent(100)
+        coordinator.setQuickBottomVolumePercent(40)
+        assertEquals(100, coordinator.state.value.quickTopVolumePercent)
+        assertEquals(40, coordinator.state.value.quickBottomVolumePercent)
+        assertEquals(70, coordinator.state.value.quickSystemVolumePercent)
+
         // Closing Quick Controls clears the drawer cleanly
         coordinator.openQuickControls()
         assertTrue(coordinator.state.value.isQuickControlsOpen)
@@ -58,9 +107,42 @@ class HandheldConsoleOsExperienceTest {
     }
 
     @Test
-    fun switchCrispSoundBankAndHandheldChimesSynthesizeCleanAudibleWavs() {
-        assertEquals(UiSoundProfile.SWITCH_CRISP, AppSettings().uiSoundProfile)
+    fun airySweepDefaultAndHandheldChimesSynthesizeCleanAudibleWavs() {
+        assertEquals(UiSoundProfile.AIRY_SWEEP, AppSettings().uiSoundProfile)
         assertEquals(2, AppSettings().amoledSaverTimeoutMinutes)
+
+        val airyWavs = listOf(
+            PlayfulUiSoundSynthesizer.buildAirySweepDirectionalWav(MoveDirectionTone.UP),
+            PlayfulUiSoundSynthesizer.buildAirySweepDirectionalWav(MoveDirectionTone.DOWN),
+            PlayfulUiSoundSynthesizer.buildAirySweepDirectionalWav(MoveDirectionTone.LEFT),
+            PlayfulUiSoundSynthesizer.buildAirySweepDirectionalWav(MoveDirectionTone.RIGHT),
+            PlayfulUiSoundSynthesizer.buildAirySweepConfirmWav(),
+            PlayfulUiSoundSynthesizer.buildAirySweepBackWav(),
+            PlayfulUiSoundSynthesizer.buildAirySweepTabSwitchWav(brightForward = true),
+            PlayfulUiSoundSynthesizer.buildAirySweepTabSwitchWav(brightForward = false),
+            PlayfulUiSoundSynthesizer.buildAirySweepGameLaunchWav()
+        )
+        airyWavs.forEach { wav ->
+            assertTrue("Expected valid PCM WAV header (> 44 bytes)", wav.size > 44)
+            assertEquals('R'.code.toByte(), wav[0])
+            assertEquals('I'.code.toByte(), wav[1])
+            assertEquals('F'.code.toByte(), wav[2])
+            assertEquals('F'.code.toByte(), wav[3])
+            var peak = 0
+            var i = 44
+            while (i + 1 < wav.size) {
+                val lo = wav[i].toInt() and 0xFF
+                val hi = wav[i + 1].toInt()
+                val sample = (hi shl 8) or lo
+                peak = maxOf(peak, abs(sample))
+                i += 2
+            }
+            assertTrue("Expected soft, audible non-clipping airy swoosh peak ($peak)", peak in 800..26_000)
+        }
+        assertNotEquals(
+            PlayfulUiSoundSynthesizer.buildAirySweepConfirmWav().toList(),
+            PlayfulUiSoundSynthesizer.buildSwitchCrispConfirmWav().toList()
+        )
 
         val switchWavs = listOf(
             PlayfulUiSoundSynthesizer.buildSwitchCrispDirectionalClickWav(MoveDirectionTone.RIGHT),

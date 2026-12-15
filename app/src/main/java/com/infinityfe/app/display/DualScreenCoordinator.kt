@@ -135,16 +135,112 @@ class DualScreenCoordinator(
     fun setQuickBrightnessOverride(brightness: Float?) {
         val clamped = brightness?.coerceIn(0.08f, 1.0f)
         _state.update { current ->
-            if (current.quickBrightnessOverride == clamped) current
-            else current.copy(quickBrightnessOverride = clamped)
+            if (current.quickBrightnessOverride == clamped &&
+                current.quickTopBrightnessOverride == clamped &&
+                current.quickBottomBrightnessOverride == clamped
+            ) {
+                current
+            } else {
+                current.copy(
+                    quickBrightnessOverride = clamped,
+                    quickTopBrightnessOverride = clamped,
+                    quickBottomBrightnessOverride = clamped
+                )
+            }
+        }
+    }
+
+    fun setQuickTopBrightnessOverride(brightness: Float?) {
+        val clamped = brightness?.coerceIn(0.08f, 1.0f)
+        _state.update { current ->
+            val bottom = current.quickBottomBrightnessOverride ?: current.quickBrightnessOverride ?: clamped ?: 0.65f
+            val avg = if (clamped != null) ((clamped + bottom) * 0.5f).coerceIn(0.08f, 1.0f) else current.quickBrightnessOverride
+            current.copy(
+                quickTopBrightnessOverride = clamped,
+                quickBrightnessOverride = avg
+            )
+        }
+    }
+
+    fun setQuickBottomBrightnessOverride(brightness: Float?) {
+        val clamped = brightness?.coerceIn(0.08f, 1.0f)
+        _state.update { current ->
+            val top = current.quickTopBrightnessOverride ?: current.quickBrightnessOverride ?: clamped ?: 0.65f
+            val avg = if (clamped != null) ((top + clamped) * 0.5f).coerceIn(0.08f, 1.0f) else current.quickBrightnessOverride
+            current.copy(
+                quickBottomBrightnessOverride = clamped,
+                quickBrightnessOverride = avg
+            )
         }
     }
 
     fun setQuickSystemVolumePercent(percent: Int) {
         val clamped = percent.coerceIn(0, 100)
         _state.update { current ->
-            if (current.quickSystemVolumePercent == clamped) current
-            else current.copy(quickSystemVolumePercent = clamped)
+            if (current.quickSystemVolumePercent == clamped &&
+                current.quickTopVolumePercent == clamped &&
+                current.quickBottomVolumePercent == clamped
+            ) {
+                current
+            } else {
+                current.copy(
+                    quickSystemVolumePercent = clamped,
+                    quickTopVolumePercent = clamped,
+                    quickBottomVolumePercent = clamped
+                )
+            }
+        }
+    }
+
+    fun setQuickTopVolumePercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        _state.update { current ->
+            val avg = ((clamped + current.quickBottomVolumePercent) / 2).coerceIn(0, 100)
+            current.copy(
+                quickTopVolumePercent = clamped,
+                quickSystemVolumePercent = avg
+            )
+        }
+    }
+
+    fun setQuickBottomVolumePercent(percent: Int) {
+        val clamped = percent.coerceIn(0, 100)
+        _state.update { current ->
+            val avg = ((current.quickTopVolumePercent + clamped) / 2).coerceIn(0, 100)
+            current.copy(
+                quickBottomVolumePercent = clamped,
+                quickSystemVolumePercent = avg
+            )
+        }
+    }
+
+    fun toggleQuickBrightnessExpanded(maxItemsAfterToggle: Int? = null) {
+        _state.update { current ->
+            val nextExpanded = !current.isQuickBrightnessExpanded
+            val safeFocus = if (maxItemsAfterToggle != null) {
+                current.quickControlsFocusIndex.coerceIn(0, (maxItemsAfterToggle - 1).coerceAtLeast(0))
+            } else {
+                current.quickControlsFocusIndex
+            }
+            current.copy(
+                isQuickBrightnessExpanded = nextExpanded,
+                quickControlsFocusIndex = safeFocus
+            )
+        }
+    }
+
+    fun toggleQuickVolumeExpanded(maxItemsAfterToggle: Int? = null) {
+        _state.update { current ->
+            val nextExpanded = !current.isQuickVolumeExpanded
+            val safeFocus = if (maxItemsAfterToggle != null) {
+                current.quickControlsFocusIndex.coerceIn(0, (maxItemsAfterToggle - 1).coerceAtLeast(0))
+            } else {
+                current.quickControlsFocusIndex
+            }
+            current.copy(
+                isQuickVolumeExpanded = nextExpanded,
+                quickControlsFocusIndex = safeFocus
+            )
         }
     }
 

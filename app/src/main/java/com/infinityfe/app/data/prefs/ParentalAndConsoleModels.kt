@@ -459,6 +459,11 @@ enum class UiSoundProfile(
     val shortLabel: String,
     val description: String
 ) {
+    AIRY_SWEEP(
+        displayLabel = "Airy Breeze Sweep",
+        shortLabel = "Airy Sweep",
+        description = "Quiet PlayStation 5-inspired silky air swooshes & soft glides"
+    ),
     SWITCH_CRISP(
         displayLabel = "Switch Crisp Clicks",
         shortLabel = "Switch Crisp",
@@ -482,8 +487,8 @@ enum class UiSoundProfile(
 
     companion object {
         fun fromRaw(raw: String?): UiSoundProfile {
-            if (raw.isNullOrBlank()) return SWITCH_CRISP
-            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: SWITCH_CRISP
+            if (raw.isNullOrBlank()) return AIRY_SWEEP
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: AIRY_SWEEP
         }
     }
 }

@@ -760,6 +760,28 @@ fun ConsoleCard(
         animationSpec = ConsoleMotion.HandheldFocusPopSpring,
         label = "consoleGlowAlpha"
     )
+    // Wait 0.2s when hovered/focused, then play one crisp animation and hold still
+    val hoverAnimProgress = remember(console.id) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(isSelected, console.id) {
+        if (isSelected) {
+            kotlinx.coroutines.delay(FOLDER_HOVER_ANIMATION_DELAY_MS)
+            hoverAnimProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 440,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                )
+            )
+        } else {
+            hoverAnimProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = androidx.compose.animation.core.tween(
+                    durationMillis = 160,
+                    easing = androidx.compose.animation.core.FastOutSlowInEasing
+                )
+            )
+        }
+    }
 
     val cardRadius = if (compact) 14.dp else 16.dp
     val cardShape = RoundedCornerShape(cardRadius)
@@ -782,22 +804,24 @@ fun ConsoleCard(
             }
             .drawBehind {
                 val p = glowAlphaState.value.coerceIn(0f, 1f)
+                val h = hoverAnimProgress.value.coerceIn(0f, 1f)
                 if (p > 0.01f) {
                     val cr = CornerRadius(cardRadius.toPx(), cardRadius.toPx())
                     drawRoundRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                brandPrimary.copy(alpha = 0.30f * p),
-                                brandSecondary.copy(alpha = 0.22f * p)
+                                brandPrimary.copy(alpha = (0.28f + 0.14f * h) * p),
+                                brandSecondary.copy(alpha = (0.20f + 0.10f * h) * p)
                             )
                         ),
                         cornerRadius = cr,
-                        style = Stroke(width = 5.2.dp.toPx())
+                        style = Stroke(width = (5.0.dp + 1.4.dp * h).toPx())
                     )
                 }
             }
     ) {
         val p = glowAlphaState.value.coerceIn(0f, 1f)
+        val h = hoverAnimProgress.value.coerceIn(0f, 1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -805,8 +829,8 @@ fun ConsoleCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.14f), p),
-                            lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.08f), p)
+                            lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.16f + 0.06f * h), p),
+                            lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.09f + 0.05f * h), p)
                         )
                     )
                 )
@@ -832,15 +856,28 @@ fun ConsoleCard(
                 )
         ) {
             if (studioBackdropRes != null) {
+                // Unfocused studio console photo sits softly dimmed & desaturated;
+                // after 0.2s hover dwell it lifts, brightens, and blooms to full rich color.
+                val photoSaturation = lerpFloat(0.32f, 1.14f, (p * 0.25f + h * 0.75f).coerceIn(0f, 1f))
+                val photoColorFilter = remember(photoSaturation) {
+                    val matrix = androidx.compose.ui.graphics.ColorMatrix().apply {
+                        setToSaturation(photoSaturation)
+                    }
+                    androidx.compose.ui.graphics.ColorFilter.colorMatrix(matrix)
+                }
                 Image(
                     painter = painterResource(id = studioBackdropRes),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
+                    colorFilter = photoColorFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val animP = glowAlphaState.value.coerceIn(0f, 1f)
-                            alpha = lerpFloat(0.32f, 0.50f, animP)
+                            val photoScale = 1f + 0.06f * h
+                            scaleX = photoScale
+                            scaleY = photoScale
+                            translationY = -3.dp.toPx() * h
+                            alpha = lerpFloat(0.42f, 0.88f, (p * 0.28f + h * 0.72f).coerceIn(0f, 1f))
                         }
                 )
                 Box(
@@ -849,9 +886,12 @@ fun ConsoleCard(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.16f * p).copy(alpha = 0.34f),
-                                    0.52f to lerp(Color(0xFF080A0E), brandPrimary, 0.08f * p).copy(alpha = 0.54f),
-                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, 0.18f * p).copy(alpha = 0.88f)
+                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.14f + 0.14f * h) * p)
+                                        .copy(alpha = lerpFloat(0.42f, 0.16f, h)),
+                                    0.56f to lerp(Color(0xFF080A0E), brandPrimary, (0.06f + 0.08f * h) * p)
+                                        .copy(alpha = lerpFloat(0.56f, 0.26f, h)),
+                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.18f + 0.12f * h) * p)
+                                        .copy(alpha = lerpFloat(0.90f, 0.78f, h))
                                 )
                             )
                         )
@@ -886,6 +926,8 @@ fun ConsoleCard(
                             accent = brandPrimary,
                             secondaryAccent = brandSecondary,
                             focusProgress = p,
+                            isFocused = isSelected,
+                            hoverAnimProgress = h,
                             compact = compact,
                             largeStage = !compact
                         )

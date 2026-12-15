@@ -696,7 +696,8 @@ class MainActivity : ComponentActivity() {
                     backdropGlowColorArgb = coord.dynamicAccentColorArgb,
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                     buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
-                    swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons
+                    swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
+                    isDualScreenActive = uiState.isDualSimulatedOrActive
                 ) {
                     ProvideThorDisplayMetrics {
                     BoxWithConstraints(
@@ -730,10 +731,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        LaunchedEffect(uiState.coordinator.quickBrightnessOverride) {
-                            val brightness = uiState.coordinator.quickBrightnessOverride
+                        val topWindowBrightness = uiState.coordinator.quickTopBrightnessOverride
+                            ?: uiState.coordinator.quickBrightnessOverride
+                        LaunchedEffect(topWindowBrightness) {
                             val lp = window.attributes
-                            val target = brightness?.coerceIn(0.05f, 1.0f)
+                            val target = topWindowBrightness?.coerceIn(0.05f, 1.0f)
                                 ?: android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                             if (lp.screenBrightness != target) {
                                 lp.screenBrightness = target
