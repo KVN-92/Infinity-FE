@@ -436,11 +436,11 @@ fun RightQuickControlsDrawerOverlay(
                                 val isRowFocused = isControllerMode && focusedIndex == idx
                                 when (item) {
                                     QuickControlItemId.BRIGHTNESS -> {
-                                        val pct = (brightnessFraction.coerceIn(0.08f, 1f) * 100f).roundToInt()
+                                        val pct = (brightnessFraction.coerceIn(0.05f, 1f) * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
                                             label = if (isDualScreenActive) "Brightness · Both" else "Brightness",
-                                            valueFraction = brightnessFraction.coerceIn(0.08f, 1f),
+                                            valueFraction = brightnessFraction.coerceIn(0.05f, 1f),
                                             valueText = "$pct%",
                                             rowAccent = accent,
                                             rowSecondary = secondaryAccent,
@@ -457,7 +457,7 @@ fun RightQuickControlsDrawerOverlay(
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
-                                                onSetBrightness(frac.coerceIn(0.08f, 1f))
+                                                onSetBrightness(frac.coerceIn(0.05f, 1f))
                                             },
                                             testTag = "quick_control_brightness",
                                             expandable = isDualScreenActive,
@@ -471,11 +471,11 @@ fun RightQuickControlsDrawerOverlay(
                                     }
 
                                     QuickControlItemId.BRIGHTNESS_TOP -> {
-                                        val pct = (topBrightnessFraction.coerceIn(0.08f, 1f) * 100f).roundToInt()
+                                        val pct = (topBrightnessFraction.coerceIn(0.05f, 1f) * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
                                             label = "Top Screen",
-                                            valueFraction = topBrightnessFraction.coerceIn(0.08f, 1f),
+                                            valueFraction = topBrightnessFraction.coerceIn(0.05f, 1f),
                                             valueText = "$pct%",
                                             rowAccent = accent,
                                             rowSecondary = secondaryAccent,
@@ -489,18 +489,18 @@ fun RightQuickControlsDrawerOverlay(
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
-                                                onSetTopBrightness(frac.coerceIn(0.08f, 1f))
+                                                onSetTopBrightness(frac.coerceIn(0.05f, 1f))
                                             },
                                             testTag = "quick_control_brightness_top"
                                         )
                                     }
 
                                     QuickControlItemId.BRIGHTNESS_BOTTOM -> {
-                                        val pct = (bottomBrightnessFraction.coerceIn(0.08f, 1f) * 100f).roundToInt()
+                                        val pct = (bottomBrightnessFraction.coerceIn(0.05f, 1f) * 100f).roundToInt()
                                         QuickControlSliderRow(
                                             icon = Icons.Rounded.Brightness6,
                                             label = "Bottom Screen",
-                                            valueFraction = bottomBrightnessFraction.coerceIn(0.08f, 1f),
+                                            valueFraction = bottomBrightnessFraction.coerceIn(0.05f, 1f),
                                             valueText = "$pct%",
                                             rowAccent = secondaryAccent,
                                             rowSecondary = accent,
@@ -514,7 +514,7 @@ fun RightQuickControlsDrawerOverlay(
                                             },
                                             onDragFraction = { frac ->
                                                 onFocusIndex(idx)
-                                                onSetBottomBrightness(frac.coerceIn(0.08f, 1f))
+                                                onSetBottomBrightness(frac.coerceIn(0.05f, 1f))
                                             },
                                             testTag = "quick_control_brightness_bottom"
                                         )

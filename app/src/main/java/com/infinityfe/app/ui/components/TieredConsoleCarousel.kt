@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
@@ -72,6 +73,15 @@ import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import kotlin.math.abs
 
+private fun smartFolderOrderRank(tile: ConsoleTileInfo): Int = when (tile.kind) {
+    ConsoleTileKind.ALL_GAMES_FOLDER -> 0
+    ConsoleTileKind.FAVORITES_FOLDER -> 1
+    ConsoleTileKind.COLLECTIONS_FOLDER -> 2
+    ConsoleTileKind.ANDROID_GAMES -> 3
+    ConsoleTileKind.RECENT_FOLDER -> 4
+    else -> 5
+}
+
 fun orderFlatCoverflowTiles(
     tiers: List<ConsoleTierGroup>,
     activeBrandFilterId: String?
@@ -82,9 +92,14 @@ fun orderFlatCoverflowTiles(
         if (!matched.isNullOrEmpty()) return matched
     }
     val all = nonEmpty.flatMap { it.tiles }
+    val folders = all
+        .filter { it.kind != ConsoleTileKind.ROM_PLATFORM }
+        .sortedWith(
+            compareBy<ConsoleTileInfo> { smartFolderOrderRank(it) }
+                .thenBy(String.CASE_INSENSITIVE_ORDER) { it.displayName }
+        )
     val platforms = all.filter { it.kind == ConsoleTileKind.ROM_PLATFORM }
-    val folders = all.filter { it.kind != ConsoleTileKind.ROM_PLATFORM }
-    return platforms + folders
+    return folders + platforms
 }
 
 internal fun shortBrandFilterLabel(tier: ConsoleBrandTier): String = when (tier) {
@@ -330,11 +345,10 @@ fun TieredConsolesCarouselView(
                         ) { render ->
                             val console = render.item
                             val isCentered = render.isCentered
-                            val projection = render.projection
+                            val projectionProvider = render.projectionProvider
                             val requestCenterOrActivate = render.requestCenterOrActivate
                             val cardFocusRequester = remember(console.id) { FocusRequester() }
-                            val cardClipShape = RoundedCornerShape(16.dp)
-                            val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
+                            val cardClipShape = remember { RoundedCornerShape(16.dp) }
 
                             LaunchedEffect(isCentered, isControllerMode) {
                                 if (isControllerMode && isCentered) {
@@ -348,11 +362,20 @@ fun TieredConsolesCarouselView(
                                     .width(heroCardSize)
                                     .height(heroCardSize)
                                     .graphicsLayer {
+                                        val p = projectionProvider()
                                         cameraDistance = 14f * density.density
-                                        scaleX = projection.scale
-                                        scaleY = projection.scale
-                                        alpha = projection.alpha
-                                        rotationY = projection.rotationYDeg
+                                        scaleX = p.scale
+                                        scaleY = p.scale
+                                        alpha = p.alpha
+                                        rotationY = p.rotationYDeg
+                                    }
+                                    .clip(cardClipShape)
+                                    .drawWithContent {
+                                        drawContent()
+                                        val d = projectionProvider().dimAlpha
+                                        if (d > 0.005f) {
+                                            drawRect(Color(0xFF080A0E).copy(alpha = d))
+                                        }
                                     }
                                     .focusRequester(cardFocusRequester)
                                     .onFocusChanged { state ->
@@ -376,17 +399,8 @@ fun TieredConsolesCarouselView(
                                     modifier = Modifier
                                         .width(heroCardSize)
                                         .height(heroCardSize)
-                                        .carouselStageBlur(stageBlurDp)
                                         .testTag("carousel_card_${console.id}")
                                 )
-                                if (projection.dimAlpha > 0.005f) {
-                                    Box(
-                                        modifier = Modifier
-                                            .matchParentSize()
-                                            .clip(cardClipShape)
-                                            .background(Color(0xFF080A0E).copy(alpha = projection.dimAlpha))
-                                    )
-                                }
                             }
                         }
                     }

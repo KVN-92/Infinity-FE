@@ -268,6 +268,51 @@ object ConsoleStudioArtCatalog {
         }
     }
 
+    /**
+     * Maps core smart folders (All Games, Favorites, Collections, Android Games) to matching
+     * photorealistic dark-studio 3D object renders bundled in `res/drawable/`.
+     * Android Games adapts automatically between AYN Thor (Dual-Screen) and AYN Odin 3 (Single-Screen).
+     */
+    @DrawableRes
+    fun studioBackdropResForSmartFolder(
+        folderId: String?,
+        silhouetteId: String? = null,
+        isDualScreenMode: Boolean = true
+    ): Int? {
+        val raw = folderId?.trim()?.lowercase().orEmpty()
+        val sil = silhouetteId?.trim()?.lowercase().orEmpty()
+        return when {
+            raw == ALL_GAMES_FOLDER_ID || sil == ALL_GAMES_FOLDER_ID -> R.drawable.img_folder_all
+            raw == FAVORITES_FOLDER_ID || sil == FAVORITES_FOLDER_ID -> R.drawable.img_folder_favorites
+            raw == COLLECTIONS_FOLDER_ID || sil == COLLECTIONS_FOLDER_ID -> R.drawable.img_folder_collections
+            raw == ANDROID_APPS_PLATFORM_ID || sil == ANDROID_APPS_PLATFORM_ID || sil == "android_odin3" -> {
+                if (!isDualScreenMode || sil == "android_odin3") {
+                    R.drawable.img_folder_android_odin3
+                } else {
+                    R.drawable.img_folder_android_thor
+                }
+            }
+            else -> null
+        }
+    }
+
+    /**
+     * Unified studio artwork resolver for both smart folders and hardware console tiles.
+     */
+    @DrawableRes
+    fun studioBackdropResForTile(
+        platformId: String?,
+        silhouetteId: String? = null,
+        isDualScreenMode: Boolean = true
+    ): Int? {
+        studioBackdropResForSmartFolder(
+            folderId = platformId,
+            silhouetteId = silhouetteId,
+            isDualScreenMode = isDualScreenMode
+        )?.let { return it }
+        return studioBackdropResForPlatform(platformId, silhouetteId)
+    }
+
     fun isSmartOrAndroidFolder(id: String?): Boolean {
         val normalized = id?.trim()?.lowercase() ?: return false
         return normalized == ALL_GAMES_FOLDER_ID ||

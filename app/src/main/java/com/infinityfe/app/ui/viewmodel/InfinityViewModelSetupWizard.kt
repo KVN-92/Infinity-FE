@@ -211,13 +211,15 @@ internal fun InfinityViewModel.advanceWizardStepImpl(skipOptional: Boolean) {
 
 internal fun InfinityViewModel.stepBackWizardImpl() {
     val wiz = uiState.value.coordinator.setupWizard
-    val willStepBack = wiz.editingPlatformId != null || wiz.editingOnlineService != null || wiz.currentStep > 1
+    val returnToFinal = wiz.returnToFinalStepAfterBack && wiz.currentStep < SetupWizardUiState.TOTAL_STEPS
+    val willStepBack = wiz.editingPlatformId != null || wiz.editingOnlineService != null || returnToFinal || wiz.currentStep > 1
     if (willStepBack && coordinator.state.value.inputMode == InputMode.TOUCH) {
         InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
     }
     when {
         wiz.editingPlatformId != null -> coordinator.openWizardPlatformEditor(null)
         wiz.editingOnlineService != null -> coordinator.openWizardOnlineEditor(null)
+        returnToFinal -> coordinator.setWizardStep(SetupWizardUiState.TOTAL_STEPS)
         wiz.currentStep > 1 -> coordinator.setWizardStep(wiz.currentStep - 1)
         else -> recordBoundaryBump()
     }
@@ -362,6 +364,8 @@ internal fun InfinityViewModel.handleWizardGamepadAction(
             when {
                 wiz.editingPlatformId != null -> coordinator.openWizardPlatformEditor(null)
                 wiz.editingOnlineService != null -> coordinator.openWizardOnlineEditor(null)
+                wiz.returnToFinalStepAfterBack && step < SetupWizardUiState.TOTAL_STEPS ->
+                    coordinator.setWizardStep(SetupWizardUiState.TOTAL_STEPS)
                 step > 1 -> coordinator.setWizardStep(step - 1)
                 else -> recordBoundaryBump()
             }

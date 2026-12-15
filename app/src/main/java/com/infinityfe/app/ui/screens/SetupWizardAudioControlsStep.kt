@@ -217,14 +217,18 @@ internal fun WizardSoundAndControlsStep(
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceEvenly
             ) {
+                val musicCyan = Color(0xFF00E5FF)
+                val menuSoundsViolet = Color(0xFFA855F7)
+                val vibrationMint = Color(0xFF34D399)
+
                 WizardFramelessSliderRow(
                     keyPrefix = "wiz_music_vol",
                     title = "Background Music",
                     subtitle = if (musicVolume > 0.005f) "Ambient menu music (fades after 2m idle)" else "Muted — raise above 0% to preview",
                     icon = Icons.Rounded.MusicNote,
                     value = musicVolume,
-                    accent = accent,
-                    secondaryAccent = secondary,
+                    accent = musicCyan,
+                    secondaryAccent = Color(0xFF38BDF8),
                     row = 0,
                     isAdjusting = isAdjustingSlider,
                     showSoundwaveBars = true,
@@ -247,11 +251,11 @@ internal fun WizardSoundAndControlsStep(
                 WizardFramelessSliderRow(
                     keyPrefix = "wiz_ui_sound_vol",
                     title = "Menu Sound Volume",
-                    subtitle = "Focus clicks & confirmation cues (0% = Off)",
+                    subtitle = "Subtle watch ticks & confirmation cues (0% = Off)",
                     icon = Icons.AutoMirrored.Rounded.VolumeUp,
                     value = uiSoundVolume,
-                    accent = accent,
-                    secondaryAccent = secondary,
+                    accent = menuSoundsViolet,
+                    secondaryAccent = Color(0xFFC084FC),
                     row = 1,
                     isAdjusting = isAdjustingSlider,
                     showSoundwaveBars = false,
@@ -277,8 +281,8 @@ internal fun WizardSoundAndControlsStep(
                     subtitle = "Tactile rumble on navigation & boundaries (0% = Off)",
                     icon = Icons.Rounded.Vibration,
                     value = hapticStrength,
-                    accent = accent,
-                    secondaryAccent = secondary,
+                    accent = vibrationMint,
+                    secondaryAccent = Color(0xFF6EE7B7),
                     row = 2,
                     isAdjusting = isAdjustingSlider,
                     showSoundwaveBars = false,
@@ -360,8 +364,8 @@ internal fun WizardSoundAndControlsStep(
                 ) {
                     WizardGlyphHairlineCell(
                         style = ButtonGlyphStyle.GENERIC,
-                        title = "Generic",
-                        subtitle = "AYN Matte Caps",
+                        title = "Android",
+                        subtitle = "AYN Dark Dome Caps",
                         cellAccent = Color.White,
                         isSelected = selectedGlyphStyle == ButtonGlyphStyle.GENERIC,
                         row = 0,
@@ -466,7 +470,7 @@ internal fun WizardSoundAndControlsStep(
 }
 
 internal fun glyphStyleDisplayName(style: ButtonGlyphStyle): String = when (style) {
-    ButtonGlyphStyle.GENERIC -> "AYN"
+    ButtonGlyphStyle.GENERIC -> "Android"
     ButtonGlyphStyle.XBOX -> "Xbox"
     ButtonGlyphStyle.PLAYSTATION -> "PlayStation"
     ButtonGlyphStyle.NINTENDO -> "Switch"
@@ -506,7 +510,7 @@ private fun WizardFramelessSliderRow(
         onToggleAdjust()
     }
     val activeAdjust = isFocused && isAdjusting
-    val activeAccent = if (activeAdjust) InfinityColors.ElectricCyan else accent
+    val activeAccent = accent
     val readoutText = if (pct == 0) "OFF" else "$pct%"
 
     WizardFramelessRow(
@@ -515,7 +519,7 @@ private fun WizardFramelessSliderRow(
         isControllerMode = scope.isControllerMode,
         accent = activeAccent,
         secondaryAccent = secondaryAccent,
-        statusBarColor = if (activeAdjust) InfinityColors.ElectricCyan else null,
+        statusBarColor = if (activeAdjust) activeAccent else null,
         isHighlighted = activeAdjust,
         drawBottomHairline = drawBottomHairline,
         onFocused = { scope.onSelectIndex(idx) },
@@ -567,7 +571,7 @@ private fun WizardFramelessSliderRow(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = if (compact) 10.sp else 11.sp),
-                        color = if (activeAdjust) InfinityColors.ElectricCyan.copy(alpha = 0.90f) else InfinityColors.TextSecondary,
+                        color = if (activeAdjust) activeAccent.copy(alpha = 0.90f) else InfinityColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -581,7 +585,7 @@ private fun WizardFramelessSliderRow(
                             fontFeatureSettings = "tnum"
                         ),
                         fontWeight = FontWeight.Bold,
-                        color = InfinityColors.ElectricCyan
+                        color = activeAccent
                     )
                 } else {
                     if (focused) {
@@ -629,7 +633,7 @@ private fun WizardFramelessSliderRow(
                     Icon(
                         imageVector = Icons.Rounded.Remove,
                         contentDescription = "Decrease $title",
-                        tint = if (activeAdjust) InfinityColors.ElectricCyan else InfinityColors.TextSecondary,
+                        tint = if (activeAdjust) activeAccent else InfinityColors.TextSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -644,7 +648,7 @@ private fun WizardFramelessSliderRow(
                     },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(
-                        thumbColor = if (activeAdjust) InfinityColors.ElectricCyan else Color.White,
+                        thumbColor = if (activeAdjust) activeAccent else Color.White,
                         activeTrackColor = activeAccent,
                         inactiveTrackColor = Color.White.copy(alpha = 0.10f)
                     ),
@@ -671,7 +675,7 @@ private fun WizardFramelessSliderRow(
                     Icon(
                         imageVector = Icons.Rounded.Add,
                         contentDescription = "Increase $title",
-                        tint = if (activeAdjust) InfinityColors.ElectricCyan else InfinityColors.TextSecondary,
+                        tint = if (activeAdjust) activeAccent else InfinityColors.TextSecondary,
                         modifier = Modifier.size(14.dp)
                     )
                 }

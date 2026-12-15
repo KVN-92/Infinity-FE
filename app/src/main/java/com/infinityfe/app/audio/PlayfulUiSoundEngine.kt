@@ -77,12 +77,13 @@ enum class MoveDirectionTone(
     val index: Int,
     val frequencyHz: Float,
     val matteTickHz: Float,
-    val switchClickHz: Float
+    val switchClickHz: Float,
+    val subtleTickHz: Float
 ) {
-    DOWN(0, 392.00f, 215.0f, 465.0f),
-    LEFT(1, 523.25f, 246.0f, 525.0f),
-    RIGHT(2, 587.33f, 276.0f, 585.0f),
-    UP(3, 659.25f, 308.0f, 645.0f);
+    DOWN(0, 392.00f, 215.0f, 465.0f, 310.0f),
+    LEFT(1, 523.25f, 246.0f, 525.0f, 395.0f),
+    RIGHT(2, 587.33f, 276.0f, 585.0f, 455.0f),
+    UP(3, 659.25f, 308.0f, 645.0f, 540.0f);
 
     companion object {
         fun forSoundKind(kind: UiSoundKind): MoveDirectionTone = when (kind) {
@@ -170,7 +171,158 @@ object PlayfulUiSoundSynthesizer {
     )
 
     // -------------------------------------------------------------------------
-    // 0A. Airy Breeze Sweep Profile (Default — Calm PlayStation 5-Inspired Swooshes)
+    // 0. Subtle Watch Tick Profile (Default — Muted Precision Watch Escapement Taps)
+    // -------------------------------------------------------------------------
+
+    fun buildSubtleTickDirectionalWav(tone: MoveDirectionTone): ByteArray {
+        val baseHz = tone.subtleTickHz
+        val durSec = 0.022f
+        val frames = (SAMPLE_RATE * durSec).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            // Short damped watch-gear tap: muted low-passed resonance with zero metallic harshness
+            val instFreq = baseHz + (baseHz * 0.42f) * exp(-t * 360.0f)
+            phase += (2.0 * PI * instFreq) / SAMPLE_RATE
+            val attack = raisedCosineAttack(i, 18)
+            val body = sin(phase).toFloat() * exp(-t * 205.0f)
+            val woodCap = 0.24f * sin(phase * 1.92).toFloat() * exp(-t * 390.0f)
+            val raw = (body + woodCap) * attack * tailFade(i, frames, 84) * 0.50f * REFERENCE_SFX_SCALE
+            lp1 += (raw - lp1) * 0.34f
+            lp2 += (lp1 - lp2) * 0.42f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSubtleTickConfirmWav(): ByteArray {
+        // Crisp double-tick confirmation (warm base tick + brighter second escapement tick)
+        val f1 = 440.0f
+        val f2 = 620.0f
+        val frames = (SAMPLE_RATE * 0.058f).toInt()
+        val tick2Start = (SAMPLE_RATE * 0.021f).toInt()
+        val pcm = ShortArray(frames)
+        var p1 = 0.0
+        var p2 = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val freq1 = f1 + (f1 * 0.36f) * exp(-t1 * 340.0f)
+            p1 += (2.0 * PI * freq1) / SAMPLE_RATE
+            val a1 = raisedCosineAttack(i, 16)
+            var sample = (
+                sin(p1).toFloat() * exp(-t1 * 185.0f) +
+                    0.22f * sin(p1 * 1.95).toFloat() * exp(-t1 * 340.0f)
+                ) * a1 * 0.44f
+
+            if (i >= tick2Start) {
+                val j = i - tick2Start
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val freq2 = f2 + (f2 * 0.38f) * exp(-t2 * 350.0f)
+                p2 += (2.0 * PI * freq2) / SAMPLE_RATE
+                val a2 = raisedCosineAttack(j, 16)
+                sample += (
+                    sin(p2).toFloat() * exp(-t2 * 155.0f) +
+                        0.24f * sin(p2 * 1.92).toFloat() * exp(-t2 * 310.0f)
+                    ) * a2 * 0.52f
+            }
+            sample *= tailFade(i, frames, 120) * REFERENCE_SFX_SCALE
+            lp1 += (sample - lp1) * 0.38f
+            lp2 += (lp1 - lp2) * 0.46f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSubtleTickBackWav(): ByteArray {
+        // Soft low downward pitch drop for Back / Cancel
+        val frames = (SAMPLE_RATE * 0.046f).toInt()
+        val pcm = ShortArray(frames)
+        var phase = 0.0
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until frames) {
+            val t = i.toFloat() / SAMPLE_RATE
+            val instFreq = 225.0f + 145.0f * exp(-t * 115.0f)
+            phase += (2.0 * PI * instFreq) / SAMPLE_RATE
+            val attack = raisedCosineAttack(i, 22)
+            val sample = (
+                sin(phase).toFloat() * exp(-t * 115.0f) +
+                    0.15f * sin(phase * 1.85).toFloat() * exp(-t * 240.0f)
+                ) * attack * tailFade(i, frames, 120) * 0.48f * REFERENCE_SFX_SCALE
+            lp1 += (sample - lp1) * 0.30f
+            lp2 += (lp1 - lp2) * 0.38f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSubtleTickTabSwitchWav(brightForward: Boolean): ByteArray {
+        val f1 = if (brightForward) 380.0f else 480.0f
+        val f2 = if (brightForward) 520.0f else 340.0f
+        val frames = (SAMPLE_RATE * 0.044f).toInt()
+        val step2Start = (SAMPLE_RATE * 0.014f).toInt()
+        val pcm = ShortArray(frames)
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until frames) {
+            val t1 = i.toFloat() / SAMPLE_RATE
+            val w1 = (2.0 * PI * f1 * t1).toFloat()
+            var sample = sin(w1) * exp(-t1 * 175.0f) * raisedCosineAttack(i, 16) * 0.38f
+            if (i >= step2Start) {
+                val j = i - step2Start
+                val t2 = j.toFloat() / SAMPLE_RATE
+                val w2 = (2.0 * PI * f2 * t2).toFloat()
+                sample += (
+                    sin(w2) * exp(-t2 * 145.0f) +
+                        0.18f * sin(w2 * 1.9f) * exp(-t2 * 290.0f)
+                    ) * raisedCosineAttack(j, 16) * 0.44f
+            }
+            sample *= tailFade(i, frames, 110) * REFERENCE_SFX_SCALE
+            lp1 += (sample - lp1) * 0.36f
+            lp2 += (lp1 - lp2) * 0.44f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    fun buildSubtleTickGameLaunchWav(): ByteArray {
+        val notes = floatArrayOf(392.00f, 523.25f, 659.25f)
+        val starts = floatArrayOf(0f, 0.036f, 0.074f)
+        val frames = (SAMPLE_RATE * 0.24f).toInt()
+        val pcm = ShortArray(frames)
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until frames) {
+            var sample = 0f
+            for (n in notes.indices) {
+                val startFrame = (starts[n] * SAMPLE_RATE).toInt()
+                if (i >= startFrame) {
+                    val j = i - startFrame
+                    val t = j.toFloat() / SAMPLE_RATE
+                    val att = raisedCosineAttack(j, 24)
+                    val w = (2.0 * PI * notes[n] * t).toFloat()
+                    val decay = if (n == notes.lastIndex) 16.0f else 48.0f
+                    sample += (
+                        sin(w) * exp(-t * decay) +
+                            0.18f * sin(w * 2.0f) * exp(-t * (decay * 2.0f))
+                        ) * att * 0.32f
+                }
+            }
+            sample *= tailFade(i, frames, 360) * REFERENCE_SFX_SCALE
+            lp1 += (sample - lp1) * 0.42f
+            lp2 += (lp1 - lp2) * 0.50f
+            pcm[i] = toPcm16(lp2)
+        }
+        return encodeMono16BitWav(pcm, SAMPLE_RATE)
+    }
+
+    // -------------------------------------------------------------------------
+    // 0A. Airy Breeze Sweep Profile (Calm PlayStation 5-Inspired Swooshes)
     // -------------------------------------------------------------------------
 
     private class VelvetAirNoise(seed: Int) {
@@ -1161,14 +1313,22 @@ class PlayfulUiSoundPlayer(
     private var uiVolume: Float = 0.36f
 
     @Volatile
-    private var soundProfile: UiSoundProfile = UiSoundProfile.AIRY_SWEEP
+    private var soundProfile: UiSoundProfile = UiSoundProfile.SUBTLE_TICK
 
     @Volatile
     private var kidBubblyMode: Boolean = false
 
     private var soundPool: SoundPool? = null
 
-    // Airy Breeze Sweep sound IDs (default)
+    // Subtle Watch Tick sound IDs (default)
+    private val subtleTickDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
+    private var subtleTickConfirmSoundId: Int = 0
+    private var subtleTickBackSoundId: Int = 0
+    private var subtleTickTabPrevSoundId: Int = 0
+    private var subtleTickTabNextSoundId: Int = 0
+    private var subtleTickGameLaunchSoundId: Int = 0
+
+    // Airy Breeze Sweep sound IDs
     private val airyDirectionalMoveSoundIds = IntArray(MoveDirectionTone.entries.size)
     private var airyConfirmSoundId: Int = 0
     private var airyBackSoundId: Int = 0
@@ -1222,7 +1382,7 @@ class PlayfulUiSoundPlayer(
 
     fun initializeBank() {
         runCatching {
-            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v8").apply {
+            val cacheDir = File(appContext.cacheDir, "infinity_ui_sfx_v9").apply {
                 if (!exists()) mkdirs()
             }
             val pool = SoundPool.Builder()
@@ -1236,6 +1396,10 @@ class PlayfulUiSoundPlayer(
                 .build()
 
             for (tone in MoveDirectionTone.entries) {
+                val tf = File(cacheDir, "move_subtle_tick_${tone.name.lowercase()}.wav")
+                tf.writeBytes(PlayfulUiSoundSynthesizer.buildSubtleTickDirectionalWav(tone))
+                subtleTickDirectionalMoveSoundIds[tone.index] = pool.load(tf.absolutePath, 1)
+
                 val af = File(cacheDir, "move_airy_sweep_${tone.name.lowercase()}.wav")
                 af.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepDirectionalWav(tone))
                 airyDirectionalMoveSoundIds[tone.index] = pool.load(af.absolutePath, 1)
@@ -1256,6 +1420,26 @@ class PlayfulUiSoundPlayer(
                 kf.writeBytes(PlayfulUiSoundSynthesizer.buildKidDirectionalBubblePopWav(tone))
                 kidDirectionalMoveSoundIds[tone.index] = pool.load(kf.absolutePath, 1)
             }
+
+            subtleTickConfirmSoundId = File(cacheDir, "confirm_subtle_tick.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSubtleTickConfirmWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            subtleTickBackSoundId = File(cacheDir, "back_subtle_tick.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSubtleTickBackWav())
+            }.let { pool.load(it.absolutePath, 1) }
+
+            subtleTickTabPrevSoundId = File(cacheDir, "tab_prev_subtle_tick.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSubtleTickTabSwitchWav(brightForward = false))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            subtleTickTabNextSoundId = File(cacheDir, "tab_next_subtle_tick.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSubtleTickTabSwitchWav(brightForward = true))
+            }.let { pool.load(it.absolutePath, 1) }
+
+            subtleTickGameLaunchSoundId = File(cacheDir, "launch_subtle_tick.wav").also {
+                it.writeBytes(PlayfulUiSoundSynthesizer.buildSubtleTickGameLaunchWav())
+            }.let { pool.load(it.absolutePath, 1) }
 
             airyConfirmSoundId = File(cacheDir, "confirm_airy_sweep.wav").also {
                 it.writeBytes(PlayfulUiSoundSynthesizer.buildAirySweepConfirmWav())
@@ -1442,6 +1626,7 @@ class PlayfulUiSoundPlayer(
                 val tone = MoveDirectionTone.forSoundKind(kind)
                 soundId = when {
                     useBubbly -> kidDirectionalMoveSoundIds[tone.index]
+                    profile == UiSoundProfile.SUBTLE_TICK -> subtleTickDirectionalMoveSoundIds[tone.index]
                     profile == UiSoundProfile.AIRY_SWEEP -> airyDirectionalMoveSoundIds[tone.index]
                     profile == UiSoundProfile.SWITCH_CRISP -> switchDirectionalMoveSoundIds[tone.index]
                     profile == UiSoundProfile.STEAM_MATTE -> matteDirectionalMoveSoundIds[tone.index]
@@ -1453,6 +1638,7 @@ class PlayfulUiSoundPlayer(
                 soundId = when (kind) {
                     UiSoundKind.CONFIRM -> when {
                         useBubbly -> kidConfirmSoundId
+                        profile == UiSoundProfile.SUBTLE_TICK -> subtleTickConfirmSoundId
                         profile == UiSoundProfile.AIRY_SWEEP -> airyConfirmSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchConfirmSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteConfirmSoundId
@@ -1460,6 +1646,7 @@ class PlayfulUiSoundPlayer(
                     }
                     UiSoundKind.BACK -> when {
                         useBubbly -> kidBackSoundId
+                        profile == UiSoundProfile.SUBTLE_TICK -> subtleTickBackSoundId
                         profile == UiSoundProfile.AIRY_SWEEP -> airyBackSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchBackSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteBackSoundId
@@ -1467,6 +1654,7 @@ class PlayfulUiSoundPlayer(
                     }
                     UiSoundKind.TAB_PREV -> when {
                         useBubbly -> kidTabPrevSoundId
+                        profile == UiSoundProfile.SUBTLE_TICK -> subtleTickTabPrevSoundId
                         profile == UiSoundProfile.AIRY_SWEEP -> airyTabPrevSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchTabPrevSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteTabPrevSoundId
@@ -1474,6 +1662,7 @@ class PlayfulUiSoundPlayer(
                     }
                     UiSoundKind.TAB_NEXT -> when {
                         useBubbly -> kidTabNextSoundId
+                        profile == UiSoundProfile.SUBTLE_TICK -> subtleTickTabNextSoundId
                         profile == UiSoundProfile.AIRY_SWEEP -> airyTabNextSoundId
                         profile == UiSoundProfile.SWITCH_CRISP -> switchTabNextSoundId
                         profile == UiSoundProfile.STEAM_MATTE -> matteTabNextSoundId
@@ -1481,6 +1670,7 @@ class PlayfulUiSoundPlayer(
                     }
                     UiSoundKind.BOUNDARY_BUMP -> boundaryBumpSoundId
                     UiSoundKind.GAME_LAUNCH -> when (profile) {
+                        UiSoundProfile.SUBTLE_TICK -> subtleTickGameLaunchSoundId
                         UiSoundProfile.AIRY_SWEEP -> airyGameLaunchSoundId
                         UiSoundProfile.SWITCH_CRISP -> switchGameLaunchSoundId
                         UiSoundProfile.STEAM_MATTE -> matteGameLaunchSoundId
@@ -1492,6 +1682,7 @@ class PlayfulUiSoundPlayer(
                     UiSoundKind.CONSOLE_ENTER_MODERN -> consoleEnterModernSoundId
                     UiSoundKind.CONSOLE_ALERT -> consoleAlertSoundId
                     else -> when (profile) {
+                        UiSoundProfile.SUBTLE_TICK -> subtleTickConfirmSoundId
                         UiSoundProfile.AIRY_SWEEP -> airyConfirmSoundId
                         UiSoundProfile.SWITCH_CRISP -> switchConfirmSoundId
                         UiSoundProfile.STEAM_MATTE -> matteConfirmSoundId

@@ -476,6 +476,8 @@ data class SetupWizardUiState(
     val lastBackupSavedMessage: String? = null,
     val editedSteps: Set<Int> = emptySet(),
     val step3BaselinePermMask: Int? = null,
+    val returnToFinalStepAfterBack: Boolean = false,
+    val outroStartElapsedMs: Long = 0L,
     val transitionPhase: WizardTransitionPhase = WizardTransitionPhase.NONE
 ) {
     companion object {

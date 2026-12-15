@@ -193,7 +193,13 @@ class InfinityAudioEngine(
         val soften = coord.shouldSoftenHomeMusicToWarmPads()
         val customFolder = settings.customMusicFolderPath.orEmpty()
         val topGain = topScreenGainMultiplier.coerceIn(0f, 1f)
-        val baseHomeVol = (settings.musicVolume * fadeMult * topGain).coerceIn(0f, 1f)
+        val bottomGain = bottomScreenGainMultiplier.coerceIn(0f, 1f)
+        val blendedScreenGain = when {
+            topGain <= 0.001f && bottomGain <= 0.001f -> 0f
+            topGain <= 0.001f -> bottomGain * 0.55f
+            else -> (topGain * 0.68f + bottomGain * 0.32f).coerceIn(0f, 1f)
+        }
+        val baseHomeVol = (settings.musicVolume * fadeMult * blendedScreenGain).coerceIn(0f, 1f)
         val useCustomFolder = !isChildMode &&
             isSettingsHydrated &&
             settings.onboardingComplete &&

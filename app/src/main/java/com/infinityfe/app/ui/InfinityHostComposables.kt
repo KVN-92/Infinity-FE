@@ -343,7 +343,10 @@ fun TopRoleContent(
                 onFinished = viewModel::completeWizardIntroTransition
             )
         } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
-            SetupWizardOutroOverlay(isCompanion = false)
+            SetupWizardOutroOverlay(
+                isCompanion = false,
+                startElapsedMs = uiState.coordinator.setupWizard.outroStartElapsedMs
+            )
         }
 
         if (showScreenModeTransition) {
@@ -451,7 +454,10 @@ fun BottomRoleContent(
         if (wizardTransitionPhase == WizardTransitionPhase.INTRO) {
             SetupWizardIntroOverlay(isCompanion = true)
         } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
-            SetupWizardOutroOverlay(isCompanion = true)
+            SetupWizardOutroOverlay(
+                isCompanion = true,
+                startElapsedMs = uiState.coordinator.setupWizard.outroStartElapsedMs
+            )
         }
 
         if (showScreenModeTransition) {
@@ -638,7 +644,10 @@ fun SingleScreenRootHost(
                 onFinished = viewModel::completeWizardIntroTransition
             )
         } else if (wizardTransitionPhase == WizardTransitionPhase.OUTRO) {
-            SetupWizardOutroOverlay(isCompanion = false)
+            SetupWizardOutroOverlay(
+                isCompanion = false,
+                startElapsedMs = coord.setupWizard.outroStartElapsedMs
+            )
         }
 
         if (showScreenModeTransition) {
@@ -927,6 +936,13 @@ fun VerticalTestHost(
                                 )
                             }
                         } else {
+                            val bottomWindowBrightness = uiState.coordinator.quickBottomBrightnessOverride
+                                ?: uiState.coordinator.quickBrightnessOverride
+                            val bottomDimVeilAlpha by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = com.infinityfe.app.computeBottomScreenDimVeilAlpha(bottomWindowBrightness),
+                                animationSpec = androidx.compose.animation.core.tween(durationMillis = 120),
+                                label = "verticalTestBottomDimVeilAlpha"
+                            )
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -938,6 +954,14 @@ fun VerticalTestHost(
                                     callbacks = callbacks,
                                     showScreenModeTransition = false
                                 )
+                                if (bottomDimVeilAlpha > 0.002f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = bottomDimVeilAlpha))
+                                            .testTag("vertical_test_bottom_brightness_dim_veil")
+                                    )
+                                }
                             }
                         }
                     }
@@ -1238,6 +1262,7 @@ fun rememberSettingsActions(
             onSetAutoYieldDualScreenEmulators = viewModel::setAutoYieldDualScreenEmulators,
             onSetConfirmGameSwitch = viewModel::setConfirmGameSwitch,
             onSetCompanionTelemetryBarEnabled = viewModel::setCompanionTelemetryBarEnabled,
+            onSetUse24HourClock = viewModel::setUse24HourClock,
             onSetAutoImportLocalMedia = viewModel::setAutoImportLocalMedia,
             onSaveScraperCredentials = viewModel::saveScraperCredentials,
             onTestAndSaveSteamGridDb = viewModel::testAndSaveSteamGridDb,

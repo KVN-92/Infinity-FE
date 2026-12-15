@@ -7,18 +7,20 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
-import androidx.compose.material.icons.rounded.BatteryFull
-import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.BluetoothConnected
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Lock
@@ -36,31 +38,60 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.infinityfe.app.display.DeviceTelemetry
-import com.infinityfe.app.ui.theme.InfinityColors
-import com.infinityfe.app.ui.theme.InfinityMonoFont
-import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
-
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.lerp
 import com.infinityfe.app.audio.InfinityAudioBridge
 import com.infinityfe.app.audio.UiSoundKind
+import com.infinityfe.app.display.DeviceTelemetry
+import com.infinityfe.app.ui.theme.InfinityBrandWordmarkFont
+import com.infinityfe.app.ui.theme.InfinityColors
+import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
+import com.infinityfe.app.ui.theme.LocalThorDisplayMetrics
+import com.infinityfe.app.ui.theme.LocalUse24HourClock
 
 /**
- * Minimal top-left page name indicator shown across the 5 main pages (replaces the removed
- * top-left Infinity logo; the Infinity logo now lives exclusively in the left Pages menu).
+ * Formats raw `HH:mm` telemetry clock strings into either 12-hour (`2:30 PM`, default) or
+ * 24-hour (`14:30`) display text for the HUD and dimmed overlays.
+ */
+fun formatHudClockText(rawClockText: String, use24HourClock: Boolean): String {
+    val trimmed = rawClockText.trim()
+    if (trimmed.isEmpty() || use24HourClock) return trimmed
+    if (trimmed.contains("AM", ignoreCase = true) || trimmed.contains("PM", ignoreCase = true)) {
+        return trimmed
+    }
+    val colonIdx = trimmed.indexOf(':')
+    if (colonIdx <= 0 || colonIdx >= trimmed.lastIndex) return trimmed
+    val hour24 = trimmed.substring(0, colonIdx).toIntOrNull() ?: return trimmed
+    val minutePart = trimmed.substring(colonIdx + 1).take(2)
+    if (hour24 !in 0..23 || minutePart.length != 2 || minutePart.toIntOrNull() == null) {
+        return trimmed
+    }
+    val meridiem = if (hour24 >= 12) "PM" else "AM"
+    val hour12 = when {
+        hour24 == 0 -> 12
+        hour24 > 12 -> hour24 - 12
+        else -> hour24
+    }
+    return "$hour12:$minutePart $meridiem"
+}
+
+/**
+ * Stylized Orbitron top-left page name indicator shown across the 5 main pages (replaces the
+ * removed top-left Infinity logo; the Infinity logo now lives exclusively in the left Pages menu).
  */
 @Composable
 fun HudPageNameCornerLabel(
@@ -71,16 +102,17 @@ fun HudPageNameCornerLabel(
 ) {
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.compactHud
-    val textShadow = Shadow(
-        color = Color.Black.copy(alpha = 0.80f),
-        offset = Offset(0f, 1.2f),
-        blurRadius = 5f
+    val accentGlowShadow = Shadow(
+        color = accent.copy(alpha = 0.50f),
+        offset = Offset(0f, 0f),
+        blurRadius = 12f
     )
+    val crispTitleColor = lerp(Color.White, accent, 0.20f)
     Box(
         contentAlignment = Alignment.CenterStart,
         modifier = modifier
-            .height(28.dp)
-            .clip(RoundedCornerShape(6.dp))
+            .height(if (compact) 30.dp else 34.dp)
+            .clip(RoundedCornerShape(8.dp))
             .focusProperties { canFocus = false }
             .then(
                 if (onClick != null) {
@@ -93,21 +125,40 @@ fun HudPageNameCornerLabel(
                     }
                 } else Modifier
             )
-            .padding(horizontal = 2.dp)
+            .padding(horizontal = 3.dp)
             .testTag("hud_page_name_corner_label")
     ) {
-        Text(
-            text = pageName.uppercase(),
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = com.infinityfe.app.ui.theme.InfinityDisplayFont,
-                fontSize = if (compact) 11.sp else 12.sp,
-                letterSpacing = 1.15.sp,
-                shadow = textShadow
-            ),
-            fontWeight = FontWeight.SemiBold,
-            color = lerp(InfinityColors.TextSecondary, Color.White, 0.58f),
-            maxLines = 1
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 7.dp else 8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(if (compact) 14.dp else 17.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                lerp(accent, Color.White, 0.25f),
+                                accent.copy(alpha = 0.55f)
+                            )
+                        )
+                    )
+            )
+            Text(
+                text = pageName.uppercase(),
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontFamily = InfinityBrandWordmarkFont,
+                    fontSize = if (compact) 15.sp else 17.sp,
+                    letterSpacing = if (compact) 1.5.sp else 1.85.sp,
+                    shadow = accentGlowShadow
+                ),
+                fontWeight = FontWeight.Bold,
+                color = crispTitleColor,
+                maxLines = 1
+            )
+        }
     }
 }
 
@@ -169,10 +220,82 @@ fun HudGlowingInfinityMark(
 }
 
 /**
+ * Custom Canvas battery shell whose internal bar smoothly drains as battery percentage lowers,
+ * shifting to amber below 25%, red below 15%, and emerald green while charging.
+ */
+@Composable
+fun HudDrainingBatteryIcon(
+    batteryPercent: Int,
+    isCharging: Boolean,
+    tint: Color,
+    compact: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val clampedPct = batteryPercent.coerceIn(0, 100)
+    val fillFraction = clampedPct / 100f
+    val description = if (isCharging) "Charging $clampedPct%" else "Battery $clampedPct%"
+
+    Canvas(
+        modifier = modifier
+            .width(if (compact) 21.dp else 24.dp)
+            .height(if (compact) 11.dp else 12.5.dp)
+            .semantics { contentDescription = description }
+            .testTag("hud_draining_battery_icon")
+    ) {
+        val strokePx = 1.35.dp.toPx()
+        val capWidth = 2.1.dp.toPx()
+        val capGap = 1.1.dp.toPx()
+        val bodyWidth = (size.width - capWidth - capGap).coerceAtLeast(6f)
+        val bodyHeight = size.height
+        val cornerPx = 2.4.dp.toPx()
+
+        // Outer battery shell outline
+        drawRoundRect(
+            color = tint.copy(alpha = 0.88f),
+            topLeft = Offset(strokePx * 0.5f, strokePx * 0.5f),
+            size = Size(bodyWidth - strokePx, bodyHeight - strokePx),
+            cornerRadius = CornerRadius(cornerPx, cornerPx),
+            style = Stroke(width = strokePx)
+        )
+
+        // Subtle dark interior track so empty capacity reads unmistakably on bright covers
+        val innerPad = strokePx + 1.15.dp.toPx()
+        val innerMaxWidth = (bodyWidth - innerPad * 2f).coerceAtLeast(1f)
+        val innerHeight = (bodyHeight - innerPad * 2f).coerceAtLeast(1f)
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.14f),
+            topLeft = Offset(innerPad, innerPad),
+            size = Size(innerMaxWidth, innerHeight),
+            cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+        )
+
+        // Proportional draining fill bar
+        if (fillFraction > 0.005f) {
+            val fillWidth = (innerMaxWidth * fillFraction).coerceAtLeast(1.4.dp.toPx().coerceAtMost(innerMaxWidth))
+            drawRoundRect(
+                color = tint,
+                topLeft = Offset(innerPad, innerPad),
+                size = Size(fillWidth, innerHeight),
+                cornerRadius = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+            )
+        }
+
+        // Right-side positive battery terminal cap
+        val capHeight = bodyHeight * 0.44f
+        val capTop = (bodyHeight - capHeight) * 0.5f
+        drawRoundRect(
+            color = tint.copy(alpha = 0.88f),
+            topLeft = Offset(bodyWidth + capGap * 0.5f, capTop),
+            size = Size(capWidth, capHeight),
+            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+        )
+    }
+}
+
+/**
  * Borderless floating top-right status HUD:
- * Crisp Wi-Fi, color-coded Battery, and monospace Clock indicators with soft dark drop shadow so they float
- * effortlessly over full-bleed blurred cover art without reserving a full-width top bar.
- * Discreetly includes Child Mode / Guest Lock status pill only when active.
+ * Crisp Wi-Fi, dynamically draining color-coded Battery, and 12h/24h Clock indicators with soft dark
+ * drop shadow so they float effortlessly over full-bleed blurred cover art.
  */
 @Composable
 fun ConsoleCornerHud(
@@ -188,20 +311,25 @@ fun ConsoleCornerHud(
     val metrics = LocalThorDisplayMetrics.current
     val compact = metrics.isCompactDisplay || metrics.compactHud
     val accent = LocalAccentColor.current
+    val use24HourClock = LocalUse24HourClock.current
     val textShadow = Shadow(
         color = Color.Black.copy(alpha = 0.82f),
         offset = Offset(0f, 1.5f),
         blurRadius = 6f
     )
     val batteryTint = when {
-        telemetry.batteryPercent < 15 -> InfinityColors.Danger
         telemetry.isCharging -> InfinityColors.Success
+        telemetry.batteryPercent < 15 -> InfinityColors.Danger
+        telemetry.batteryPercent < 25 -> InfinityColors.Warning
         else -> Color.White.copy(alpha = 0.94f)
     }
     val wifiTint = if (telemetry.isWifiConnected) {
         lerp(Color.White, accent, 0.35f).copy(alpha = 0.95f)
     } else {
         InfinityColors.TextMuted
+    }
+    val formattedClock = remember(telemetry.clockText, use24HourClock) {
+        formatHudClockText(telemetry.clockText, use24HourClock)
     }
 
     Row(
@@ -336,20 +464,16 @@ fun ConsoleCornerHud(
             modifier = Modifier.size(if (compact) 13.dp else 14.dp)
         )
 
-        // Borderless crisp Battery icon + charging bolt + %
+        // Draining proportional Battery icon + charging bolt + %
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Icon(
-                imageVector = when {
-                    telemetry.isCharging -> Icons.Rounded.BatteryChargingFull
-                    telemetry.batteryPercent >= 90 -> Icons.Rounded.BatteryFull
-                    else -> Icons.Rounded.BatteryStd
-                },
-                contentDescription = if (telemetry.isCharging) "Charging" else "Battery",
+            HudDrainingBatteryIcon(
+                batteryPercent = telemetry.batteryPercent,
+                isCharging = telemetry.isCharging,
                 tint = batteryTint,
-                modifier = Modifier.size(if (compact) 13.dp else 14.dp)
+                compact = compact
             )
             if (telemetry.isCharging) {
                 Icon(
@@ -374,10 +498,10 @@ fun ConsoleCornerHud(
             )
         }
 
-        // Borderless crisp white clock with soft dark shadow
-        if (telemetry.clockText.isNotBlank()) {
+        // Borderless crisp white clock formatted per 12h/24h setting
+        if (formattedClock.isNotBlank()) {
             Text(
-                text = telemetry.clockText,
+                text = formattedClock,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontFeatureSettings = "tnum",
                     fontSize = if (compact) 11.sp else 12.sp,
@@ -385,7 +509,8 @@ fun ConsoleCornerHud(
                 ),
                 fontFamily = InfinityMonoFont,
                 fontWeight = FontWeight.SemiBold,
-                color = Color.White.copy(alpha = 0.96f)
+                color = Color.White.copy(alpha = 0.96f),
+                modifier = Modifier.testTag("hud_clock_text")
             )
         }
     }

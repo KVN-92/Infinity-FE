@@ -1804,7 +1804,19 @@ class DualScreenCoordinator(
     fun setWizardTransitionPhase(phase: WizardTransitionPhase) {
         _state.update { current ->
             if (current.setupWizard.transitionPhase == phase) current
-            else current.copy(setupWizard = current.setupWizard.copy(transitionPhase = phase))
+            else {
+                val outroStart = if (phase == WizardTransitionPhase.OUTRO) {
+                    runCatching { android.os.SystemClock.elapsedRealtime() }.getOrDefault(0L)
+                } else {
+                    0L
+                }
+                current.copy(
+                    setupWizard = current.setupWizard.copy(
+                        transitionPhase = phase,
+                        outroStartElapsedMs = outroStart
+                    )
+                )
+            }
         }
     }
 
@@ -2266,10 +2278,16 @@ class DualScreenCoordinator(
     fun setWizardStep(step: Int) {
         val clamped = step.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
         _state.update { current ->
+            val prevWiz = current.setupWizard
+            val returnToFinal = when {
+                clamped >= SetupWizardUiState.TOTAL_STEPS -> false
+                prevWiz.currentStep == SetupWizardUiState.TOTAL_STEPS && clamped < SetupWizardUiState.TOTAL_STEPS -> true
+                else -> prevWiz.returnToFinalStepAfterBack
+            }
             current.copy(
                 activeTextEditId = null,
                 textEditCloseNonce = if (current.activeTextEditId != null) current.textEditCloseNonce + 1 else current.textEditCloseNonce,
-                setupWizard = current.setupWizard.copy(
+                setupWizard = prevWiz.copy(
                     currentStep = clamped,
                     focusedIndex = 0,
                     itemCount = 1,
@@ -2277,7 +2295,8 @@ class DualScreenCoordinator(
                     allowCrossRowColumnJump = false,
                     isAdjustingSlider = false,
                     editingPlatformId = null,
-                    editingOnlineService = null
+                    editingOnlineService = null,
+                    returnToFinalStepAfterBack = returnToFinal
                 )
             )
         }
@@ -2394,17 +2413,31 @@ class DualScreenCoordinator(
                         currentIdx
                     }
                 } else if (deltaRow != 0) {
-                    val sameColRows = positions.entries
-                        .filter { it.value.second == curCol }
-                        .map { it.value.first }
-                        .distinct()
-                        .sorted()
-                    val sameColTargetRow = if (deltaRow > 0) {
-                        sameColRows.firstOrNull { it > curRow }
+                    val targetRow = if (wiz.allowCrossRowColumnJump) {
+                        val sameColRows = positions.entries
+                            .filter { it.value.second == curCol }
+                            .map { it.value.first }
+                            .distinct()
+                            .sorted()
+                        val sameColTargetRow = if (deltaRow > 0) {
+                            sameColRows.firstOrNull { it > curRow }
+                        } else {
+                            sameColRows.lastOrNull { it < curRow }
+                        }
+                        sameColTargetRow ?: run {
+                            val existingRows = positions.values.map { it.first }.distinct().sorted()
+                            val curRowIndex = existingRows.indexOf(curRow)
+                            when {
+                                deltaRow > 0 && curRowIndex >= 0 && curRowIndex < existingRows.size - 1 ->
+                                    existingRows[curRowIndex + 1]
+                                deltaRow < 0 && curRowIndex > 0 ->
+                                    existingRows[curRowIndex - 1]
+                                else -> null
+                            }
+                        }
                     } else {
-                        sameColRows.lastOrNull { it < curRow }
-                    }
-                    val targetRow = sameColTargetRow ?: run {
+                        // Standard stacked rows (e.g. Game Folders): never skip an intermediate row
+                        // just because it has fewer columns than the row above/below it.
                         val existingRows = positions.values.map { it.first }.distinct().sorted()
                         val curRowIndex = existingRows.indexOf(curRow)
                         when {

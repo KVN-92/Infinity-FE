@@ -83,10 +83,12 @@ import com.infinityfe.app.ui.theme.InfinityMonoFont
 import com.infinityfe.app.ui.theme.LocalAccentColor
 import com.infinityfe.app.ui.theme.LocalFocusMoveNonce
 import com.infinityfe.app.ui.theme.LocalFocusTravelDirection
+import com.infinityfe.app.ui.theme.LocalIsDualScreenActive
 import com.infinityfe.app.ui.theme.LocalSecondaryAccentColor
 import com.infinityfe.app.ui.viewmodel.ConsoleTileInfo
 import com.infinityfe.app.ui.viewmodel.ConsoleTileKind
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 private val PlatformAccentLookupBySlug: Map<String, Color> by lazy {
     buildMap {
@@ -785,11 +787,15 @@ fun ConsoleCard(
 
     val cardRadius = if (compact) 14.dp else 16.dp
     val cardShape = RoundedCornerShape(cardRadius)
+    val isDualScreenMode = LocalIsDualScreenActive.current
     val isSmartOrAndroid = console.kind != ConsoleTileKind.ROM_PLATFORM ||
         ConsoleStudioArtCatalog.isSmartOrAndroidFolder(console.id)
-    val studioBackdropRes = remember(console.id, console.silhouetteId, isSmartOrAndroid) {
-        if (isSmartOrAndroid) null
-        else ConsoleStudioArtCatalog.studioBackdropResForPlatform(console.id, console.silhouetteId)
+    val studioBackdropRes = remember(console.id, console.silhouetteId, isDualScreenMode) {
+        ConsoleStudioArtCatalog.studioBackdropResForTile(
+            platformId = console.id,
+            silhouetteId = console.silhouetteId,
+            isDualScreenMode = isDualScreenMode
+        )
     }
 
     Box(
@@ -810,12 +816,12 @@ fun ConsoleCard(
                     drawRoundRect(
                         brush = Brush.linearGradient(
                             colors = listOf(
-                                brandPrimary.copy(alpha = (0.28f + 0.14f * h) * p),
-                                brandSecondary.copy(alpha = (0.20f + 0.10f * h) * p)
+                                brandPrimary.copy(alpha = (0.30f + 0.18f * h) * p),
+                                brandSecondary.copy(alpha = (0.22f + 0.14f * h) * p)
                             )
                         ),
                         cornerRadius = cr,
-                        style = Stroke(width = (5.0.dp + 1.4.dp * h).toPx())
+                        style = Stroke(width = (5.0.dp + 1.6.dp * h).toPx())
                     )
                 }
             }
@@ -829,8 +835,8 @@ fun ConsoleCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.16f + 0.06f * h), p),
-                            lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.09f + 0.05f * h), p)
+                            lerp(InfinityColors.GlassSurfaceTop, lerp(Color(0xFF171E2A), brandPrimary, 0.16f + 0.08f * h), p),
+                            lerp(InfinityColors.GlassSurfaceBottom, lerp(Color(0xFF0E131B), brandSecondary, 0.09f + 0.06f * h), p)
                         )
                     )
                 )
@@ -856,14 +862,28 @@ fun ConsoleCard(
                 )
         ) {
             if (studioBackdropRes != null) {
-                // Unfocused studio console photo sits softly dimmed & desaturated;
-                // after 0.2s hover dwell it lifts, brightens, and blooms to full rich color.
-                val photoSaturation = lerpFloat(0.32f, 1.14f, (p * 0.25f + h * 0.75f).coerceIn(0f, 1f))
-                val photoColorFilter = remember(photoSaturation) {
-                    val matrix = androidx.compose.ui.graphics.ColorMatrix().apply {
-                        setToSaturation(photoSaturation)
+                // Idle dark-studio photo stays subtly muted & moody; after 0.3s hover dwell it
+                // pops vividly into rich saturated color + brighter exposure, then holds cleanly still.
+                val hoverBlend = (p * 0.18f + h * 0.82f).coerceIn(0f, 1f)
+                val quantizedStep = (hoverBlend * 48f).roundToInt()
+                val photoColorFilter = remember(quantizedStep) {
+                    val t = quantizedStep / 48f
+                    val sat = lerpFloat(0.26f, 1.38f, t)
+                    val gain = lerpFloat(0.92f, 1.24f, t)
+                    val lift = lerpFloat(0f, 12f, t)
+                    val satMatrix = androidx.compose.ui.graphics.ColorMatrix().apply {
+                        setToSaturation(sat)
                     }
-                    androidx.compose.ui.graphics.ColorFilter.colorMatrix(matrix)
+                    val brightMatrix = androidx.compose.ui.graphics.ColorMatrix(
+                        floatArrayOf(
+                            gain, 0f, 0f, 0f, lift,
+                            0f, gain, 0f, 0f, lift,
+                            0f, 0f, gain, 0f, lift,
+                            0f, 0f, 0f, 1f, 0f
+                        )
+                    )
+                    brightMatrix.timesAssign(satMatrix)
+                    androidx.compose.ui.graphics.ColorFilter.colorMatrix(brightMatrix)
                 }
                 Image(
                     painter = painterResource(id = studioBackdropRes),
@@ -873,11 +893,11 @@ fun ConsoleCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer {
-                            val photoScale = 1f + 0.06f * h
+                            val photoScale = 1f + 0.07f * h
                             scaleX = photoScale
                             scaleY = photoScale
-                            translationY = -3.dp.toPx() * h
-                            alpha = lerpFloat(0.42f, 0.88f, (p * 0.28f + h * 0.72f).coerceIn(0f, 1f))
+                            translationY = -4.dp.toPx() * h
+                            alpha = lerpFloat(0.46f, 0.98f, hoverBlend)
                         }
                 )
                 Box(
@@ -886,12 +906,12 @@ fun ConsoleCard(
                         .background(
                             Brush.verticalGradient(
                                 colorStops = arrayOf(
-                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.14f + 0.14f * h) * p)
-                                        .copy(alpha = lerpFloat(0.42f, 0.16f, h)),
-                                    0.56f to lerp(Color(0xFF080A0E), brandPrimary, (0.06f + 0.08f * h) * p)
-                                        .copy(alpha = lerpFloat(0.56f, 0.26f, h)),
-                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.18f + 0.12f * h) * p)
-                                        .copy(alpha = lerpFloat(0.90f, 0.78f, h))
+                                    0.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.12f + 0.16f * h) * p)
+                                        .copy(alpha = lerpFloat(0.38f, 0.06f, h)),
+                                    0.54f to lerp(Color(0xFF080A0E), brandPrimary, (0.05f + 0.08f * h) * p)
+                                        .copy(alpha = lerpFloat(0.50f, 0.14f, h)),
+                                    1.0f to lerp(Color(0xFF080A0E), brandPrimary, (0.16f + 0.12f * h) * p)
+                                        .copy(alpha = lerpFloat(0.88f, 0.72f, h))
                                 )
                             )
                         )
@@ -902,11 +922,18 @@ fun ConsoleCard(
             val padV = if (compact) 8.dp else 12.dp
             val countColor = lerp(
                 InfinityColors.TextSecondary.copy(alpha = 0.88f),
-                lerp(Color.White, brandPrimary, 0.72f),
+                lerp(Color.White, brandPrimary, 0.68f),
                 p
             )
+            val companyLabel = remember(console.kind, console.manufacturer) {
+                formatConsoleCompanyLabel(console)
+            }
+            val releaseYearLabel = remember(console.kind, console.releaseYear) {
+                formatConsoleReleaseYear(console)
+            }
 
-            if (isSmartOrAndroid) {
+            if (studioBackdropRes == null && isSmartOrAndroid) {
+                // Fallback 2D vector emblem only for custom/unmapped virtual folders
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -963,7 +990,8 @@ fun ConsoleCard(
                     }
                 }
             } else {
-                // Clean minimal console text logo + monospace game count over dark studio render
+                // Clean editorial stack over dark-studio photo (consoles & studio smart folders):
+                // Small uppercase muted company name -> Console title -> Year | Total Games
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -971,6 +999,34 @@ fun ConsoleCard(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Bottom
                 ) {
+                    if (companyLabel != null) {
+                        Text(
+                            text = companyLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = InfinityDisplayFont,
+                                fontSize = if (compact) 8.sp else 9.sp,
+                                lineHeight = if (compact) 9.5.sp else 10.5.sp,
+                                letterSpacing = 1.25.sp,
+                                shadow = Shadow(
+                                    color = Color.Black.copy(alpha = 0.85f),
+                                    offset = Offset(0f, 1f),
+                                    blurRadius = 4f
+                                )
+                            ),
+                            fontWeight = FontWeight.SemiBold,
+                            color = lerp(
+                                InfinityColors.TextMuted.copy(alpha = 0.90f),
+                                InfinityColors.TextSecondary.copy(alpha = 0.92f),
+                                p
+                            ),
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(if (compact) 1.dp else 2.dp))
+                    }
                     AuthenticConsoleWordmark(
                         console = console,
                         compact = compact,
@@ -978,8 +1034,22 @@ fun ConsoleCard(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(Modifier.height(if (compact) 2.dp else 4.dp))
+                    val metaText = remember(console.id, console.gameCount, console.kind, releaseYearLabel, countColor) {
+                        val gamesLabel = formatShowcaseGameCount(console)
+                        if (releaseYearLabel != null) {
+                            buildAnnotatedString {
+                                append(releaseYearLabel)
+                                pushStyle(SpanStyle(color = InfinityColors.TextMuted.copy(alpha = 0.65f)))
+                                append("  |  ")
+                                pop()
+                                append(gamesLabel)
+                            }
+                        } else {
+                            AnnotatedString(gamesLabel)
+                        }
+                    }
                     Text(
-                        text = formatShowcaseGameCount(console),
+                        text = metaText,
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = InfinityMonoFont,
                             fontSize = if (compact) 9.5.sp else 10.5.sp,
@@ -1241,6 +1311,17 @@ fun formatShowcaseConsoleTitle(console: ConsoleTileInfo): String {
     }
 }
 
+fun formatConsoleCompanyLabel(console: ConsoleTileInfo): String? {
+    if (console.kind != ConsoleTileKind.ROM_PLATFORM) return null
+    val trimmed = console.manufacturer.trim()
+    return trimmed.takeIf { it.isNotEmpty() }?.uppercase()
+}
+
+fun formatConsoleReleaseYear(console: ConsoleTileInfo): String? {
+    if (console.kind != ConsoleTileKind.ROM_PLATFORM) return null
+    return console.releaseYear.takeIf { it in 1970..2035 }?.toString()
+}
+
 fun formatShowcaseGameCount(console: ConsoleTileInfo): String {
     if (console.kind == ConsoleTileKind.ANDROID_GAMES) {
         return "${console.gameCount} ${if (console.gameCount == 1) "app" else "apps"}"
@@ -1248,7 +1329,13 @@ fun formatShowcaseGameCount(console: ConsoleTileInfo): String {
     return "${console.gameCount} ${if (console.gameCount == 1) "game" else "games"}"
 }
 
-fun formatConsoleCaptionSubtitle(console: ConsoleTileInfo): String = formatShowcaseGameCount(console)
+fun formatConsoleMetaLine(console: ConsoleTileInfo): String {
+    val countLabel = formatShowcaseGameCount(console)
+    val year = formatConsoleReleaseYear(console)
+    return if (year != null) "$year | $countLabel" else countLabel
+}
+
+fun formatConsoleCaptionSubtitle(console: ConsoleTileInfo): String = formatConsoleMetaLine(console)
 
 @Composable
 fun ConsoleCardCaption(

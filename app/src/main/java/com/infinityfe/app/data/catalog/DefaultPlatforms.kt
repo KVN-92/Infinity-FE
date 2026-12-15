@@ -1032,7 +1032,7 @@ object DefaultPlatforms {
             releaseYear = 2001,
             folderNamesCsv = "xbox",
             extensionsCsv = "iso,xiso",
-            defaultEmulatorId = null,
+            defaultEmulatorId = "hakux",
             accentHex = "#16A34A",
             usesDualScreenByDefault = false,
             libretroSystemName = "Microsoft - Xbox",

@@ -182,7 +182,8 @@ object EmulatorAutoDetector {
         "flycast" to listOf("flycast"),
         "redream" to listOf("redream"),
         "vita3k" to listOf("vita3k"),
-        "rpcsx" to listOf("rpcsx")
+        "rpcsx" to listOf("rpcsx"),
+        "hakux" to listOf("hakux", "haku_x", "haku x")
     )
 
     // Extra standalone emulator label/package matchers used to filter the Installed App Picker per console
@@ -207,7 +208,8 @@ object EmulatorAutoDetector {
         setOf("arcade", "mame", "fbneo", "cps", "neogeo") to listOf("mame4droid", "finalburn", "fbneo"),
         setOf("windows", "ports") to listOf("winlator", "gamehub", "mobox", "exagear"),
         setOf("scummvm") to listOf("scummvm"),
-        setOf("dos") to listOf("magic dosbox", "dosbox")
+        setOf("dos") to listOf("magic dosbox", "dosbox"),
+        setOf("xbox") to listOf("hakux", "haku_x", "haku x")
     )
 
     private val MULTI_PLATFORM_EMULATOR_TOKENS: List<String> = listOf(

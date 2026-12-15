@@ -556,9 +556,13 @@ fun AmoledBlackoutAndNightScrimOverlay(
                         .align(Alignment.BottomEnd)
                         .padding(horizontal = 20.dp, vertical = 16.dp)
                 ) {
-                    if (clockText.isNotBlank()) {
+                    val use24Hour = com.infinityfe.app.ui.theme.LocalUse24HourClock.current
+                    val formattedIdleClock = remember(clockText, use24Hour) {
+                        formatHudClockText(clockText, use24Hour)
+                    }
+                    if (formattedIdleClock.isNotBlank()) {
                         Text(
-                            text = clockText,
+                            text = formattedIdleClock,
                             style = MaterialTheme.typography.titleSmall.copy(
                                 fontFamily = InfinityMonoFont,
                                 fontFeatureSettings = "tnum"

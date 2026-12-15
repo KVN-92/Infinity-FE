@@ -120,7 +120,7 @@ data class AppQuickActionItem(
 
 fun appDisplayModeLabel(app: AndroidAppInfo): String {
     return when (app.preferredDisplayMode.uppercase()) {
-        "TOP" -> "Always Top (120Hz)"
+        "TOP" -> "Always Top"
         "BOTTOM" -> "Always Bottom"
         else -> if (app.isGame) "Auto (Game → Top)" else "Auto (App → Bottom)"
     }
@@ -138,7 +138,7 @@ fun buildAppQuickActions(
     val actions = mutableListOf<AppQuickActionItem>()
     actions += AppQuickActionItem(
         id = "launch_top",
-        label = if (isDualScreen) "Launch on Top Screen (120Hz)" else "Open App"
+        label = if (isDualScreen) "Launch on Top Screen" else "Open App"
     )
     if (isDualScreen) {
         actions += AppQuickActionItem(

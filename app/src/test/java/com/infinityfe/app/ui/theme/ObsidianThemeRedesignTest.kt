@@ -55,7 +55,7 @@ class ObsidianThemeRedesignTest {
         assertEquals(5, signatures.toSet().size)
         assertEquals(0xFF00E5FFL, InfinityColors.sectionSignatureArgb(FrontendSection.LOCAL_LIBRARY))
         assertEquals(0xFF3B82F6L, InfinityColors.sectionSignatureArgb(FrontendSection.ROMM_SERVER))
-        assertEquals(0xFF14B8A6L, InfinityColors.sectionSignatureArgb(FrontendSection.RETRO_ACHIEVEMENTS))
+        assertEquals(0xFFF5B82EL, InfinityColors.sectionSignatureArgb(FrontendSection.RETRO_ACHIEVEMENTS))
         assertEquals(0xFF06B6D4L, InfinityColors.sectionSignatureArgb(FrontendSection.DOWNLOADS))
         assertEquals(0xFF38BDF8L, InfinityColors.sectionSignatureArgb(FrontendSection.SETTINGS))
 

@@ -20,7 +20,8 @@ data class EmulatorProfile(
     val supportedPlatformIds: Set<String>,
     val usesDualScreen: Boolean = false,
     val isCustom: Boolean = false,
-    val packageAliases: List<String> = emptyList()
+    val packageAliases: List<String> = emptyList(),
+    val onlyShowWhenInstalled: Boolean = false
 ) {
     fun allCandidatePackages(): List<String> = buildList {
         add(packageName)

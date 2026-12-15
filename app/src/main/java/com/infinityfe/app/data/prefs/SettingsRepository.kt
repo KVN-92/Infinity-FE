@@ -140,10 +140,10 @@ enum class ButtonGlyphGeneration(
 ) {
     GENERIC_NEUTRAL(
         style = ButtonGlyphStyle.GENERIC,
-        displayName = "AYN Handheld",
-        shortLabel = "AYN",
-        eraTag = "AYN Matte",
-        paletteSummary = "Dark Matte Dome Caps w/ Colored ABXY & L1/R1"
+        displayName = "Android",
+        shortLabel = "Android",
+        eraTag = "Android (AYN)",
+        paletteSummary = "Dark Matte Dome Caps w/ Crisp White Letters"
     ),
     XBOX_SERIES(
         style = ButtonGlyphStyle.XBOX,
@@ -229,7 +229,7 @@ data class AppSettings(
     val buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     val swapConfirmBackButtons: Boolean = false,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
-    val uiSoundProfile: UiSoundProfile = UiSoundProfile.AIRY_SWEEP,
+    val uiSoundProfile: UiSoundProfile = UiSoundProfile.SUBTLE_TICK,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
@@ -278,7 +278,8 @@ data class AppSettings(
     val amoledSaverTimeoutMinutes: Int = 2,
     val saveVaultFoldersCsv: String = "",
     val lastFolderDeltaFingerprint: String = "",
-    val onboardingComplete: Boolean = false
+    val onboardingComplete: Boolean = false,
+    val use24HourClock: Boolean = false
 ) {
     val resolvedGlyphGeneration: ButtonGlyphGeneration
         get() = ButtonGlyphGeneration.resolveFor(buttonGlyphStyle, buttonGlyphGeneration)
@@ -392,6 +393,7 @@ class SettingsRepository(
         val SAVE_VAULT_FOLDERS_CSV = stringPreferencesKey("save_vault_folders_csv")
         val LAST_FOLDER_DELTA_FINGERPRINT = stringPreferencesKey("last_folder_delta_fingerprint")
         val ONBOARDING_COMPLETE = booleanPreferencesKey("onboarding_complete")
+        val USE_24_HOUR_CLOCK = booleanPreferencesKey("use_24_hour_clock")
         val COOL_TECH_ACCENT_MIGRATED = booleanPreferencesKey("cool_tech_accent_v1_migrated")
 
         // Retired legacy keys purged on reset/migration
@@ -540,7 +542,8 @@ class SettingsRepository(
                 .let { if (it in setOf(0, 2, 3, 5, 10)) it else 2 },
             saveVaultFoldersCsv = prefs[Keys.SAVE_VAULT_FOLDERS_CSV] ?: "",
             lastFolderDeltaFingerprint = prefs[Keys.LAST_FOLDER_DELTA_FINGERPRINT] ?: "",
-            onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false
+            onboardingComplete = prefs[Keys.ONBOARDING_COMPLETE] ?: false,
+            use24HourClock = prefs[Keys.USE_24_HOUR_CLOCK] ?: false
         )
     }
 
@@ -1200,6 +1203,7 @@ class SettingsRepository(
             prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] =
                 if (snapshot.amoledSaverTimeoutMinutes in setOf(0, 2, 3, 5, 10)) snapshot.amoledSaverTimeoutMinutes else 2
             prefs[Keys.SAVE_VAULT_FOLDERS_CSV] = snapshot.saveVaultFoldersCsv
+            prefs[Keys.USE_24_HOUR_CLOCK] = snapshot.use24HourClock
         }
     }
 
@@ -1222,11 +1226,16 @@ class SettingsRepository(
             prefs[Keys.BOTTOM_DOCK_SLOT_COUNT] = DEFAULT_BOTTOM_DOCK_SLOT_COUNT
             prefs[Keys.LAUNCH_ZOOM_ANIMATION_ENABLED] = true
             prefs[Keys.AMOLED_SAVER_TIMEOUT_MINUTES] = 2
+            prefs[Keys.USE_24_HOUR_CLOCK] = false
         }
     }
 
     suspend fun setOnboardingComplete(complete: Boolean) {
         context.dataStore.edit { it[Keys.ONBOARDING_COMPLETE] = complete }
+    }
+
+    suspend fun setUse24HourClock(use24Hour: Boolean) {
+        context.dataStore.edit { it[Keys.USE_24_HOUR_CLOCK] = use24Hour }
     }
 
     suspend fun resetWizardFactoryDefaults() {
@@ -1243,11 +1252,12 @@ class SettingsRepository(
             prefs.remove(Keys.PREFERRED_SECONDARY_DISPLAY_ID)
             prefs[Keys.BUTTON_GLYPH_STYLE] = ButtonGlyphStyle.GENERIC.name
             prefs[Keys.BUTTON_GLYPH_GENERATION] = ButtonGlyphGeneration.GENERIC_NEUTRAL.name
-            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.AIRY_SWEEP.name
+            prefs[Keys.UI_SOUND_PROFILE] = UiSoundProfile.SUBTLE_TICK.name
             prefs[Keys.FIXED_ACCENT_HEX] = DEFAULT_STEAM_ACCENT_HEX
             prefs[Keys.COMPANION_TELEMETRY_BAR_ENABLED] = true
             prefs[Keys.BOTTOM_DOCK_ENABLED] = true
             prefs[Keys.AUTO_HIDE_BOTTOM_DOCK] = true
+            prefs[Keys.USE_24_HOUR_CLOCK] = false
             prefs[Keys.ONBOARDING_COMPLETE] = false
         }
     }

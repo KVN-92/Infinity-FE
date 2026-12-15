@@ -233,6 +233,8 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     internal var pendingRetroArchSwitchRetry: PendingRetroArchSwitchRetry? = null
     internal var favoriteCompletionClearJob: Job? = null
     internal var favoriteCompletionSeq: Int = 0
+    internal val quickSliderHoldAccelerator = QuickSliderHoldAccelerator()
+    internal var lastQuickVolumePreviewMs: Long = 0L
     internal var lastControllerPageDrawerToggleNano: Long = 0L
     internal var lastControllerQuickControlsToggleNano: Long = 0L
     internal var lastRememberedMusicVolume: Float = com.infinityfe.app.data.prefs.DEFAULT_MUSIC_VOLUME
@@ -2648,6 +2650,9 @@ class InfinityViewModel(internal val container: AppContainer) : ViewModel() {
     }
     fun setCompanionTelemetryBarEnabled(enabled: Boolean) {
         viewModelScope.launch { settingsRepo.setCompanionTelemetryBarEnabled(enabled) }
+    }
+    fun setUse24HourClock(enabled: Boolean) {
+        viewModelScope.launch { settingsRepo.setUse24HourClock(enabled) }
     }
     fun setRaGridColumns(columns: Int) = coordinator.setRaGridColumns(columns)
     fun setDownloadsActionFocusIndex(index: Int?) = coordinator.setDownloadsActionFocusIndex(index)

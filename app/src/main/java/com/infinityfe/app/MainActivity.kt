@@ -697,7 +697,8 @@ class MainActivity : ComponentActivity() {
                     buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                     buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
                     swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
-                    isDualScreenActive = uiState.isDualSimulatedOrActive
+                    isDualScreenActive = uiState.isDualSimulatedOrActive,
+                    use24HourClock = uiState.settings.use24HourClock
                 ) {
                     ProvideThorDisplayMetrics {
                     BoxWithConstraints(

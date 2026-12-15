@@ -459,6 +459,11 @@ enum class UiSoundProfile(
     val shortLabel: String,
     val description: String
 ) {
+    SUBTLE_TICK(
+        displayLabel = "Subtle Watch Tick",
+        shortLabel = "Watch Tick",
+        description = "Soft muted precision watch ticks with directional pitch"
+    ),
     AIRY_SWEEP(
         displayLabel = "Airy Breeze Sweep",
         shortLabel = "Airy Sweep",
@@ -487,8 +492,8 @@ enum class UiSoundProfile(
 
     companion object {
         fun fromRaw(raw: String?): UiSoundProfile {
-            if (raw.isNullOrBlank()) return AIRY_SWEEP
-            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: AIRY_SWEEP
+            if (raw.isNullOrBlank()) return SUBTLE_TICK
+            return entries.firstOrNull { it.name.equals(raw.trim(), ignoreCase = true) } ?: SUBTLE_TICK
         }
     }
 }

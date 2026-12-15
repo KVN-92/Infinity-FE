@@ -82,7 +82,8 @@ object InfinityColors {
     const val AnodizedCobaltArgb: Long = 0xFF3B82F6L
     const val IceSkyArgb: Long = 0xFF60A5FAL
     const val CyberTealArgb: Long = 0xFF14B8A6L
-    const val TrophyGoldArgb: Long = 0xFFF59E0BL
+    const val TrophyGoldArgb: Long = 0xFFF5B82EL
+    const val TrophyGoldBrightArgb: Long = 0xFFFDE047L
     const val GlacierAquaArgb: Long = 0xFF06B6D4L
     const val PulseMintArgb: Long = 0xFF10B981L
     const val SteelSkyArgb: Long = 0xFF38BDF8L
@@ -147,8 +148,8 @@ object InfinityColors {
     val RommSecondary = RommAccentSecondary
     val RommAccentLight = Color(0xFF93C5FD)
 
-    const val RaAccentArgb: Long = CyberTealArgb
-    const val RaSecondaryArgb: Long = TrophyGoldArgb
+    const val RaAccentArgb: Long = TrophyGoldArgb
+    const val RaSecondaryArgb: Long = TrophyGoldBrightArgb
     val RaAccent = Color(RaAccentArgb)
     val RaGoldPrimary = Color(TrophyGoldArgb)
     val RaSecondary = Color(RaSecondaryArgb)
@@ -219,7 +220,7 @@ object InfinityColors {
         FrontendSection.RETRO_ACHIEVEMENTS -> PageThemePalette(
             primaryArgb = RaAccentArgb,
             secondaryArgb = RaSecondaryArgb,
-            label = "Cyber Teal"
+            label = "Trophy Gold"
         )
         FrontendSection.DOWNLOADS -> PageThemePalette(
             primaryArgb = DownloadsAccentArgb,
@@ -441,6 +442,7 @@ val LocalButtonGlyphStyle = compositionLocalOf { ButtonGlyphStyle.GENERIC }
 val LocalButtonGlyphGeneration = compositionLocalOf { ButtonGlyphGeneration.GENERIC_NEUTRAL }
 val LocalSwapConfirmBackButtons = compositionLocalOf { false }
 val LocalIsDualScreenActive = compositionLocalOf { false }
+val LocalUse24HourClock = compositionLocalOf { false }
 val LocalFocusTravelDirection = compositionLocalOf<FocusTravelDirection?> { null }
 val LocalFocusMoveNonce = compositionLocalOf { 0 }
 
@@ -737,6 +739,7 @@ fun InfinityTheme(
     buttonGlyphGeneration: ButtonGlyphGeneration = ButtonGlyphGeneration.defaultFor(buttonGlyphStyle),
     swapConfirmBackButtons: Boolean = false,
     isDualScreenActive: Boolean = false,
+    use24HourClock: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val targetAccent = remember(accentColorArgb) { Color(accentColorArgb) }
@@ -775,7 +778,8 @@ fun InfinityTheme(
         LocalButtonGlyphStyle provides buttonGlyphStyle,
         LocalButtonGlyphGeneration provides resolvedGen,
         LocalSwapConfirmBackButtons provides swapConfirmBackButtons,
-        LocalIsDualScreenActive provides isDualScreenActive
+        LocalIsDualScreenActive provides isDualScreenActive,
+        LocalUse24HourClock provides use24HourClock
     ) {
         MaterialTheme(
             colorScheme = scheme,

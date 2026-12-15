@@ -61,7 +61,7 @@ data class BackupSettingsSnapshot(
     val buttonGlyphGeneration: String = "",
     val swapConfirmBackButtons: Boolean = false,
     val hapticVibrationStrength: Float = DEFAULT_HAPTIC_VIBRATION_STRENGTH,
-    val uiSoundProfile: String = UiSoundProfile.AIRY_SWEEP.name,
+    val uiSoundProfile: String = UiSoundProfile.SUBTLE_TICK.name,
     val uiSoundVolume: Float = DEFAULT_UI_SOUND_VOLUME,
     val musicVolume: Float = DEFAULT_MUSIC_VOLUME,
     val kidMusicEnabled: Boolean = DEFAULT_KID_MUSIC_ENABLED,
@@ -96,7 +96,8 @@ data class BackupSettingsSnapshot(
     val homeMusicSource: String = HomeMusicSource.BUILT_IN_SYNTH.name,
     val customMusicFolderPath: String? = null,
     val amoledSaverTimeoutMinutes: Int = 2,
-    val saveVaultFoldersCsv: String = ""
+    val saveVaultFoldersCsv: String = "",
+    val use24HourClock: Boolean = false
 )
 
 fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnapshot(
@@ -148,7 +149,8 @@ fun AppSettings.toBackupSnapshot(): BackupSettingsSnapshot = BackupSettingsSnaps
     homeMusicSource = homeMusicSource.name,
     customMusicFolderPath = customMusicFolderPath,
     amoledSaverTimeoutMinutes = amoledSaverTimeoutMinutes,
-    saveVaultFoldersCsv = saveVaultFoldersCsv
+    saveVaultFoldersCsv = saveVaultFoldersCsv,
+    use24HourClock = use24HourClock
 )
 
 @Serializable

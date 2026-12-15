@@ -137,7 +137,7 @@ data class ButtonGlyphLabels(
 )
 
 fun buttonGlyphDisplayName(style: ButtonGlyphStyle): String = when (style) {
-    ButtonGlyphStyle.GENERIC -> "AYN Handheld"
+    ButtonGlyphStyle.GENERIC -> "Android"
     ButtonGlyphStyle.XBOX -> "Xbox"
     ButtonGlyphStyle.PLAYSTATION -> "PlayStation"
     ButtonGlyphStyle.NINTENDO -> "Nintendo Switch"
@@ -146,7 +146,7 @@ fun buttonGlyphDisplayName(style: ButtonGlyphStyle): String = when (style) {
 fun buttonGlyphDisplayName(generation: ButtonGlyphGeneration): String = generation.displayName
 
 fun buttonGlyphMenuLabel(style: ButtonGlyphStyle): String = when (style) {
-    ButtonGlyphStyle.GENERIC -> "AYN Handheld (A / B)"
+    ButtonGlyphStyle.GENERIC -> "Android (A / B)"
     ButtonGlyphStyle.XBOX -> "Xbox (A / B)"
     ButtonGlyphStyle.PLAYSTATION -> "PlayStation (✕ / ○)"
     ButtonGlyphStyle.NINTENDO -> "Nintendo Switch (B / A)"
@@ -463,26 +463,19 @@ fun buttonGlyphVisualSpec(
                 role == ButtonGlyphRole.SELECT || role == ButtonGlyphRole.START -> ButtonGlyphCapShape.AYN_SYSTEM_PILL
                 else -> ButtonGlyphCapShape.CAPSULE
             }
-            val faceColor = when {
-                trimmed.equals("A", ignoreCase = true) -> AynFaceEmeraldA
-                trimmed.equals("B", ignoreCase = true) -> AynFaceCoralB
-                trimmed.equals("X", ignoreCase = true) -> AynFaceSkyX
-                trimmed.equals("Y", ignoreCase = true) -> AynFaceAmberY
-                role == ButtonGlyphRole.CONFIRM -> AynFaceEmeraldA
-                role == ButtonGlyphRole.BACK -> AynFaceCoralB
-                role == ButtonGlyphRole.FAVORITE -> AynFaceSkyX
-                role == ButtonGlyphRole.SEARCH -> AynFaceAmberY
-                else -> null
+            val labelTint = when {
+                isFaceButton -> Color(0xFFF8FAFC)
+                highlighted -> Color.White
+                else -> GenericMuted
             }
-            val labelTint = faceColor ?: if (highlighted) Color.White else GenericMuted
             val borderTint = when {
-                faceColor != null -> faceColor.copy(alpha = if (highlighted) 0.92f else 0.72f)
+                isFaceButton -> if (highlighted) Color(0xFFF8FAFC).copy(alpha = 0.88f) else Color(0xFF94A3B8).copy(alpha = 0.78f)
                 highlighted -> fallbackAccent.copy(alpha = 0.84f)
                 else -> AynShoulderRim
             }
             ButtonGlyphVisualSpec(
                 role = role,
-                accentColor = faceColor ?: if (highlighted) fallbackAccent else GenericText,
+                accentColor = if (isFaceButton) Color(0xFFF8FAFC) else if (highlighted) fallbackAccent else GenericText,
                 capContainerColor = if (isFaceButton) GenericCap else AynShoulderFill,
                 capBorderColor = borderTint,
                 contentColor = labelTint,

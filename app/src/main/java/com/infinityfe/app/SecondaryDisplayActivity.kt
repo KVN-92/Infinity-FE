@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -96,6 +97,17 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Computes the non-intercepting OLED black dim-veil alpha for Display 1 / bottom screen brightness
+ * so bottom brightness responds reliably even on Android dual-screen builds where per-window
+ * `screenBrightness` is ignored on secondary displays.
+ */
+fun computeBottomScreenDimVeilAlpha(brightnessFraction: Float?): Float {
+    if (brightnessFraction == null) return 0f
+    val clamped = brightnessFraction.coerceIn(0.05f, 1.0f)
+    return (((1.0f - clamped) / 0.95f) * 0.86f).coerceIn(0f, 0.86f)
+}
 
 class SecondaryDisplayActivity : ComponentActivity() {
 
@@ -539,7 +551,8 @@ class SecondaryDisplayActivity : ComponentActivity() {
                         buttonGlyphStyle = uiState.settings.buttonGlyphStyle,
                         buttonGlyphGeneration = uiState.settings.resolvedGlyphGeneration,
                         swapConfirmBackButtons = uiState.settings.swapConfirmBackButtons,
-                        isDualScreenActive = uiState.isDualSimulatedOrActive
+                        isDualScreenActive = uiState.isDualSimulatedOrActive,
+                        use24HourClock = uiState.settings.use24HourClock
                     ) {
                         ProvideThorDisplayMetrics {
                         val secondaryRootFocusRequester = remember { FocusRequester() }
@@ -564,6 +577,11 @@ class SecondaryDisplayActivity : ComponentActivity() {
                                 window.attributes = lp
                             }
                         }
+                        val bottomDimVeilAlpha by androidx.compose.animation.core.animateFloatAsState(
+                            targetValue = computeBottomScreenDimVeilAlpha(bottomWindowBrightness),
+                            animationSpec = androidx.compose.animation.core.tween(durationMillis = 120),
+                            label = "bottomScreenDimVeilAlpha"
+                        )
 
                         Box(
                             modifier = Modifier
@@ -586,6 +604,14 @@ class SecondaryDisplayActivity : ComponentActivity() {
                                     callbacks = callbacks,
                                     isSecondaryCompanionOnly = true
                                 )
+                                if (bottomDimVeilAlpha > 0.002f) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = bottomDimVeilAlpha))
+                                            .testTag("bottom_screen_brightness_dim_veil")
+                                    )
+                                }
                             }
                         }
                     }

@@ -16,12 +16,15 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -185,28 +188,35 @@ fun SetupWizardIntroOverlay(
 
 /**
  * Synced Setup Wizard completion outro (~2.0s):
- * Smooth cyan-to-mint radial bloom dissolving cleanly into your game library across both screens.
+ * Driven from a single shared monotonic [startElapsedMs] clock so Top and Bottom screens stay
+ * phase-locked across independent Compose UI trees. Top renders the Infinity logo bloom;
+ * Bottom mirrors the synced cyan-to-mint glow pulse wave only (no duplicate logo).
  */
 @Composable
 fun SetupWizardOutroOverlay(
     isCompanion: Boolean,
+    startElapsedMs: Long = 0L,
     modifier: Modifier = Modifier
 ) {
-    val bloomProgress = remember { Animatable(0f) }
-    val fadeAlpha = remember { Animatable(1f) }
+    val fallbackStartMs = remember(startElapsedMs) {
+        if (startElapsedMs > 0L) startElapsedMs
+        else runCatching { SystemClock.elapsedRealtime() }.getOrDefault(0L)
+    }
+    var bloomProgress by remember(fallbackStartMs) { mutableFloatStateOf(0f) }
+    var fadeAlpha by remember(fallbackStartMs) { mutableFloatStateOf(1f) }
 
-    LaunchedEffect(Unit) {
-        launch {
-            bloomProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 1_700, easing = CinematicEaseOut)
-            )
+    LaunchedEffect(fallbackStartMs) {
+        while (true) {
+            withFrameNanos {
+                val now = runCatching { SystemClock.elapsedRealtime() }.getOrDefault(fallbackStartMs)
+                val elapsed = (now - fallbackStartMs).coerceAtLeast(0L)
+                val bloomLinear = (elapsed.toFloat() / 1_700f).coerceIn(0f, 1f)
+                bloomProgress = CinematicEaseOut.transform(bloomLinear)
+                val fadeLinear = ((elapsed - 520L).coerceAtLeast(0L).toFloat() / 1_480f).coerceIn(0f, 1f)
+                fadeAlpha = (1f - CinematicEaseInOut.transform(fadeLinear)).coerceIn(0f, 1f)
+            }
+            if (fadeAlpha <= 0.001f && bloomProgress >= 0.999f) break
         }
-        delay(520L)
-        fadeAlpha.animateTo(
-            targetValue = 0f,
-            animationSpec = tween(durationMillis = 1_480, easing = CinematicEaseInOut)
-        )
     }
 
     val cyan = InfinityColors.ElectricCyan
@@ -217,26 +227,26 @@ fun SetupWizardOutroOverlay(
         modifier = modifier
             .fillMaxSize()
             .focusProperties { canFocus = false }
-            .graphicsLayer { alpha = fadeAlpha.value }
+            .graphicsLayer { alpha = fadeAlpha }
             .testTag(if (isCompanion) "wizard_outro_overlay_companion" else "wizard_outro_overlay_top")
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val p = bloomProgress.value
+            val p = bloomProgress
             val veilAlpha = (0.94f - p * 0.72f).coerceIn(0f, 0.94f)
             drawRect(color = InfinityColors.ObsidianBase.copy(alpha = veilAlpha))
 
             val cx = size.width * 0.5f
-            val cy = size.height * 0.5f
-            val maxR = size.maxDimension * 0.78f
+            val cy = if (isCompanion) size.height * 0.22f else size.height * 0.5f
+            val maxR = size.maxDimension * if (isCompanion) 0.92f else 0.78f
 
             // Smooth cyan-to-mint radial bloom opening straight into Local Library
             val bloomR = (maxR * (0.16f + p * 0.98f)).coerceAtLeast(1f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (0.28f * (1f - p)).coerceAtLeast(0f)),
-                        cyan.copy(alpha = (0.42f * (1f - p * 0.58f)).coerceAtLeast(0f)),
-                        mint.copy(alpha = (0.30f * (1f - p * 0.52f)).coerceAtLeast(0f)),
+                        Color.White.copy(alpha = ((if (isCompanion) 0.18f else 0.28f) * (1f - p)).coerceAtLeast(0f)),
+                        cyan.copy(alpha = ((if (isCompanion) 0.36f else 0.42f) * (1f - p * 0.58f)).coerceAtLeast(0f)),
+                        mint.copy(alpha = ((if (isCompanion) 0.26f else 0.30f) * (1f - p * 0.52f)).coerceAtLeast(0f)),
                         Color.Transparent
                     ),
                     center = Offset(cx, cy),
@@ -246,7 +256,24 @@ fun SetupWizardOutroOverlay(
                 center = Offset(cx, cy)
             )
 
-            // Single refined cyan-to-mint whisper bloom halo ring
+            // Cross-hinge glow bridge linking Display 0 bottom edge into Display 1 top edge
+            val hingeY = if (isCompanion) -size.height * 0.04f else size.height * 1.04f
+            val hingeR = (size.width * (0.42f + p * 0.52f)).coerceAtLeast(1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        cyan.copy(alpha = (0.34f * (1f - p * 0.55f)).coerceAtLeast(0f)),
+                        mint.copy(alpha = (0.20f * (1f - p * 0.55f)).coerceAtLeast(0f)),
+                        Color.Transparent
+                    ),
+                    center = Offset(cx, hingeY),
+                    radius = hingeR
+                ),
+                radius = hingeR,
+                center = Offset(cx, hingeY)
+            )
+
+            // Refined cyan-to-mint whisper bloom halo ring
             val ringR = (maxR * (0.14f + p * 0.72f)).coerceAtLeast(1f)
             drawCircle(
                 brush = Brush.sweepGradient(
@@ -255,28 +282,30 @@ fun SetupWizardOutroOverlay(
                 ),
                 radius = ringR,
                 center = Offset(cx, cy),
-                alpha = (0.55f * (1f - p)).coerceIn(0f, 0.55f),
+                alpha = ((if (isCompanion) 0.42f else 0.55f) * (1f - p)).coerceIn(0f, 0.55f),
                 style = Stroke(width = (2.5.dp.toPx() * (1f - p * 0.5f)).coerceAtLeast(1f))
             )
         }
 
-        // Compact Infinity emblem gliding softly over the full-screen bloom with zero clipped halo box
-        Box(
-            modifier = Modifier.graphicsLayer {
-                val p = bloomProgress.value
-                val zoomScale = 0.94f + p * 0.34f
-                scaleX = zoomScale
-                scaleY = zoomScale
-                alpha = (1f - p * 1.12f).coerceIn(0f, 1f)
+        // Top screen shows the Infinity emblem blooming; Bottom screen mirrors the glow pulse wave only
+        if (!isCompanion) {
+            Box(
+                modifier = Modifier.graphicsLayer {
+                    val p = bloomProgress
+                    val zoomScale = 0.94f + p * 0.34f
+                    scaleX = zoomScale
+                    scaleY = zoomScale
+                    alpha = (1f - p * 1.12f).coerceIn(0f, 1f)
+                }
+            ) {
+                InfinityBrandMark(
+                    width = 148.dp,
+                    height = 76.dp,
+                    accent = cyan,
+                    showAmbientHalo = false,
+                    contentDescriptionText = null
+                )
             }
-        ) {
-            InfinityBrandMark(
-                width = if (isCompanion) 104.dp else 148.dp,
-                height = if (isCompanion) 54.dp else 76.dp,
-                accent = cyan,
-                showAmbientHalo = false,
-                contentDescriptionText = null
-            )
         }
     }
 }

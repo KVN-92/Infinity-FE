@@ -966,6 +966,33 @@ private fun DisplayTabMenu(
         modifier = Modifier.testTag("companion_telemetry_master_toggle")
     )
 
+    val use24HourClock = uiState.settings.use24HourClock
+    val fClockFormat = focusScope.item(
+        "disp_clock_format_24h", 44,
+        meta = FocusedSettingsItemMeta(
+            key = "disp_clock_format_24h",
+            title = "Clock Format",
+            description = "Choose between 12-hour clock with AM/PM (default) and 24-hour military time in the top-right status bar.",
+            currentValue = if (use24HourClock) "24-Hour" else "12-Hour",
+            kind = SettingsControlKind.TOGGLE,
+            confirmLabel = "Switch",
+            secondaryLabel = if (use24HourClock) "Reset" else null
+        ),
+        onSecondary = if (use24HourClock) ({ actions.onSetUse24HourClock(false) }) else null
+    ) { actions.onSetUse24HourClock(!use24HourClock) }
+    ConsoleToggleRow(
+        title = "Use 24-Hour Clock",
+        subtitle = if (use24HourClock) "Showing 24-hour time (e.g. 14:30) in the status HUD" else "Showing 12-hour time (e.g. 2:30 PM) — default",
+        checked = use24HourClock,
+        onCheckedChange = {
+            actions.onTouchInput()
+            actions.onSetUse24HourClock(it)
+        },
+        isFocused = fClockFormat,
+        confirmGlyph = glyphs.confirm,
+        modifier = Modifier.testTag("settings_clock_format_toggle")
+    )
+
     // ── Bottom App Dock (Dual-Screen) ────────────────────────────────────────
     if (isDualScreenMode) {
         val slotCount = uiState.settings.bottomDockSlotCount.coerceIn(
@@ -1315,7 +1342,7 @@ private fun ControlsTabMenu(
         meta = FocusedSettingsItemMeta(
             key = "ctrl_glyphs",
             title = "Button Icon Style",
-            description = "Choose AYN Handheld, Xbox, PlayStation, or Nintendo Switch button icons across every menu and prompt bar.",
+            description = "Choose Android, Xbox, PlayStation, or Nintendo Switch button icons across every menu and prompt bar.",
             currentValue = currentGlyphText,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Switch",
@@ -1335,7 +1362,7 @@ private fun ControlsTabMenu(
     ConsoleStepperRow(
         title = "Button Icon Style",
         currentValue = currentGlyphText,
-        subtitle = "AYN Handheld, Xbox, PlayStation, or Nintendo Switch button caps",
+        subtitle = "Android, Xbox, PlayStation, or Nintendo Switch button caps",
         isFocused = fGlyph,
         secondaryBadgeLabel = if (currentStyle != ButtonGlyphStyle.GENERIC) "${glyphs.favorite} Reset" else null,
         onStep = { delta ->
@@ -1638,7 +1665,7 @@ private fun AudioTabMenu(
 
     ConsoleSettingsSectionHeader(
         title = "UI Sound Profile & Volume",
-        subtitle = "Switch Crisp clicks, SteamOS Matte ticks, or Warm Marimba • 0% mutes cleanly"
+        subtitle = "Subtle watch ticks, Airy Sweep, Switch Crisp, SteamOS Matte, or Warm Marimba • 0% mutes cleanly"
     )
 
     val profiles = UiSoundProfile.entries
@@ -1652,23 +1679,23 @@ private fun AudioTabMenu(
         meta = FocusedSettingsItemMeta(
             key = "audio_sound_profile",
             title = "UI Sound Profile",
-            description = "Choose between snappy Nintendo Switch-inspired clicks (default), understated SteamOS Matte ticks, or Warm Marimba plucks.",
+            description = "Choose between Subtle Tick directional watch ticks (default), soft Airy Sweep, Switch Crisp clicks, SteamOS Matte, or Warm Marimba.",
             currentValue = currentProfile.shortLabel,
             kind = SettingsControlKind.STEPPER,
             confirmLabel = "Switch",
-            secondaryLabel = if (currentProfile != UiSoundProfile.SWITCH_CRISP) "Reset" else null
+            secondaryLabel = if (currentProfile != UiSoundProfile.SUBTLE_TICK) "Reset" else null
         ),
         onStep = stepProfile,
-        onSecondary = if (currentProfile != UiSoundProfile.SWITCH_CRISP) {
-            { actions.onSetUiSoundProfile(UiSoundProfile.SWITCH_CRISP) }
+        onSecondary = if (currentProfile != UiSoundProfile.SUBTLE_TICK) {
+            { actions.onSetUiSoundProfile(UiSoundProfile.SUBTLE_TICK) }
         } else null
     ) { stepProfile(1) }
     ConsoleStepperRow(
         title = "UI Sound Profile",
         currentValue = currentProfile.shortLabel,
-        subtitle = "Switch Crisp handheld clicks (default), SteamOS Matte, or Warm Marimba",
+        subtitle = "Subtle directional watch ticks (default), Airy Sweep, Switch Crisp, SteamOS, or Marimba",
         isFocused = fProfile,
-        secondaryBadgeLabel = if (currentProfile != UiSoundProfile.SWITCH_CRISP) "${glyphs.favorite} Reset" else null,
+        secondaryBadgeLabel = if (currentProfile != UiSoundProfile.SUBTLE_TICK) "${glyphs.favorite} Reset" else null,
         onStep = { delta ->
             actions.onTouchInput()
             stepProfile(delta)

@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -69,6 +70,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -180,9 +182,11 @@ internal data class WizardStepMeta(
 )
 
 private val WizardBrandViolet = Color(0xFFA855F7)
+private val WizardBrandVioletSoft = Color(0xFFC084FC)
 private val WizardEmeraldMint = Color(0xFF34D399)
 private val WizardCoralRed = Color(0xFFFB7185)
-private val WizardTrophyGold = Color(0xFFFBBF24)
+private val WizardTrophyGold = Color(0xFFF5B82E)
+private val WizardTrophyGoldSoft = Color(0xFFFDE047)
 
 internal fun wizardStepMetaFor(
     step: Int
@@ -215,7 +219,7 @@ internal fun wizardStepMetaFor(
         step = 4,
         title = "Game Folders",
         subtitle = "Live storage meters, ROM folders & ES-DE console folders",
-        accent = InfinityColors.RaAccent,
+        accent = Color(InfinityColors.CyberTealArgb),
         secondaryAccent = WizardEmeraldMint,
         icon = Icons.Rounded.FolderCopy
     )
@@ -266,6 +270,8 @@ fun SetupWizardScreen(
     val wiz = uiState.coordinator.setupWizard
     val step = wiz.currentStep.coerceIn(1, SetupWizardUiState.TOTAL_STEPS)
     val meta = wizardStepMetaFor(step)
+    var hoveredOnlineService by remember { mutableStateOf("romm") }
+    val effectiveOnlineService = wiz.editingOnlineService ?: hoveredOnlineService
     val animatedAccent by animateColorAsState(
         targetValue = meta.accent,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
@@ -275,6 +281,26 @@ fun SetupWizardScreen(
         targetValue = meta.secondaryAccent,
         animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
         label = "wizardStepSecondary"
+    )
+    val targetBackdropAccent = if (step == 6) {
+        if (effectiveOnlineService == "ra") WizardTrophyGold else WizardBrandViolet
+    } else {
+        meta.accent
+    }
+    val targetBackdropSecondary = if (step == 6) {
+        if (effectiveOnlineService == "ra") WizardTrophyGoldSoft else WizardBrandVioletSoft
+    } else {
+        meta.secondaryAccent
+    }
+    val animatedBackdropAccent by animateColorAsState(
+        targetValue = targetBackdropAccent,
+        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        label = "wizardBackdropGlowAccent"
+    )
+    val animatedBackdropSecondary by animateColorAsState(
+        targetValue = targetBackdropSecondary,
+        animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing),
+        label = "wizardBackdropGlowSecondary"
     )
     val glyphs = buttonGlyphsFor(
         generation = LocalButtonGlyphGeneration.current,
@@ -409,9 +435,9 @@ fun SetupWizardScreen(
                 .testTag("setup_wizard_screen")
                 .fillMaxSize()
                 .topHingeBridgedBackdrop(
-                    accent = animatedAccent,
-                    secondaryAccent = animatedSecondary,
-                    hingeGlowStrength = 0.24f
+                    accent = animatedBackdropAccent,
+                    secondaryAccent = animatedBackdropSecondary,
+                    hingeGlowStrength = if (step == 6) 0.30f else 0.24f
                 )
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -511,7 +537,12 @@ fun SetupWizardScreen(
                                 uiState = uiState,
                                 viewModel = viewModel,
                                 compactWidth = compactWidth,
-                                compact = compact
+                                compact = compact,
+                                onHoveredServiceChange = { service ->
+                                    if (hoveredOnlineService != service) {
+                                        hoveredOnlineService = service
+                                    }
+                                }
                             )
                             7 -> WizardSoundAndControlsStep(
                                 scope = scope,
@@ -722,6 +753,16 @@ private fun SetupWizardTopBar(
             }
 
             // Quiet borderless telemetry strip matching the redesigned main HUD
+            val wizardUse24Hour = com.infinityfe.app.ui.theme.LocalUse24HourClock.current
+            val wizardClockText = remember(telemetry.clockText, wizardUse24Hour) {
+                com.infinityfe.app.ui.components.formatHudClockText(telemetry.clockText, wizardUse24Hour)
+            }
+            val wizardBatteryTint = when {
+                telemetry.isCharging -> InfinityColors.Success
+                telemetry.batteryPercent < 15 -> InfinityColors.Danger
+                telemetry.batteryPercent < 25 -> InfinityColors.Warning
+                else -> Color.White.copy(alpha = 0.88f)
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -732,19 +773,30 @@ private fun SetupWizardTopBar(
                     tint = if (telemetry.isWifiConnected) Color.White.copy(alpha = 0.92f) else InfinityColors.TextMuted,
                     modifier = Modifier.size(13.dp)
                 )
-                Text(
-                    text = "${telemetry.batteryPercent}%",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = InfinityMonoFont,
-                        fontFeatureSettings = "tnum",
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 11.sp
-                    ),
-                    color = Color.White.copy(alpha = 0.88f)
-                )
-                if (telemetry.clockText.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    com.infinityfe.app.ui.components.HudDrainingBatteryIcon(
+                        batteryPercent = telemetry.batteryPercent,
+                        isCharging = telemetry.isCharging,
+                        tint = wizardBatteryTint,
+                        compact = true
+                    )
                     Text(
-                        text = telemetry.clockText,
+                        text = "${telemetry.batteryPercent}%",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = InfinityMonoFont,
+                            fontFeatureSettings = "tnum",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 11.sp
+                        ),
+                        color = wizardBatteryTint
+                    )
+                }
+                if (wizardClockText.isNotBlank()) {
+                    Text(
+                        text = wizardClockText,
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontFamily = InfinityMonoFont,
                             fontFeatureSettings = "tnum",
@@ -1152,8 +1204,8 @@ internal fun WizardStepScaffold(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+                    .padding(horizontal = 2.dp, vertical = 1.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp),
                 content = content
             )
         }
@@ -1161,7 +1213,7 @@ internal fun WizardStepScaffold(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 2.dp, vertical = if (compact) 6.dp else 8.dp)
+                .padding(horizontal = 2.dp, vertical = if (compact) 4.dp else 6.dp)
         ) {
             footer()
         }
@@ -1184,18 +1236,40 @@ private fun WizardWelcomeStep(
     var devLastTapMs by remember { mutableLongStateOf(0L) }
     val (idx, focused) = scope.register("welcome_start", row = 0, col = 0, action = onStart)
 
-    Box(
+    BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
             .padding(
-                horizontal = if (compact) 12.dp else 36.dp,
-                vertical = if (compact) 4.dp else 10.dp
+                horizontal = if (compact) 12.dp else 32.dp,
+                vertical = if (compact) 2.dp else 6.dp
             )
     ) {
+        val tightHeight = maxHeight < 340.dp
+        val ultraTightHeight = maxHeight < 290.dp
+        val logoWidth = when {
+            ultraTightHeight -> 132.dp
+            tightHeight -> 152.dp
+            compact -> 166.dp
+            else -> 196.dp
+        }
+        val stackSpacing = when {
+            ultraTightHeight -> 6.dp
+            tightHeight -> 8.dp
+            compact -> 10.dp
+            else -> 14.dp
+        }
+        val featureRowVertPad = when {
+            ultraTightHeight -> 4.dp
+            tightHeight -> 6.dp
+            compact -> 7.dp
+            else -> 10.dp
+        }
+        val compactFeatureCols = compact || tightHeight
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 18.dp),
+            verticalArrangement = Arrangement.spacedBy(stackSpacing),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 780.dp)
@@ -1222,7 +1296,7 @@ private fun WizardWelcomeStep(
                     }
             ) {
                 InfinityFullLogoLockup(
-                    width = if (compact) 168.dp else 232.dp,
+                    width = logoWidth,
                     showAmbientHalo = true,
                     haloAlpha = 0.28f,
                     contentDescriptionText = "Infinity Launcher Logo"
@@ -1230,57 +1304,59 @@ private fun WizardWelcomeStep(
             }
 
             Text(
-                text = "Your all-in-one handheld frontend for retro and Android games. Let's configure your displays, folders, emulators, and controls in a few quick steps.",
+                text = "Welcome to Infinity — your new handheld home for every classic and Android game you love. Let's get your screens, folders, and controls feeling just right in a few quick steps.",
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = if (compact) 12.sp else 13.5.sp,
-                    lineHeight = if (compact) 17.sp else 20.sp
+                    fontSize = if (compactFeatureCols) 11.5.sp else 13.sp,
+                    lineHeight = if (compactFeatureCols) 16.sp else 19.sp
                 ),
                 color = InfinityColors.TextSecondary,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = 620.dp)
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 640.dp)
             )
 
-            // Unboxed hairline feature columns
+            // Unboxed compact hairline feature columns
             Column(modifier = Modifier.fillMaxWidth()) {
                 FramelessHairlineDivider(accent = accent, alpha = 0.11f)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(IntrinsicSize.Min)
-                        .padding(vertical = if (compact) 8.dp else 12.dp),
+                        .padding(vertical = featureRowVertPad),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     WelcomeFeatureColumn(
                         title = "DUAL-SCREEN",
-                        detail = "Top 120Hz showcase synced with bottom touch companion",
+                        detail = "Top game showcase synced with bottom touch companion",
                         accent = InfinityColors.ElectricCyan,
-                        compact = compact,
+                        compact = compactFeatureCols,
                         modifier = Modifier.weight(1f)
                     )
                     FramelessVerticalHairline(
                         alpha = 0.10f,
                         modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 2.dp)
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
                             .fillMaxHeight()
                     )
                     WelcomeFeatureColumn(
                         title = "AUTO ARTWORK",
                         detail = "Authentic box art, screenshots & clean console shelves",
                         accent = WizardBrandViolet,
-                        compact = compact,
+                        compact = compactFeatureCols,
                         modifier = Modifier.weight(1f)
                     )
                     FramelessVerticalHairline(
                         alpha = 0.10f,
                         modifier = Modifier
-                            .padding(horizontal = 14.dp, vertical = 2.dp)
+                            .padding(horizontal = 12.dp, vertical = 2.dp)
                             .fillMaxHeight()
                     )
                     WelcomeFeatureColumn(
                         title = "TROPHIES & CLOUD",
                         detail = "RomM personal cloud & RetroAchievements tracking",
                         accent = WizardEmeraldMint,
-                        compact = compact,
+                        compact = compactFeatureCols,
                         modifier = Modifier.weight(1f)
                     )
                 }

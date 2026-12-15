@@ -168,7 +168,7 @@ fun buildGroupedEmulatorOptions(
             isCoreDetectedOnDisk = isCoreDetected,
             detectionSource = source
         )
-    }
+    }.filter { item -> !item.profile.onlyShowWhenInstalled || item.isInstalled }
 
     // Priority mirrors EmulatorAutoDetector & EmulatorLauncher:
     //  1) Explicit installed platformDefaultId (when passed for per-game picker)

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +28,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -144,7 +144,8 @@ data class CylindricalItemRenderState<T : Any>(
     val itemIndex: Int,
     val isCentered: Boolean,
     val projection: CylindricalSlotProjection,
-    val requestCenterOrActivate: (onAlreadyCentered: () -> Unit) -> Unit
+    val requestCenterOrActivate: (onAlreadyCentered: () -> Unit) -> Unit,
+    val projectionProvider: () -> CylindricalSlotProjection = { projection }
 )
 
 fun computeMaxHeroSlotWidthDp(
@@ -261,10 +262,12 @@ fun evaluateCylindricalSlotProjection(
     )
 }
 
-fun Modifier.carouselStageBlur(blurRadiusDp: Float): Modifier {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || blurRadiusDp <= 0.15f) return this
-    return this.blur(radius = blurRadiusDp.dp)
-}
+/**
+ * Preserved as a zero-allocation pass-through: dynamic per-frame GPU `RenderEffect` blur
+ * across 6 flanking 3D cards caused visible carousel frame drops, while perspective scale,
+ * alpha fade, and depth dim veil already deliver clean OLED depth-of-field at full frame rate.
+ */
+fun Modifier.carouselStageBlur(blurRadiusDp: Float): Modifier = this
 
 @Composable
 fun <T : Any> Cylindrical3DBoxCarouselStage(
@@ -369,16 +372,39 @@ fun <T : Any> Cylindrical3DBoxCarouselStage(
         }
     }
 
-    val currentPos = ringPosition.value
-    val visibleSlots = remember(count, currentPos, circularWrap) {
-        visibleCylindricalRingSlots(
-            itemCount = count,
-            ringPosition = currentPos,
-            circularWrap = circularWrap
-        )
+    // Discrete slot tracking: ONLY recomposes when crossing a whole slot boundary instead of 60-120x/sec.
+    val nearestCenterVirtualSlot by remember(count, circularWrap) {
+        derivedStateOf { ringPosition.value.roundToInt() }
     }
-
-    val nearestCenterVirtualSlot = currentPos.roundToInt()
+    val isCarouselSettled by remember(count, circularWrap) {
+        derivedStateOf {
+            !isTouchDragging && abs(ringPosition.value - ringPosition.value.roundToInt()) < 0.045f
+        }
+    }
+    val visibleSlots = remember(count, nearestCenterVirtualSlot, circularWrap) {
+        if (count <= 0) {
+            emptyList()
+        } else {
+            val candidates = ((nearestCenterVirtualSlot - 4)..(nearestCenterVirtualSlot + 4)).mapNotNull { slot ->
+                val itemIndex = if (circularWrap) {
+                    slot.mod(count)
+                } else {
+                    if (slot !in 0 until count) return@mapNotNull null
+                    slot
+                }
+                CylindricalVisibleSlot(
+                    virtualSlot = slot,
+                    itemIndex = itemIndex,
+                    signedOffset = (slot - nearestCenterVirtualSlot).toFloat()
+                )
+            }
+            val seen = HashSet<Int>(candidates.size)
+            candidates
+                .sortedBy { abs(it.signedOffset) }
+                .filter { seen.add(it.itemIndex) }
+                .sortedBy { it.virtualSlot }
+        }
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -439,46 +465,70 @@ fun <T : Any> Cylindrical3DBoxCarouselStage(
         for (slot in visibleSlots) {
             val item = items.getOrNull(slot.itemIndex) ?: continue
             key(slot.virtualSlot, itemKey(item)) {
-                val projection = evaluateCylindricalSlotProjection(
-                    signedOffset = slot.signedOffset,
-                    stageWidthPx = stageWidthPx,
-                    heroSlotWidthPx = heroSlotWidthPx
-                )
+                val settledProjection = remember(slot.virtualSlot, nearestCenterVirtualSlot, stageWidthPx, heroSlotWidthPx) {
+                    evaluateCylindricalSlotProjection(
+                        signedOffset = (slot.virtualSlot - nearestCenterVirtualSlot).toFloat(),
+                        stageWidthPx = stageWidthPx,
+                        heroSlotWidthPx = heroSlotWidthPx
+                    )
+                }
+                val liveProjectionProvider = remember(slot.virtualSlot, stageWidthPx, heroSlotWidthPx, ringPosition) {
+                    {
+                        evaluateCylindricalSlotProjection(
+                            signedOffset = slot.virtualSlot - ringPosition.value,
+                            stageWidthPx = stageWidthPx,
+                            heroSlotWidthPx = heroSlotWidthPx
+                        )
+                    }
+                }
                 val isCentered = if (circularWrap) {
                     slot.virtualSlot == nearestCenterVirtualSlot && slot.itemIndex == safeActiveIndex
                 } else {
-                    slot.itemIndex == safeActiveIndex && abs(slot.signedOffset) < 0.55f
+                    slot.itemIndex == safeActiveIndex && slot.virtualSlot == nearestCenterVirtualSlot
                 }
 
-                val requestCenterOrActivate: (() -> Unit) -> Unit = { onAlreadyCentered ->
-                    if (slot.itemIndex == safeActiveIndex && abs(slot.signedOffset) < 0.35f) {
-                        onAlreadyCentered()
-                    } else {
-                        onSelectIndex(slot.itemIndex)
-                        coroutineScope.launch {
-                            runCatching {
-                                ringPosition.animateTo(
-                                    targetValue = slot.virtualSlot.toFloat(),
-                                    animationSpec = ConsoleMotion.CarouselSnapSpring
-                                )
+                val requestCenterOrActivate: (() -> Unit) -> Unit = remember(
+                    slot.itemIndex,
+                    slot.virtualSlot,
+                    safeActiveIndex,
+                    ringPosition
+                ) {
+                    { onAlreadyCentered ->
+                        val liveSignedOffset = slot.virtualSlot - ringPosition.value
+                        if (slot.itemIndex == safeActiveIndex && abs(liveSignedOffset) < 0.35f) {
+                            onAlreadyCentered()
+                        } else {
+                            latestOnSelectIndex(slot.itemIndex)
+                            coroutineScope.launch {
+                                runCatching {
+                                    ringPosition.animateTo(
+                                        targetValue = slot.virtualSlot.toFloat(),
+                                        animationSpec = ConsoleMotion.CarouselSnapSpring
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                val renderState = CylindricalItemRenderState(
-                    item = item,
-                    itemIndex = slot.itemIndex,
-                    isCentered = isCentered,
-                    projection = projection,
-                    requestCenterOrActivate = requestCenterOrActivate
-                )
+                val renderState = remember(item, slot.itemIndex, isCentered, settledProjection, requestCenterOrActivate, liveProjectionProvider) {
+                    CylindricalItemRenderState(
+                        item = item,
+                        itemIndex = slot.itemIndex,
+                        isCentered = isCentered,
+                        projection = settledProjection,
+                        requestCenterOrActivate = requestCenterOrActivate,
+                        projectionProvider = liveProjectionProvider
+                    )
+                }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .offset { IntOffset(projection.translationXPx.roundToInt(), 0) }
-                        .zIndex(projection.zIndex)
+                        .offset {
+                            IntOffset(liveProjectionProvider().translationXPx.roundToInt(), 0)
+                        }
+                        .zIndex(settledProjection.zIndex)
                 ) {
                     Box(
                         modifier = Modifier
@@ -491,7 +541,7 @@ fun <T : Any> Cylindrical3DBoxCarouselStage(
 
                     Spacer(modifier = Modifier.height(shadowGap))
 
-                    if (isCentered && heroReflectionContent != null) {
+                    if (isCentered && isCarouselSettled && heroReflectionContent != null) {
                         Box(
                             contentAlignment = Alignment.TopCenter,
                             modifier = Modifier
@@ -499,7 +549,8 @@ fun <T : Any> Cylindrical3DBoxCarouselStage(
                                 .height(shadowHeight)
                         ) {
                             CylindricalFloorShadow(
-                                projection = projection,
+                                projection = settledProjection,
+                                projectionProvider = liveProjectionProvider,
                                 isCentered = true,
                                 rimTint = animatedSpotlightPrimary,
                                 modifier = Modifier
@@ -510,7 +561,8 @@ fun <T : Any> Cylindrical3DBoxCarouselStage(
                         }
                     } else {
                         CylindricalFloorShadow(
-                            projection = projection,
+                            projection = settledProjection,
+                            projectionProvider = liveProjectionProvider,
                             isCentered = isCentered,
                             rimTint = if (isCentered) animatedSpotlightPrimary else null,
                             modifier = Modifier
@@ -643,14 +695,16 @@ fun CylindricalFloorShadow(
     projection: CylindricalSlotProjection,
     isCentered: Boolean,
     rimTint: Color? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    projectionProvider: () -> CylindricalSlotProjection = { projection }
 ) {
     Box(
         modifier = modifier
             .graphicsLayer {
-                scaleX = projection.shadowScale
-                scaleY = 0.72f + 0.28f * projection.shadowScale
-                alpha = projection.shadowAlpha.coerceIn(0f, 1f)
+                val p = projectionProvider()
+                scaleX = p.shadowScale
+                scaleY = 0.72f + 0.28f * p.shadowScale
+                alpha = p.shadowAlpha.coerceIn(0f, 1f)
             }
             .drawWithCache {
                 val cx = size.width * 0.5f

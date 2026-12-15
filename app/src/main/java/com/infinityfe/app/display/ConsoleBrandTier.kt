@@ -166,9 +166,9 @@ fun classifyBrandTier(tile: ConsoleTileInfo): ConsoleBrandTier {
     return when (tile.kind) {
         ConsoleTileKind.ALL_GAMES_FOLDER,
         ConsoleTileKind.FAVORITES_FOLDER,
-        ConsoleTileKind.RECENT_FOLDER,
-        ConsoleTileKind.COLLECTIONS_FOLDER -> ConsoleBrandTier.QUICK_VIEWS
+        ConsoleTileKind.COLLECTIONS_FOLDER,
         ConsoleTileKind.ANDROID_GAMES,
+        ConsoleTileKind.RECENT_FOLDER -> ConsoleBrandTier.QUICK_VIEWS
         ConsoleTileKind.CUSTOM_FOLDER -> ConsoleBrandTier.ATARI_ARCADE_OTHER
         ConsoleTileKind.CONSOLES_FOLDER,
         ConsoleTileKind.CONSOLE_CATEGORY -> ConsoleBrandTier.QUICK_VIEWS
@@ -184,8 +184,9 @@ private fun quickViewSortRank(tile: ConsoleTileInfo): Int = when (tile.kind) {
     ConsoleTileKind.ALL_GAMES_FOLDER -> 0
     ConsoleTileKind.FAVORITES_FOLDER -> 1
     ConsoleTileKind.COLLECTIONS_FOLDER -> 2
-    ConsoleTileKind.RECENT_FOLDER -> 3
-    else -> 4
+    ConsoleTileKind.ANDROID_GAMES -> 3
+    ConsoleTileKind.RECENT_FOLDER -> 4
+    else -> 5
 }
 
 /**

@@ -105,6 +105,7 @@ data class SettingsActions(
     val onSetAutoYieldDualScreenEmulators: (Boolean) -> Unit,
     val onSetConfirmGameSwitch: (Boolean) -> Unit = {},
     val onSetCompanionTelemetryBarEnabled: (Boolean) -> Unit = {},
+    val onSetUse24HourClock: (Boolean) -> Unit = {},
     val onSetAutoImportLocalMedia: (Boolean) -> Unit,
     val onSaveScraperCredentials: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },
     val onTestAndSaveSteamGridDb: (steamGridKey: String, ssUser: String, ssPass: String) -> Unit = { _, _, _ -> },

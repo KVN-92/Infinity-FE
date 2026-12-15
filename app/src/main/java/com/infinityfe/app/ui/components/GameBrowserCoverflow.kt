@@ -205,7 +205,7 @@ fun HolographicGameCoverflowStage(
                     ) { render ->
                         val game = render.item
                         val isCentered = render.isCentered
-                        val projection = render.projection
+                        val projectionProvider = render.projectionProvider
                         val requestCenterOrActivate = render.requestCenterOrActivate
                         val platform = platformsById[game.platformId]
                         val artPath = game.coverArtPath ?: game.screenshotPath ?: game.heroArtPath
@@ -219,7 +219,6 @@ fun HolographicGameCoverflowStage(
                         val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
                         val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
                         val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
-                        val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
                         val cartridgeColor = remember(game.platformId, platform?.accentHex, accent) {
                             resolvePlatformSignatureColor(game.platformId, platform?.accentHex, accent)
                         }
@@ -230,11 +229,12 @@ fun HolographicGameCoverflowStage(
                                 .height(boxHeight)
                                 .handheldFocusTilt(isFocused = isCentered, maxTiltDeg = 2.0f)
                                 .graphicsLayer {
+                                    val p = projectionProvider()
                                     cameraDistance = 14f * density.density
-                                    scaleX = projection.scale
-                                    scaleY = projection.scale
-                                    alpha = projection.alpha
-                                    rotationY = projection.rotationYDeg
+                                    scaleX = p.scale
+                                    scaleY = p.scale
+                                    alpha = p.alpha
+                                    rotationY = p.rotationYDeg
                                 }
                                 .drawBehind {
                                     if (isCentered) {
@@ -259,8 +259,9 @@ fun HolographicGameCoverflowStage(
                                 )
                                 .drawWithContent {
                                     drawContent()
-                                    if (projection.dimAlpha > 0.005f) {
-                                        drawRect(Color(0xFF080A0E).copy(alpha = projection.dimAlpha))
+                                    val d = projectionProvider().dimAlpha
+                                    if (d > 0.005f) {
+                                        drawRect(Color(0xFF080A0E).copy(alpha = d))
                                     }
                                     val outline = cardShape.createOutline(size, layoutDirection, this)
                                     drawOutline(
@@ -301,17 +302,14 @@ fun HolographicGameCoverflowStage(
                                             imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                                         }
                                     },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .carouselStageBlur(stageBlurDp)
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             } else {
                                 CartridgeFallbackCover(
                                     title = game.title,
                                     platformShortName = platform?.shortName ?: game.platformId.uppercase(),
                                     consoleColor = cartridgeColor,
-                                    compact = compactHeight,
-                                    modifier = Modifier.carouselStageBlur(stageBlurDp)
+                                    compact = compactHeight
                                 )
                             }
                             FocusedGameCoverBadges(
@@ -490,7 +488,7 @@ fun HolographicRommCoverflowStage(
                     ) { render ->
                         val rom = render.item
                         val isCentered = render.isCentered
-                        val projection = render.projection
+                        val projectionProvider = render.projectionProvider
                         val requestCenterOrActivate = render.requestCenterOrActivate
                         val localMatch = matchedLocalGameByRomId[rom.id]
                         val coverModel = remember(rom.coverUrl, authHeader, context) {
@@ -503,7 +501,6 @@ fun HolographicRommCoverflowStage(
                         val boxWidth = minOf(heroSlotWidth, maxBoxHeight * boxAspect)
                         val boxHeight = (boxWidth / boxAspect).coerceAtMost(maxBoxHeight)
                         val cardShape = RoundedCornerShape(if (compactHeight) 10.dp else 12.dp)
-                        val stageBlurDp = if (isCentered) 0f else projection.blurRadiusDp
                         val cartridgeColor = remember(rom.platformSlug, accent) {
                             resolvePlatformSignatureColor(rom.platformSlug, null, accent)
                         }
@@ -513,11 +510,12 @@ fun HolographicRommCoverflowStage(
                                 .width(boxWidth)
                                 .height(boxHeight)
                                 .graphicsLayer {
+                                    val p = projectionProvider()
                                     cameraDistance = 14f * density.density
-                                    scaleX = projection.scale
-                                    scaleY = projection.scale
-                                    alpha = projection.alpha
-                                    rotationY = projection.rotationYDeg
+                                    scaleX = p.scale
+                                    scaleY = p.scale
+                                    alpha = p.alpha
+                                    rotationY = p.rotationYDeg
                                 }
                                 .drawBehind {
                                     if (isCentered) {
@@ -542,8 +540,9 @@ fun HolographicRommCoverflowStage(
                                 )
                                 .drawWithContent {
                                     drawContent()
-                                    if (projection.dimAlpha > 0.005f) {
-                                        drawRect(Color(0xFF080A0E).copy(alpha = projection.dimAlpha))
+                                    val d = projectionProvider().dimAlpha
+                                    if (d > 0.005f) {
+                                        drawRect(Color(0xFF080A0E).copy(alpha = d))
                                     }
                                     val outline = cardShape.createOutline(size, layoutDirection, this)
                                     drawOutline(
@@ -585,17 +584,14 @@ fun HolographicRommCoverflowStage(
                                             imageNaturalAspect = d.intrinsicWidth.toFloat() / d.intrinsicHeight.toFloat()
                                         }
                                     },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .carouselStageBlur(stageBlurDp)
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             } else {
                                 CartridgeFallbackCover(
                                     title = rom.name,
                                     platformShortName = rom.platformSlug.uppercase(),
                                     consoleColor = cartridgeColor,
-                                    compact = compactHeight,
-                                    modifier = Modifier.carouselStageBlur(stageBlurDp)
+                                    compact = compactHeight
                                 )
                             }
                             if (localMatch != null) {

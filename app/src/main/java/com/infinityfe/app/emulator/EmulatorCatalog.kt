@@ -327,6 +327,18 @@ object EmulatorCatalog {
             uriMode = LaunchUriMode.CONTENT_URI_DATA,
             supportedPlatformIds = setOf("ps3"),
             usesDualScreen = false
+        ),
+        EmulatorProfile(
+            id = "hakux",
+            name = "hakuX (Original Xbox)",
+            packageName = "com.rfandango.haku_x",
+            packageAliases = listOf("com.rfandango.hakux", "com.hakux.xbox"),
+            activityName = "com.rfandango.haku_x.MainActivity",
+            action = "android.intent.action.VIEW",
+            uriMode = LaunchUriMode.CONTENT_URI_DATA,
+            supportedPlatformIds = setOf("xbox"),
+            usesDualScreen = false,
+            onlyShowWhenInstalled = true
         )
     )
 

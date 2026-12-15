@@ -510,6 +510,7 @@ internal fun InfinityViewModel.openQuickControlsImpl() {
 }
 
 internal fun InfinityViewModel.closeQuickControlsImpl() {
+    quickSliderHoldAccelerator.reset()
     if (coordinator.state.value.isQuickControlsOpen && coordinator.state.value.inputMode == InputMode.TOUCH) {
         InfinityAudioBridge.playUiSound(UiSoundKind.BACK)
     }
@@ -550,50 +551,117 @@ internal fun InfinityViewModel.visibleQuickControlItems(): List<QuickControlItem
     )
 }
 
+internal class QuickSliderHoldAccelerator(
+    private val resetGapMs: Long = 320L
+) {
+    private var lastItem: QuickControlItemId? = null
+    private var lastDirection: Int = 0
+    private var lastStepTimeMs: Long = Long.MIN_VALUE
+    private var consecutiveRepeats: Int = 0
+
+    fun nextStepPercent(
+        item: QuickControlItemId,
+        direction: Int,
+        nowMs: Long
+    ): Int {
+        val sign = if (direction >= 0) 1 else -1
+        val elapsed = if (lastStepTimeMs == Long.MIN_VALUE) Long.MAX_VALUE else nowMs - lastStepTimeMs
+        val isContinuation = item == lastItem &&
+            sign == lastDirection &&
+            elapsed in 0L..resetGapMs
+        consecutiveRepeats = if (isContinuation) consecutiveRepeats + 1 else 0
+        lastItem = item
+        lastDirection = sign
+        lastStepTimeMs = nowMs
+        return when {
+            consecutiveRepeats <= 1 -> 1
+            consecutiveRepeats == 2 -> 2
+            consecutiveRepeats == 3 -> 3
+            else -> 5
+        }
+    }
+
+    fun reset() {
+        lastItem = null
+        lastDirection = 0
+        lastStepTimeMs = Long.MIN_VALUE
+        consecutiveRepeats = 0
+    }
+}
+
+private fun quickStepNowMs(): Long =
+    runCatching { SystemClock.elapsedRealtime() }.getOrDefault(System.currentTimeMillis())
+
 internal fun InfinityViewModel.setQuickControlsFocusIndexImpl(index: Int) {
+    quickSliderHoldAccelerator.reset()
     val items = visibleQuickControlItems()
     coordinator.setQuickControlsFocusIndex(index, items.size)
 }
 
 internal fun InfinityViewModel.setQuickBrightnessImpl(fraction: Float) {
-    val clamped = fraction.coerceIn(0.08f, 1.0f)
+    val clamped = fraction.coerceIn(0.05f, 1.0f)
     coordinator.setQuickBrightnessOverride(clamped)
+    applyBottomScreenHardwareBrightness(clamped)
 }
 
 internal fun InfinityViewModel.setQuickTopBrightnessImpl(fraction: Float) {
-    val clamped = fraction.coerceIn(0.08f, 1.0f)
+    val clamped = fraction.coerceIn(0.05f, 1.0f)
     coordinator.setQuickTopBrightnessOverride(clamped)
 }
 
 internal fun InfinityViewModel.setQuickBottomBrightnessImpl(fraction: Float) {
-    val clamped = fraction.coerceIn(0.08f, 1.0f)
+    val clamped = fraction.coerceIn(0.05f, 1.0f)
     coordinator.setQuickBottomBrightnessOverride(clamped)
+    applyBottomScreenHardwareBrightness(clamped)
+}
+
+private fun InfinityViewModel.applyBottomScreenHardwareBrightness(fraction: Float) {
+    val byteVal = (fraction.coerceIn(0.05f, 1.0f) * 255f).roundToInt().coerceIn(13, 255)
+    runCatching {
+        val resolver = container.appContext.contentResolver
+        if (Settings.System.canWrite(container.appContext)) {
+            listOf(
+                "ayn_bottom_screen_brightness",
+                "sub_screen_brightness",
+                "secondary_screen_brightness",
+                "screen_brightness_sub"
+            ).forEach { key ->
+                runCatching { Settings.System.putInt(resolver, key, byteVal) }
+            }
+        }
+    }
 }
 
 internal fun InfinityViewModel.stepQuickBrightnessImpl(delta: Int) {
-    val current = coordinator.state.value.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-    val next = (current + delta * 0.10f).coerceIn(0.08f, 1.0f)
-    coordinator.setQuickBrightnessOverride(next)
+    val sign = if (delta >= 0) 1 else -1
+    val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.BRIGHTNESS, sign, quickStepNowMs())
+    val currentPct = ((coordinator.state.value.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()) * 100f).roundToInt()
+    val nextPct = (currentPct + sign * stepPct).coerceIn(5, 100)
+    setQuickBrightnessImpl(nextPct / 100f)
 }
 
 internal fun InfinityViewModel.stepQuickTopBrightnessImpl(delta: Int) {
+    val sign = if (delta >= 0) 1 else -1
+    val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.BRIGHTNESS_TOP, sign, quickStepNowMs())
     val coord = coordinator.state.value
     val current = coord.quickTopBrightnessOverride ?: coord.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-    val next = (current + delta * 0.10f).coerceIn(0.08f, 1.0f)
-    coordinator.setQuickTopBrightnessOverride(next)
+    val nextPct = ((current * 100f).roundToInt() + sign * stepPct).coerceIn(5, 100)
+    setQuickTopBrightnessImpl(nextPct / 100f)
 }
 
 internal fun InfinityViewModel.stepQuickBottomBrightnessImpl(delta: Int) {
+    val sign = if (delta >= 0) 1 else -1
+    val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.BRIGHTNESS_BOTTOM, sign, quickStepNowMs())
     val coord = coordinator.state.value
     val current = coord.quickBottomBrightnessOverride ?: coord.quickBrightnessOverride ?: readSystemScreenBrightnessFraction()
-    val next = (current + delta * 0.10f).coerceIn(0.08f, 1.0f)
-    coordinator.setQuickBottomBrightnessOverride(next)
+    val nextPct = ((current * 100f).roundToInt() + sign * stepPct).coerceIn(5, 100)
+    setQuickBottomBrightnessImpl(nextPct / 100f)
 }
 
 private fun InfinityViewModel.readSystemScreenBrightnessFraction(): Float {
     return runCatching {
         val raw = Settings.System.getInt(container.appContext.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 160)
-        (raw / 255f).coerceIn(0.08f, 1.0f)
+        (raw / 255f).coerceIn(0.05f, 1.0f)
     }.getOrDefault(0.65f)
 }
 
@@ -621,26 +689,61 @@ private fun InfinityViewModel.applyMasterStreamVolume(percent: Int) {
 }
 
 /**
- * Best-effort write to AYN Thor firmware per-screen volume settings (if exposed on device)
- * while simultaneously synchronizing InfinityAudioEngine per-screen gains & STREAM_MUSIC.
+ * Writes AYN Thor firmware per-screen volume HAL parameters & Settings.System keys (when available)
+ * while simultaneously synchronizing InfinityAudioEngine per-screen gains & STREAM_MUSIC so both
+ * Top and Bottom volume sliders respond immediately and audibly.
  */
-private fun InfinityViewModel.applyDualScreenVolumeChannels(topPercent: Int, bottomPercent: Int) {
+private fun InfinityViewModel.applyDualScreenVolumeChannels(
+    topPercent: Int,
+    bottomPercent: Int,
+    previewBottomChannel: Boolean = false
+) {
     val topClamped = topPercent.coerceIn(0, 100)
     val bottomClamped = bottomPercent.coerceIn(0, 100)
     // Apply master hardware stream volume so speaker headroom matches the louder active screen
     applyMasterStreamVolume(maxOf(topClamped, bottomClamped))
     // Scale Infinity launcher Top vs Bottom audio mix
     InfinityAudioBridge.setPerScreenVolumeMultipliers(topClamped, bottomClamped)
+    // Safe AYN Thor AudioManager HAL parameter hints for dual-screen audio routing
+    runCatching {
+        val audio = container.appContext.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        if (audio != null) {
+            listOf(
+                "primary_volume=$topClamped",
+                "main_screen_volume=$topClamped",
+                "top_screen_volume=$topClamped",
+                "ayn_main_volume=$topClamped",
+                "secondary_volume=$bottomClamped",
+                "sub_screen_volume=$bottomClamped",
+                "bottom_screen_volume=$bottomClamped",
+                "dual_screen_sub_volume=$bottomClamped",
+                "ayn_sub_volume=$bottomClamped"
+            ).forEach { param ->
+                runCatching { audio.setParameters(param) }
+            }
+        }
+    }
     // Safe probe for AYN Thor vendor per-screen volume keys without crashing on non-Thor ROMs
     runCatching {
         val resolver = container.appContext.contentResolver
         if (Settings.System.canWrite(container.appContext)) {
-            listOf("ayn_top_screen_volume", "thor_top_volume", "display0_volume").forEach { key ->
+            listOf("ayn_top_screen_volume", "thor_top_volume", "main_screen_volume", "display0_volume").forEach { key ->
                 runCatching { Settings.System.putInt(resolver, key, topClamped) }
             }
-            listOf("ayn_bottom_screen_volume", "thor_bottom_volume", "display1_volume").forEach { key ->
+            listOf("ayn_bottom_screen_volume", "thor_bottom_volume", "sub_screen_volume", "display1_volume").forEach { key ->
                 runCatching { Settings.System.putInt(resolver, key, bottomClamped) }
             }
+        }
+    }
+    if (previewBottomChannel && bottomClamped > 0) {
+        val nowMs = quickStepNowMs()
+        if (nowMs - lastQuickVolumePreviewMs >= 110L) {
+            lastQuickVolumePreviewMs = nowMs
+            InfinityAudioBridge.playUiSound(
+                kind = UiSoundKind.MOVE_RIGHT,
+                previewVolumeOverride = (bottomClamped / 100f).coerceIn(0.06f, 1.0f),
+                fromBottomScreen = true
+            )
         }
     }
 }
@@ -662,24 +765,30 @@ internal fun InfinityViewModel.setQuickBottomVolumePercentImpl(percent: Int) {
     val clamped = percent.coerceIn(0, 100)
     coordinator.setQuickBottomVolumePercent(clamped)
     val top = coordinator.state.value.quickTopVolumePercent
-    applyDualScreenVolumeChannels(topPercent = top, bottomPercent = clamped)
+    applyDualScreenVolumeChannels(topPercent = top, bottomPercent = clamped, previewBottomChannel = true)
 }
 
 internal fun InfinityViewModel.stepQuickSystemVolumeImpl(delta: Int) {
+    val sign = if (delta >= 0) 1 else -1
+    val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.VOLUME, sign, quickStepNowMs())
     val cur = coordinator.state.value.quickSystemVolumePercent
-    val next = (cur + delta * 10).coerceIn(0, 100)
+    val next = (cur + sign * stepPct).coerceIn(0, 100)
     setQuickSystemVolumePercentImpl(next)
 }
 
 internal fun InfinityViewModel.stepQuickTopVolumeImpl(delta: Int) {
+    val sign = if (delta >= 0) 1 else -1
+    val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.VOLUME_TOP, sign, quickStepNowMs())
     val cur = coordinator.state.value.quickTopVolumePercent
-    val next = (cur + delta * 10).coerceIn(0, 100)
+    val next = (cur + sign * stepPct).coerceIn(0, 100)
     setQuickTopVolumePercentImpl(next)
 }
 
 internal fun InfinityViewModel.stepQuickBottomVolumeImpl(delta: Int) {
+    val sign = if (delta >= 0) 1 else -1
+    val stepPct = quickSliderHoldAccelerator.nextStepPercent(QuickControlItemId.VOLUME_BOTTOM, sign, quickStepNowMs())
     val cur = coordinator.state.value.quickBottomVolumePercent
-    val next = (cur + delta * 10).coerceIn(0, 100)
+    val next = (cur + sign * stepPct).coerceIn(0, 100)
     setQuickBottomVolumePercentImpl(next)
 }
 

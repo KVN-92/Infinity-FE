@@ -696,10 +696,11 @@ class GamepadNavigationTest {
         assertEquals(ButtonGlyphCapShape.AYN_TRIGGER, genTrigger.capShape)
         assertEquals(ButtonGlyphCapShape.AYN_SYSTEM_PILL, genSelect.capShape)
         assertNull(genConfirm.psSymbol)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF34D399), genConfirm.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFFB7185), genBack.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFF38BDF8), genFav.accentColor)
-        assertEquals(androidx.compose.ui.graphics.Color(0xFFFBBF24), genSearch.accentColor)
+        assertEquals("Android (A / B)", buttonGlyphMenuLabel(ButtonGlyphStyle.GENERIC))
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF8FAFC), genConfirm.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF8FAFC), genBack.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF8FAFC), genFav.accentColor)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFF8FAFC), genSearch.accentColor)
     }
 
     @Test

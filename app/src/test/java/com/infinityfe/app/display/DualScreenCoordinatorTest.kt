@@ -1787,7 +1787,7 @@ class DualScreenCoordinatorTest {
     }
 
     @Test
-    fun orderFlatCoverflowTilesPutsPlatformsBeforeFoldersAndAppliesBrandFilter() {
+    fun orderFlatCoverflowTilesPutsSmartFoldersBeforePlatformsAndAppliesBrandFilter() {
         fun tile(id: String, kind: ConsoleTileKind) = ConsoleTileInfo(
             id = id,
             displayName = id.uppercase(),
@@ -1803,23 +1803,49 @@ class DualScreenCoordinatorTest {
         )
 
         val allGamesFolder = tile(ALL_GAMES_FOLDER_ID, ConsoleTileKind.ALL_GAMES_FOLDER)
+        val favoritesFolder = tile(FAVORITES_FOLDER_ID, ConsoleTileKind.FAVORITES_FOLDER)
+        val collectionsFolder = tile(COLLECTIONS_FOLDER_ID, ConsoleTileKind.COLLECTIONS_FOLDER)
+        val androidGamesFolder = tile(ANDROID_APPS_PLATFORM_ID, ConsoleTileKind.ANDROID_GAMES)
         val nintendoGc = tile("gc", ConsoleTileKind.ROM_PLATFORM)
         val playstationPs2 = tile("ps2", ConsoleTileKind.ROM_PLATFORM)
 
         val tiers = listOf(
-            ConsoleTierGroup(ConsoleBrandTier.QUICK_VIEWS, listOf(allGamesFolder)),
+            ConsoleTierGroup(
+                ConsoleBrandTier.QUICK_VIEWS,
+                listOf(allGamesFolder, favoritesFolder, collectionsFolder, androidGamesFolder)
+            ),
             ConsoleTierGroup(ConsoleBrandTier.NINTENDO, listOf(nintendoGc)),
             ConsoleTierGroup(ConsoleBrandTier.PLAYSTATION, listOf(playstationPs2))
         )
 
         val unfiltered = orderFlatCoverflowTiles(tiers, activeBrandFilterId = null)
-        assertEquals(listOf("gc", "ps2", ALL_GAMES_FOLDER_ID), unfiltered.map { it.id })
+        assertEquals(
+            listOf(
+                ALL_GAMES_FOLDER_ID,
+                FAVORITES_FOLDER_ID,
+                COLLECTIONS_FOLDER_ID,
+                ANDROID_APPS_PLATFORM_ID,
+                "gc",
+                "ps2"
+            ),
+            unfiltered.map { it.id }
+        )
 
         val nintendoOnly = orderFlatCoverflowTiles(tiers, activeBrandFilterId = ConsoleBrandTier.NINTENDO.id)
         assertEquals(listOf("gc"), nintendoOnly.map { it.id })
 
         val missingBrandFallsBack = orderFlatCoverflowTiles(tiers, activeBrandFilterId = ConsoleBrandTier.SEGA.id)
-        assertEquals(listOf("gc", "ps2", ALL_GAMES_FOLDER_ID), missingBrandFallsBack.map { it.id })
+        assertEquals(
+            listOf(
+                ALL_GAMES_FOLDER_ID,
+                FAVORITES_FOLDER_ID,
+                COLLECTIONS_FOLDER_ID,
+                ANDROID_APPS_PLATFORM_ID,
+                "gc",
+                "ps2"
+            ),
+            missingBrandFallsBack.map { it.id }
+        )
     }
 
     @Test

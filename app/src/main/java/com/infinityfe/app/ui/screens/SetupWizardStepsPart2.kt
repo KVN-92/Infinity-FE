@@ -112,7 +112,8 @@ import java.util.Locale
 private val WizardStepCyan = Color(0xFF00E5FF)
 private val WizardStepMint = Color(0xFF34D399)
 private val WizardStepViolet = Color(0xFFA855F7)
-private val WizardStepGold = Color(0xFFFBBF24)
+private val WizardStepGold = Color(0xFFF5B82E)
+private val WizardStepTeal = Color(0xFF14B8A6)
 
 // =================================================================================================
 // STEP 4 — GAME FOLDERS (Cyan-to-Mint Storage Meters + Flush Hairline Pickers + ES-DE Toggle)
@@ -204,7 +205,7 @@ internal fun WizardStorageStep(
 
     WizardStepScaffold(
         compact = compact,
-        scrollable = true,
+        scrollable = showTargetPicker,
         footer = {
             val (idxNext, focusNext) = scope.register("wiz_storage_next", row = continueRowIndex, col = 0) {
                 viewModel.advanceWizardStep()
@@ -262,7 +263,7 @@ internal fun WizardStorageStep(
             pathLabel = romDisplay,
             statusLabel = if (isDefaultRom) "DEFAULT" else "CUSTOM",
             icon = Icons.Rounded.FolderOpen,
-            rowAccent = InfinityColors.RaAccent,
+            rowAccent = WizardStepTeal,
             isDefaultSelected = isDefaultRom,
             row = 0,
             keyPrefix = "wiz_rom",
@@ -313,7 +314,7 @@ internal fun WizardStorageStep(
             accent = WizardStepMint,
             statusBarColor = if (wiz.createConsoleSubfolders) WizardStepMint else null,
             isHighlighted = wiz.createConsoleSubfolders,
-            minHeight = if (compact) 52.dp else 58.dp,
+            minHeight = if (compact) 42.dp else 46.dp,
             drawBottomHairline = !showTargetPicker,
             onFocused = { scope.onSelectIndex(idxSubfolders) },
             onClick = {
@@ -429,7 +430,7 @@ private fun WizardStorageCapacityStrip(
     Row(
         modifier = modifier
             .height(IntrinsicSize.Min)
-            .padding(horizontal = 4.dp, vertical = if (compact) 4.dp else 6.dp),
+            .padding(horizontal = 4.dp, vertical = if (compact) 2.dp else 3.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         volumes.forEachIndexed { idx, vol ->
@@ -437,7 +438,7 @@ private fun WizardStorageCapacityStrip(
                 FramelessVerticalHairline(
                     alpha = 0.10f,
                     modifier = Modifier
-                        .padding(horizontal = 14.dp, vertical = 2.dp)
+                        .padding(horizontal = 14.dp, vertical = 1.dp)
                         .fillMaxHeight()
                 )
             }
@@ -455,7 +456,7 @@ private fun WizardStorageCapacityStrip(
             val totalGb = formatWizardGigabytes(vol.totalBytes)
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 ThinGlowingProgressBar(
                     fraction = vol.usedFraction.coerceIn(0.03f, 1f),
@@ -463,7 +464,7 @@ private fun WizardStorageCapacityStrip(
                     endColor = endColor,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(6.dp)
+                        .height(4.dp)
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -544,17 +545,17 @@ private fun WizardStoragePickerRow(
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (compact) 52.dp else 58.dp)
+                .heightIn(min = if (compact) 42.dp else 46.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(
                     if (rowHighlighted) {
                         lerp(InfinityColors.GlassSurfaceFocusedTop, rowAccent, 0.12f).copy(alpha = 0.56f)
                     } else Color.Transparent
                 )
-                .padding(start = 2.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                .padding(start = 2.dp, end = 8.dp, top = 3.dp, bottom = 3.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -678,17 +679,17 @@ private fun WizardSecondaryStorageRow(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = if (compact) 52.dp else 58.dp)
+                .heightIn(min = if (compact) 42.dp else 46.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(
                     if (rowHighlighted) {
                         lerp(InfinityColors.GlassSurfaceFocusedTop, rowAccent, 0.12f).copy(alpha = 0.56f)
                     } else Color.Transparent
                 )
-                .padding(start = 2.dp, end = 8.dp, top = 6.dp, bottom = 6.dp)
+                .padding(start = 2.dp, end = 8.dp, top = 3.dp, bottom = 3.dp)
         ) {
             Box(
                 modifier = Modifier
@@ -1405,7 +1406,8 @@ internal fun WizardOnlineServicesStep(
     uiState: InfinityUiState,
     viewModel: InfinityViewModel,
     compactWidth: Boolean,
-    compact: Boolean
+    compact: Boolean,
+    onHoveredServiceChange: (String) -> Unit = {}
 ) {
     val accent = LocalAccentColor.current
     val glyphs = buttonGlyphsFor(
@@ -1485,6 +1487,15 @@ internal fun WizardOnlineServicesStep(
             val (iRomm, fRomm) = scope.register("online_romm", row = 0, col = 0) {
                 viewModel.openWizardOnlineEditor("romm")
             }
+            val (iRa, fRa) = scope.register("online_ra", row = 0, col = 1) {
+                viewModel.openWizardOnlineEditor("ra")
+            }
+            LaunchedEffect(fRomm, fRa, editingService) {
+                when {
+                    editingService == "ra" || fRa -> onHoveredServiceChange("ra")
+                    editingService == "romm" || fRomm -> onHoveredServiceChange("romm")
+                }
+            }
             OnlineServiceStudioPanel(
                 focusKey = "wiz_online_romm",
                 drawableRes = R.drawable.img_studio_romm_cloud_blade,
@@ -1501,9 +1512,13 @@ internal fun WizardOnlineServicesStep(
                 isFocused = fRomm,
                 isControllerMode = scope.isControllerMode,
                 compact = compact,
-                onFocused = { scope.onSelectIndex(iRomm) },
+                onFocused = {
+                    onHoveredServiceChange("romm")
+                    scope.onSelectIndex(iRomm)
+                },
                 onClick = {
                     viewModel.onTouchInput()
+                    onHoveredServiceChange("romm")
                     scope.onSelectIndex(iRomm)
                     viewModel.openWizardOnlineEditor("romm")
                 },
@@ -1519,9 +1534,6 @@ internal fun WizardOnlineServicesStep(
                     .fillMaxHeight()
             )
 
-            val (iRa, fRa) = scope.register("online_ra", row = 0, col = 1) {
-                viewModel.openWizardOnlineEditor("ra")
-            }
             OnlineServiceStudioPanel(
                 focusKey = "wiz_online_ra",
                 drawableRes = R.drawable.img_studio_ra_trophy_monolith,
@@ -1538,9 +1550,13 @@ internal fun WizardOnlineServicesStep(
                 isFocused = fRa,
                 isControllerMode = scope.isControllerMode,
                 compact = compact,
-                onFocused = { scope.onSelectIndex(iRa) },
+                onFocused = {
+                    onHoveredServiceChange("ra")
+                    scope.onSelectIndex(iRa)
+                },
                 onClick = {
                     viewModel.onTouchInput()
+                    onHoveredServiceChange("ra")
                     scope.onSelectIndex(iRa)
                     viewModel.openWizardOnlineEditor("ra")
                 },

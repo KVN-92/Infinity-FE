@@ -64,9 +64,9 @@ import kotlin.math.exp
 import kotlin.math.sin
 
 /**
- * Delay before a hovered/focused folder card triggers its one-shot hover animation (`0.2s`).
+ * Delay before a hovered/focused folder card triggers its one-shot hover animation (`0.3s`).
  */
-const val FOLDER_HOVER_ANIMATION_DELAY_MS: Long = 200L
+const val FOLDER_HOVER_ANIMATION_DELAY_MS: Long = 300L
 
 /**
  * Frameless dark-studio 3D render illustration that blends seamlessly into the `#080A0E`
